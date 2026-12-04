@@ -12,7 +12,8 @@ REHOOK_ANY = ("here's the thing", "the real reason")
 FULL_RUN = 6.0       # auto layout: at most ~6s of full frame before switching to split
 LEAD_SKIP = {"so", "and", "but", "now", "okay", "ok", "well", "then", "um", "uh"}
 SFX_GAIN = -14.0     # sfx sit about -14 dB under the voice (server/sfx.md)
-SFX_GAP, SFX_WINDOW, SFX_PER_WINDOW = 2.0, 30.0, 6   # at most 1 per 2s, 6 per 30s
+SFX_GAP, SFX_WINDOW, SFX_PER_WINDOW = 2.0, 30.0, 4   # docs/editing-research.md: >=2s apart, ~4 per 30s
+MEME_MOODS = {"funny", "hype", "energetic", "challenge", "upbeat"}
 SFX_RANK = ("impact", "riser", "register", "ding", "puff", "whoosh")  # who wins when the cap has to drop one
 MEME_SFX = ("vine-boom", "bruh", "huh", "roblox-oof", "bonk", "taco-bell", "ahh", "core")  # claude/user only, never auto
 MONEY = re.compile(r"\$.*|\d+(\.\d+)?[km]|money|dollars?|paid|salary|salaries|revenue|income|cash|profits?|bucks|earn(ed|ing|s)?|rich")
@@ -237,13 +238,14 @@ def auto_layout(segs, sections, words, broll):
 
 
 def auto_sfx(p, durs=None, hints=()):
-    """Deterministic sfx after layout: whoosh on zoom/layout changes, impact on headline starts, register on money
+    """Deterministic sfx after layout: whoosh on full/split switches, impact on headline starts, register on money
     words, a riser ending on each rehook start, plus claude's ding/puff hints. Then the density cap."""
     segs, total = p["segments"], cuts.out_duration(p["segments"])
     cands, acc = [], 0.0
     for k, g in enumerate(segs):
         prev = segs[k - 1] if k else None
-        if prev and (g.get("zoom", 1.0) != prev.get("zoom", 1.0) or g.get("layout", "full") != prev.get("layout", "full")):
+        # research: a whoosh on every plain cut or zoom reads as noise, so only on full/split switches
+        if prev and g.get("layout", "full") != prev.get("layout", "full"):
             cands.append(("whoosh", acc))
         if g.get("title"):
             cands.append(("impact", acc))
@@ -255,7 +257,9 @@ def auto_sfx(p, durs=None, hints=()):
             cands += [("register", at)] if at is not None else []
     rise = (durs or {}).get("riser", 2.0)
     cands += [("riser", x["s"] - rise) for x in (p.get("structure") or {}).get("sections", []) if x["kind"] == "rehook"]
-    memes = [h for h in hints if h.get("name") in MEME_SFX][:2]  # sfx.md: at most 2 meme sounds per reel
+    # sfx.md: meme sounds only on comedic reels (none on educational), at most 2
+    funny = ((p.get("music") or {}).get("mood") or "") in MEME_MOODS
+    memes = [h for h in hints if h.get("name") in MEME_SFX][:2] if funny else []
     cands += [(h["name"], float(h["at"])) for h in [h for h in hints if h.get("name") in ("ding", "puff")] + memes
               if isinstance(h.get("at"), (int, float))]
     return [{"at": round(t, 3), "name": n, "gain_db": SFX_GAIN} for n, t in cap_sfx(cands, total)]
@@ -342,5 +346,5 @@ if __name__ == "__main__":
     mh = [{"name": "bruh", "at": 12.0}, {"name": "huh", "at": 20.0}, {"name": "bonk", "at": 47.0}]
     assert sum(f["name"] in MEME_SFX for f in auto_sfx({"segments": segs, "words": ws, "structure": st, "titles": []}, None, mh)) <= 2
     dense = cap_sfx([("whoosh", k * 0.5) for k in range(200)], 100)
-    assert len(dense) <= 6 * 4 and [n for n, _ in cap_sfx([("whoosh", 1.0), ("impact", 1.5)], 10)] == ["impact"], dense
+    assert len(dense) <= 4 * 4 and [n for n, _ in cap_sfx([("whoosh", 1.0), ("impact", 1.5)], 10)] == ["impact"], dense
     print("structure ok")

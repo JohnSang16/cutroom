@@ -20,10 +20,11 @@ files live in `data/sfx/<category>/<name>.wav`. names below are the starter set 
 starter names per category: transition = whoosh, shutter. suspense = riser. popup = click, impact.
 reward = ding. money = register. wake = puff.
 
-## density (ours)
-- at most 1 sfx per 2s, and about 6 per 30s. fewer is better than more.
+## density (from docs/editing-research.md: consensus, not measured)
+- at least 2s apart, about 4 per 30s. fewer is better than more.
+- no sound on a plain cut or zoom. whoosh only on a layout switch or a real transition.
 - never over speech peaks: land on cuts, pauses and headline starts, not on top of the loudest word.
-- sit about -14 dB relative to the voice (`gain_db` -14 is the default).
+- sit 12 to 15 dB under the voice (`gain_db` -14 is the default). music sits about 20 dB under. the final mix is normalized to -14 LUFS, -1 dBTP.
 - a riser ends exactly on its beat (a rehook start), so it starts its length earlier.
 - auto placement priority when two compete: impact > riser > register > whoosh.
 
@@ -39,7 +40,7 @@ drop real clips into `data/sfx/meme/<name>.wav`. the seed never writes there and
 - core: unknown, so only use it when the user asks.
 
 rules:
-- at most 2 meme sounds per reel.
-- only when the tone is casual or funny. never with emotional, deep or storytelling music moods.
+- none on educational, emotional, deep or storytelling reels (top educational creators use zero).
+- comedy or casual reels: at most 2, only on a punchline.
 - place it in the 0.1s gap after the line, never over speech.
 - never auto placed by the deterministic pass. only claude (structure pass or chat) or the user adds them.

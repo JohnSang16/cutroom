@@ -341,6 +341,8 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, 
         fc.append(f"[{a}]" + "".join(f"[sx{k}]" for k in range(len(fx))) + f"amix=inputs={len(fx) + 1}:duration=first:normalize=0[asx]")
         a = "asx"
 
+    fc.append(f"[{a}]loudnorm=I=-14:TP=-1:LRA=11[aout]")  # ig plays reels near -14 LUFS, -1 dBTP (docs/editing-research.md)
+    a = "aout"
     args += ["-filter_complex", ";".join(fc), "-map", f"[{v}]", "-map", f"[{a}]", "-t", f"{total:.3f}",
              "-c:v", "h264_videotoolbox", "-b:v", "8M", "-pix_fmt", "yuv420p", "-r", str(FPS),
              "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(out)]

@@ -9,10 +9,11 @@ a rehook is one sentence that transitions from the first interesting thing to a 
 
 ## structure
 hook, body, rehook, body, (rehook, body), cta.
-- hook: first line, lands in under 3s, one idea, says who it's for or what they get. under 12 words.
+- hook: speech starts by 0.5s, face on the first frame, about 8 words by 3s (12 words takes ~4.8s). one idea, says who it's for or what they get.
 - body: one concrete point per beat, an example or a number beats an abstraction.
-- rehook: every ~25s of output time. it opens a new loop before the old one closes. never a recap.
-- cta: last line, one ask (follow, comment a keyword, save). tie it to a payoff ("follow for part two").
+- rehook: at each topic shift, and never more than ~25s without one. it opens a new loop before the old one closes. never a recap. (no public reel drop-off data backs the 25s; it is the creator's rule)
+- cta: last 3 to 5s, one ask. send-to-a-friend and follow are safest; instagram has said comment-a-word asks are not recommended for reach, so use a keyword only when it delivers something (a dm with the link).
+- length: 45 to 60s is the sweet spot for talking-head education (socialinsider, 9.77M reels). flag anything over 90s, never over 180s.
 
 ## visual pacing
 - the look changes every 3 to 6s: full talking head, then a split (graphic or b-roll on top, speaker card below)
