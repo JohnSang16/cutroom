@@ -457,7 +457,11 @@ def music_library():
 def add_track(title, src_file: Path, mood):
     """Save an mp3 into the library. Same title as a reference entry attaches to it (keeps its mood/artist/ig_search)."""
     slug = slugify(title) or uuid.uuid4().hex[:6]
-    ref = next((t for t in music_refs() if t["slug"] == slug), {})
+    # youtube titles wrap the song name ("Dave - Sprinter (Official Video)"): take the longest ref name inside it
+    # ponytail: substring match, a short ref title like "Summer" can grab an unrelated upload; pass the exact title if so
+    hits = [t for t in music_refs() if f"-{t['slug']}-" in f"-{slug}-"]
+    ref = max(hits, key=lambda t: len(t["slug"]), default={})
+    slug = ref.get("slug") or slug
     lib = [{k: v for k, v in t.items() if k != "url"} for t in music_library() if t["slug"] != slug and t.get("file")]
     os.replace(src_file, MUSIC / f"{slug}.mp3")
     mood = mood or ref.get("mood")
