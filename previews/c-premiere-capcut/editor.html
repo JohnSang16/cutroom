@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>cutroom · day 41 of solving leetcode</title>
+<style>
+:root{
+  --base:#0e1116; --panel:#161a21; --raised:#1e232c; --hover:#252b36; --line:#232933;
+  --text:#e6eaf0; --text2:#a3acba; --text3:#6b7483;
+  --accent:#6cc4f5; --accent-ink:#06131c; --accent-soft:rgba(108,196,245,.14);
+  --cut:#e0787a; --keep:rgba(110,210,160,.13); --keep-ink:#8fdcb4; --amber:#e3b45f;
+  --clip-v:#3b6f9e; --clip-v2:#2f8a8a; --clip-c:#2a3a52;
+  --r:12px; --r-sm:8px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1440px;height:900px;overflow:hidden;background:var(--base);color:var(--text);
+  font:13.5px/1.45 -apple-system,"SF Pro Text","Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased}
+.num,.tc{font-variant-numeric:tabular-nums}
+.tc{font-family:"SF Mono",ui-monospace,Menlo,monospace;letter-spacing:-.2px}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+
+/* app bar */
+.bar{height:56px;display:flex;align-items:center;padding:0 16px 0 20px;gap:16px}
+.logo{display:flex;align-items:center;gap:9px;font-weight:650;font-size:15px;letter-spacing:-.2px;width:200px}
+.logo i{width:22px;height:22px;border-radius:7px;background:linear-gradient(140deg,#7fd0ff,#3d8fd6);display:grid;place-items:center}
+.ws{display:flex;gap:2px;background:var(--panel);padding:4px;border-radius:11px}
+.ws button{height:32px;padding:0 15px;border-radius:8px;color:var(--text2);font-weight:500}
+.ws button.on{background:var(--raised);color:var(--text);box-shadow:0 1px 0 rgba(255,255,255,.04) inset}
+.proj{flex:1;text-align:center;font-weight:550;color:var(--text)}
+.proj span{color:var(--text3);font-weight:400;margin-left:8px;font-size:12.5px}
+.bar .r{display:flex;align-items:center;gap:6px}
+.ib{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;color:var(--text2)}
+.ib:hover{background:var(--raised);color:var(--text)}
+.export{height:36px;padding:0 18px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:650;display:flex;align-items:center;gap:8px;margin-left:6px}
+
+/* layout */
+.main{position:absolute;top:56px;left:8px;right:8px;bottom:8px;display:grid;
+  grid-template-columns:330px 1fr 316px;grid-template-rows:1fr 268px;gap:8px}
+.pnl{background:var(--panel);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column;min-height:0}
+.tabs{height:46px;display:flex;align-items:center;padding:0 8px 0 16px;gap:18px;flex:none;border-bottom:1px solid var(--line)}
+.tabs .t{height:46px;display:flex;align-items:center;white-space:nowrap;color:var(--text3);font-weight:500;position:relative}
+.tabs .t.on{color:var(--text)}
+.tabs .t.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px;background:var(--accent)}
+.tabs .sp{flex:1}
+.tabs .ib{width:30px;height:30px;border-radius:8px}
+
+/* transcript */
+.tools{display:flex;gap:8px;padding:12px 14px 6px}
+.search{flex:1;height:34px;border-radius:9px;background:var(--raised);display:flex;align-items:center;gap:8px;padding:0 11px;color:var(--text3)}
+.chip{height:34px;padding:0 12px;border-radius:9px;background:var(--raised);color:var(--text2);display:flex;align-items:center;gap:6px;font-size:12.5px}
+.legend{display:flex;gap:14px;padding:6px 16px 4px;font-size:12px;color:var(--text3)}
+.legend b{display:inline-block;width:8px;height:8px;border-radius:3px;margin-right:6px;vertical-align:0}
+.tx{flex:1;overflow:hidden;padding:6px 8px 12px}
+.para{display:grid;grid-template-columns:46px 1fr;padding:9px 8px;border-radius:10px}
+.para.cur{background:var(--raised)}
+.para .ts{font-size:11.5px;color:var(--text3);padding-top:2px}
+.para.cur .ts{color:var(--accent)}
+.para p{font-size:14px;line-height:1.75;color:var(--text)}
+.cut{color:var(--cut);text-decoration:line-through;text-decoration-color:rgba(224,120,122,.7);opacity:.8}
+.keep{background:var(--keep);border-radius:5px;padding:2px 2px;-webkit-box-decoration-break:clone}
+.tag{display:inline-block;font-size:10px;font-weight:600;letter-spacing:.2px;color:var(--keep-ink);background:rgba(110,210,160,.16);border-radius:5px;padding:0 5px;margin-left:3px;line-height:16px;vertical-align:2px}
+.br{border-bottom:2px solid var(--amber);padding-bottom:0}
+.word-now{color:var(--accent);font-weight:600}
+.txfoot{flex:none;margin:0 12px 12px;padding:12px 14px;border-radius:10px;background:var(--raised);display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--text2)}
+.txfoot strong{color:var(--text);font-weight:600}
+.txfoot .sp{flex:1}
+.mini{height:28px;padding:0 11px;border-radius:8px;background:var(--hover);color:var(--text);font-size:12.5px;font-weight:500}
+
+/* monitor */
+.mon .tabs{gap:10px}
+.mon .title{font-weight:550}
+.mon .sub{color:var(--text3);font-size:12.5px}
+.stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:12px 0 4px;background:radial-gradient(60% 70% at 50% 45%,#1a2029 0%,var(--panel) 70%)}
+.frame{height:100%;aspect-ratio:9/16;border-radius:10px;overflow:hidden;position:relative;box-shadow:0 18px 50px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.05)}
+.frame img{width:100%;height:100%;object-fit:cover;display:block}
+.cap{position:absolute;left:0;right:0;bottom:24%;text-align:center;font:900 23px/1 "Helvetica Neue",-apple-system,sans-serif;letter-spacing:.3px;color:#fff;
+  -webkit-text-stroke:5px #000;paint-order:stroke fill;text-shadow:0 2px 0 #000}
+.safe{position:absolute;inset:6% 8%;border:1px dashed rgba(255,255,255,.12);border-radius:6px}
+.ctl{flex:none;padding:2px 16px 12px}
+.row1{display:flex;align-items:center;gap:10px;height:36px}
+.row1 .now{color:var(--accent);font-size:15px;font-weight:600}
+.row1 .dur{color:var(--text3);font-size:13px}
+.sel{height:30px;padding:0 10px 0 12px;border-radius:8px;background:var(--raised);display:flex;align-items:center;gap:8px;color:var(--text2);font-size:12.5px}
+.sel svg{width:14px;height:14px}
+.row1 .sp{flex:1}
+.scrub{position:relative;height:28px;margin:0 0 2px}
+.scrub .ticks{position:absolute;left:0;right:0;top:2px;height:10px;
+  background:repeating-linear-gradient(90deg,#3a414d 0 1px,transparent 1px 100%) 0 6px/calc(100%/60) 4px repeat-x,
+             repeating-linear-gradient(90deg,#4a5260 0 1px,transparent 1px 100%) 0 0/calc(100%/12) 10px repeat-x}
+.scrub .track{position:absolute;left:0;right:0;top:18px;height:6px;border-radius:6px;background:var(--raised)}
+.scrub .fill{position:absolute;left:0;top:18px;height:6px;border-radius:6px;background:var(--accent);width:7.5%}
+.scrub .knob{position:absolute;top:13px;left:7.5%;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px rgba(108,196,245,.25)}
+.transport{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+.transport .mid{display:flex;align-items:center;gap:4px}
+.transport .lt{display:flex;align-items:baseline;gap:6px;white-space:nowrap}
+.transport .rt{display:flex;align-items:center;gap:6px;justify-content:flex-end}
+.transport .now{color:var(--accent);font-size:15px;font-weight:600}
+.transport .dur{color:var(--text3);font-size:12.5px}
+.transport .ib{width:38px;height:38px}
+.transport .play{width:48px;height:48px;border-radius:50%;background:var(--text);color:var(--base);display:grid;place-items:center;margin:0 6px}
+.transport .play svg{width:20px;height:20px;fill:currentColor}
+.transport .gap{width:18px}
+
+/* right */
+.right{display:flex;flex-direction:column;gap:8px;min-height:0}
+.props{flex:none}
+.pbody{padding:12px 16px 14px;display:flex;flex-direction:column;gap:11px}
+.clipcard{display:flex;gap:12px;align-items:center}
+.clipcard .th{width:32px;height:44px;border-radius:7px;background:url(../frame.jpg) center/cover;box-shadow:0 0 0 2px var(--accent)}
+.clipcard h4{font-size:14px;font-weight:600}
+.clipcard small{color:var(--text3);font-size:12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fld{background:var(--raised);border-radius:9px;padding:7px 11px}
+.fld label{display:block;font-size:11px;color:var(--text3)}
+.fld span{font-size:13.5px}
+.slide{display:grid;grid-template-columns:96px 1fr 50px;align-items:center;gap:10px;font-size:13px;color:var(--text2)}
+.slide .rail{height:6px;border-radius:6px;background:var(--raised);position:relative}
+.slide .rail i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:var(--accent)}
+.slide .rail b{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#fff}
+.slide .v{background:var(--raised);border-radius:7px;text-align:right;padding:3px 8px;color:var(--text);font-size:12.5px}
+.notes{flex:1}
+.thread{flex:1;padding:12px 14px 4px;display:flex;flex-direction:column;gap:6px;overflow:hidden;justify-content:flex-end}
+.msg{max-width:88%;padding:9px 12px;border-radius:12px;font-size:13.5px;line-height:1.45}
+.msg.me{align-self:flex-end;background:var(--accent-soft);color:#d9f0ff;border-bottom-right-radius:4px}
+.msg.ed{align-self:flex-start;background:var(--raised);border-bottom-left-radius:4px}
+.meta{font-size:11.5px;color:var(--text3);display:flex;gap:6px;align-items:center}
+.meta.r{align-self:flex-end}
+.ver{font-size:11px;color:var(--accent);background:var(--accent-soft);padding:0 6px;border-radius:5px;line-height:17px}
+.composer{margin:8px 12px 12px;background:var(--raised);border-radius:12px;padding:10px 8px 8px 13px;display:flex;align-items:flex-end;gap:8px}
+.composer .ph{flex:1;color:var(--text3);padding-bottom:6px}
+.send{width:32px;height:32px;border-radius:9px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center}
+
+/* timeline */
+.tl{grid-column:1/-1;flex-direction:row}
+.toolcol{width:52px;flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 0;border-right:1px solid var(--line)}
+.toolcol .ib{width:36px;height:36px}
+.toolcol .ib.on{background:var(--accent-soft);color:var(--accent)}
+.tlmain{flex:1;display:flex;flex-direction:column;min-width:0}
+.tlhead{height:44px;display:flex;align-items:center;gap:12px;padding:0 12px 0 16px;border-bottom:1px solid var(--line);flex:none}
+.seq{display:flex;align-items:center;gap:8px;font-weight:550}
+.seq i{width:8px;height:8px;border-radius:3px;background:var(--accent)}
+.tlhead .now{color:var(--accent);font-size:14.5px;font-weight:600;margin-left:6px}
+.tg{display:flex;gap:4px;margin-left:10px}
+.tg .ib{width:32px;height:32px;border-radius:8px}
+.tg .ib.on{color:var(--accent);background:var(--accent-soft)}
+.tlhead .sp{flex:1}
+.zoom{display:flex;align-items:center;gap:8px;color:var(--text3)}
+.zoom .rail{width:110px;height:5px;border-radius:5px;background:var(--raised);position:relative}
+.zoom .rail b{position:absolute;left:40%;top:-5px;width:15px;height:15px;border-radius:50%;background:var(--text2)}
+.tlbody{flex:1;display:grid;grid-template-columns:184px 1fr;min-height:0;position:relative}
+.hdrs{border-right:1px solid var(--line);padding-top:26px}
+.lane{display:flex;align-items:center}
+.hdr{gap:6px;padding:0 10px;color:var(--text3)}
+.hdr svg.i{width:15px;height:15px}
+.tgt{width:26px;height:22px;border-radius:6px;display:grid;place-items:center;font-size:11px;font-weight:650;background:var(--raised);color:var(--text2)}
+.tgt.on{background:var(--accent);color:var(--accent-ink)}
+.hdr .nm{flex:1;font-size:12.5px;color:var(--text2);white-space:nowrap}
+.ms{width:20px;height:20px;border-radius:5px;display:grid;place-items:center;font-size:10.5px;font-weight:650;background:var(--raised);color:var(--text3)}
+.lanes{position:relative;overflow:hidden}
+.ruler{height:26px;position:relative;border-bottom:1px solid var(--line)}
+.ruler .lb{position:absolute;top:5px;font-size:11px;color:var(--text3);transform:translateX(4px)}
+.ruler .tk{position:absolute;bottom:0;width:1px;background:#353c48}
+.l-v2{height:34px}.l-v1{height:56px}.l-c1{height:30px}.l-a1{height:42px}.l-a2{height:32px}
+.lanes .lane{position:relative;margin:0 0 0 0}
+.clip{position:absolute;top:4px;bottom:4px;border-radius:8px;overflow:hidden}
+.v1c{background:var(--clip-v);box-shadow:0 0 0 1px rgba(255,255,255,.06) inset}
+.v1c .film{position:absolute;inset:0;background:url(../frame.jpg) center/auto 100% repeat-x;opacity:.42;mix-blend-mode:luminosity}
+.v1c::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(14,30,48,.55),rgba(14,30,48,0) 45%)}
+.v1c .lbl{position:absolute;left:7px;top:4px;font-size:11px;font-weight:600;color:#eaf4ff;z-index:1;white-space:nowrap}
+.zb{position:absolute;right:5px;bottom:5px;z-index:1;font-size:9.5px;font-weight:650;background:rgba(8,16,26,.72);color:#bfe4ff;border-radius:4px;padding:0 4px;line-height:15px}
+.v1c.picked{box-shadow:0 0 0 2px #fff,0 0 0 4px rgba(108,196,245,.45)}
+.v2c{background:var(--clip-v2);display:flex;align-items:center;gap:6px;padding-left:4px}
+.v2c .th{width:22px;height:26px;border-radius:5px;background:url(../thumb2.jpg) center/cover;flex:none}
+.v2c span{font-size:11.5px;font-weight:600;color:#e6fbf8;white-space:nowrap}
+.pill{position:absolute;top:4px;bottom:4px;border-radius:7px;background:#263750;color:#cfe3ff;font-size:10.5px;font-weight:500;letter-spacing:-.1px;display:flex;align-items:center;padding:0 6px;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;box-shadow:0 0 0 1px rgba(140,190,255,.12) inset}
+.pill.hi{background:#3a5a83;color:#fff}
+.wave{position:absolute;top:4px;bottom:4px;border-radius:8px;background:#20405c;overflow:hidden}
+.wave svg,.music svg{position:absolute;inset:0;width:100%;height:100%}
+.wave .lbl,.music .lbl{position:absolute;left:6px;top:5px;font-size:10.5px;font-weight:600;color:#d8ecff;z-index:1;background:rgba(10,20,32,.6);border-radius:5px;padding:0 6px;line-height:17px}
+.music{position:absolute;top:4px;bottom:4px;border-radius:8px;background:#1f4a4c;overflow:hidden}
+.music .duck{position:absolute;left:0;top:0;bottom:0;background:rgba(0,0,0,.18);border-right:1px dashed rgba(200,255,250,.3)}
+.ph-line{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--accent);z-index:5;pointer-events:none}
+.ph-line::before{content:"";position:absolute;top:2px;left:-6px;width:14px;height:16px;border-radius:4px 4px 7px 7px;background:var(--accent)}
+.vscroll{width:10px;flex:none}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+    <symbol id="menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  </defs>
+</svg>
+
+<header class="bar">
+  <div class="logo"><i><svg class="i" style="width:13px;height:13px;color:#06131c;stroke-width:2.2" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg></i>cutroom</div>
+  <nav class="ws">
+    <button>Home</button><button class="on">Edit</button><button>Captions</button><button>Audio</button><button>Export</button>
+  </nav>
+  <div class="proj">day 41 of solving leetcode<span>Saved · v3</span></div>
+  <div class="r">
+    <button class="ib" title="Undo"><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+    <button class="ib" title="Redo"><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+    <button class="ib" title="Settings"><svg class="i" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></button>
+    <button class="export"><svg class="i" style="width:16px;height:16px;stroke-width:2" viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 21h14"/></svg>Export</button>
+  </div>
+</header>
+
+<main class="main">
+  <!-- LEFT -->
+  <section class="pnl">
+    <div class="tabs">
+      <button class="t on">Transcript</button><button class="t">Captions</button><button class="t">B-roll</button><button class="t">Music</button>
+      <span class="sp"></span><button class="ib"><svg class="i"><use href="#menu"/></svg></button>
+    </div>
+    <div class="tools">
+      <div class="search"><svg class="i" style="width:16px;height:16px" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Search transcript</div>
+      <button class="chip"><svg class="i" style="width:15px;height:15px" viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>Cuts</button>
+    </div>
+    <div class="legend"><span><b style="background:var(--cut)"></b>Cut</span><span><b style="background:#6ed2a0"></b>Best take</span><span><b style="background:var(--amber)"></b>B-roll</span></div>
+    <div class="tx">
+      <div class="para"><span class="ts tc">0:00</span>
+        <p>okay so <span class="cut">um</span> <span class="cut">here's how i</span> <span class="keep">here's exactly how i edit every reel with ai.</span><span class="tag">best take</span></p></div>
+      <div class="para cur"><span class="ts tc">0:04</span>
+        <p><span class="cut">i used to spend like three hours</span> <span class="cut">uh</span> <span class="keep"><span class="word-now">i</span> used to spend three hours on a single sixty second video.</span><span class="tag">best take</span></p></div>
+      <div class="para"><span class="ts tc">0:11</span>
+        <p>now i just drop the <span class="br">raw take</span> in and it listens, picks my best takes, and adds <span class="br">captions</span> and music.</p></div>
+      <div class="para"><span class="ts tc">0:18</span>
+        <p style="color:var(--text2)">the first thing it does is find every retake. if i say a line twice, it keeps the cleaner one and <span class="cut">uh</span> drops the rest.</p></div>
+    </div>
+    <div class="txfoot"><span><strong class="num">14</strong> cuts · <strong class="num">6.8s</strong> removed</span><span class="sp"></span><button class="mini">Review cuts</button></div>
+  </section>
+
+  <!-- CENTER -->
+  <section class="pnl mon">
+    <div class="tabs">
+      <span class="title">Program</span><span class="sub">Sequence 01 · 1080 × 1920</span><span class="sp"></span>
+      <button class="ib"><svg class="i"><use href="#menu"/></svg></button>
+    </div>
+    <div class="stage">
+      <div class="frame">
+        <img src="../frame.jpg" alt="">
+        <div class="safe"></div>
+        <div class="cap">EDIT EVERY REEL</div>
+      </div>
+    </div>
+    <div class="ctl">
+      <div class="scrub"><div class="ticks"></div><div class="track"></div><div class="fill"></div><div class="knob"></div></div>
+      <div class="transport">
+        <div class="lt"><span class="now tc">00:00:04:06</span><span class="dur tc">/ 00:00:55:16</span></div>
+        <div class="mid">
+          <button class="ib" title="Mark in"><svg class="i" viewBox="0 0 24 24"><path d="M10 4H7v16h3"/></svg></button>
+          <button class="ib" title="Mark out"><svg class="i" viewBox="0 0 24 24"><path d="M14 4h3v16h-3"/></svg></button>
+          <button class="ib"><svg class="i" viewBox="0 0 24 24"><path d="M5 4v16M19 5l-9 7 9 7z"/></svg></button>
+          <button class="ib"><svg class="i" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+          <button class="play"><svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z"/></svg></button>
+          <button class="ib"><svg class="i" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+          <button class="ib"><svg class="i" viewBox="0 0 24 24"><path d="M19 4v16M5 5l9 7-9 7z"/></svg></button>
+          <button class="ib" title="Export frame" style="display:none"><svg class="i" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+        </div>
+        <div class="rt">
+          <span class="sel">Fit<svg class="i"><use href="#chev"/></svg></span>
+          <span class="sel">Full<svg class="i"><use href="#chev"/></svg></span>
+          <button class="ib" title="Volume" style="display:none"><svg class="i" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg></button>
+          <button class="ib" title="Full screen" style="width:32px;height:32px"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT -->
+  <div class="right">
+    <section class="pnl props">
+      <div class="tabs"><button class="t on">Properties</button><button class="t">Effects</button><span class="sp"></span><button class="ib"><svg class="i"><use href="#menu"/></svg></button></div>
+      <div class="pbody">
+        <div class="clipcard"><div class="th"></div><div><h4>Clip 3</h4><small>V1 Video · from raw take</small></div></div>
+        <div class="grid2">
+          <div class="fld"><label>In</label><span class="tc">00:00:03:22</span></div>
+          <div class="fld"><label>Out</label><span class="tc">00:00:07:05</span></div>
+        </div>
+        <div class="slide"><span>Punch-in zoom</span><span class="rail"><i style="width:48%"></i><b style="left:48%"></b></span><span class="v num">112%</span></div>
+        <div class="slide"><span>Opacity</span><span class="rail"><i style="width:100%"></i><b style="left:96%"></b></span><span class="v num">100%</span></div>
+      </div>
+    </section>
+    <section class="pnl notes">
+      <div class="tabs"><button class="t on">Notes for your editor</button><span class="sp"></span><button class="ib"><svg class="i"><use href="#menu"/></svg></button></div>
+      <div class="thread">
+        <div class="msg me">Music is too loud at the start</div>
+        <div class="meta r">You · 2 min ago</div>
+        <div class="msg ed">Dropped the music to 8% for the first 6 seconds and kept the duck on. Re-rendered as v3.</div>
+        <div class="meta">Editor · just now <span class="ver">v3</span></div>
+      </div>
+      <div class="composer"><span class="ph">Leave a note, like “tighten the intro”</span>
+        <button class="send"><svg class="i" style="width:16px;height:16px;stroke-width:2" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
+    </section>
+  </div>
+
+  <!-- TIMELINE -->
+  <section class="pnl tl">
+    <div class="toolcol">
+      <button class="ib on" title="Selection"><svg class="i" viewBox="0 0 24 24"><path d="M5 3l14 8-6 1.5L10 19z"/></svg></button>
+      <button class="ib" title="Ripple edit"><svg class="i" viewBox="0 0 24 24"><path d="M8 4v16M3 9l5 3-5 3M16 12h5M18.5 9.5 21 12l-2.5 2.5"/></svg></button>
+      <button class="ib" title="Razor"><svg class="i" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg></button>
+      <button class="ib" title="Slip"><svg class="i" viewBox="0 0 24 24"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/></svg></button>
+      <button class="ib" title="Text"><svg class="i" viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg></button>
+      <button class="ib" title="Hand"><svg class="i" viewBox="0 0 24 24"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11.5V6a1.5 1.5 0 0 1 3 0v7c0 4-2.5 7-6 7-2.5 0-4-1.2-5.5-3.5L3.8 13a1.5 1.5 0 0 1 2.4-1.8L8 13"/></svg></button>
+    </div>
+    <div class="tlmain">
+      <div class="tlhead">
+        <span class="seq"><i></i>Sequence 01</span>
+        <span class="now tc">00:00:04:06</span>
+        <div class="tg">
+          <button class="ib on" title="Snap"><svg class="i" viewBox="0 0 24 24"><path d="M6 4v8a6 6 0 0 0 12 0V4M6 8h4M14 8h4"/></svg></button>
+          <button class="ib on" title="Linked selection"><svg class="i" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button>
+          <button class="ib" title="Add marker"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
+          <button class="ib" title="Timeline settings"><svg class="i" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.5-2.5z"/></svg></button>
+        </div>
+        <span class="sp"></span>
+        <div class="zoom"><svg class="i" style="width:15px;height:15px" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M8 11h6"/></svg><span class="rail"><b></b></span><svg class="i" style="width:15px;height:15px" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M11 8v6"/></svg></div>
+      </div>
+      <div class="tlbody">
+        <div class="hdrs">
+          <div class="lane hdr l-v2"><svg class="i"><use href="#lock"/></svg><span class="tgt">V2</span><span class="nm">B-roll</span><svg class="i"><use href="#eye"/></svg></div>
+          <div class="lane hdr l-v1"><svg class="i"><use href="#lock"/></svg><span class="tgt on">V1</span><span class="nm">Video</span><svg class="i"><use href="#eye"/></svg></div>
+          <div class="lane hdr l-c1"><svg class="i"><use href="#lock"/></svg><span class="tgt">C1</span><span class="nm">Captions</span><svg class="i"><use href="#eye"/></svg></div>
+          <div class="lane hdr l-a1"><svg class="i"><use href="#lock"/></svg><span class="tgt on">A1</span><span class="nm">Voice</span><span class="ms">M</span><span class="ms">S</span><svg class="i"><use href="#mic"/></svg></div>
+          <div class="lane hdr l-a2"><svg class="i"><use href="#lock"/></svg><span class="tgt">A2</span><span class="nm">Music</span><span class="ms">M</span><span class="ms">S</span><svg class="i"><use href="#mic"/></svg></div>
+        </div>
+        <div class="lanes" id="lanes">
+          <div class="ruler" id="ruler"></div>
+          <div class="lane l-v2" id="v2"></div>
+          <div class="lane l-v1" id="v1"></div>
+          <div class="lane l-c1" id="c1"></div>
+          <div class="lane l-a1" id="a1"></div>
+          <div class="lane l-a2" id="a2"></div>
+          <div class="ph-line" id="ph"></div>
+        </div>
+      </div>
+    </div>
+    <div class="vscroll"></div>
+  </section>
+</main>
+
+<script>
+const VIEW = 32, pct = s => (s / VIEW * 100) + '%';
+const $ = id => document.getElementById(id);
+const add = (el, html) => el.insertAdjacentHTML('beforeend', html);
+
+// ruler
+for (let s = 0; s <= VIEW; s += 1) {
+  const major = s % 5 === 0;
+  add($('ruler'), `<i class="tk" style="left:${pct(s)};height:${major ? 9 : 4}px"></i>`);
+  if (major && s < VIEW) add($('ruler'), `<span class="lb tc" style="left:${pct(s)}">00:${String(s).padStart(2,'0')}</span>`);
+}
+
+// V1: 12 clips with zoom badges
+const cuts = [0, 2.2, 3.9, 7.2, 9.8, 12.6, 15.4, 18.9, 21.6, 24.8, 28.1, 31.3, 34.4, 37.8, 41.5];
+const zooms = ['100%','108%','112%','100%','115%','104%','100%','118%','108%','100%','112%','106%','100%','110%'];
+for (let i = 0; i < 14; i++) {
+  const a = cuts[i] + .06, b = cuts[i + 1] - .06;
+  add($('v1'), `<div class="clip v1c${i === 2 ? ' picked' : ''}" style="left:${pct(a)};width:calc(${pct(b - a)})"><div class="film"></div><span class="lbl">${b - a > 1.9 ? 'Clip ' : ''}${i + 1}</span>${b - a > 2.4 ? `<span class="zb">${zooms[i]}</span>` : ''}</div>`);
+}
+
+// V2: two b-roll clips
+[[10.0, 14.6, 'raw take', 'thumb2'], [24.0, 28.0, 'captions', 'thumb3']].forEach(([a, b, t, img]) =>
+  add($('v2'), `<div class="clip v2c" style="left:${pct(a)};width:${pct(b - a)}"><span class="th" style="background-image:url(../${img}.jpg)"></span><span>${t}</span></div>`));
+
+// C1: caption pills
+const caps = [['here’s exactly',0.1,2.1],['how i edit',2.2,3.8],['every reel',3.9,5.5],['with ai',5.6,7.1],['i used to spend',7.2,9.7],['three hours on',9.8,12.1],['a single sixty',12.2,14.4],['second video',14.5,16.9],['now i just drop',17.2,19.8],['the raw take in',19.9,22.4],['and it listens',22.5,24.7],['picks my best takes',24.8,28.0],['and adds captions',28.1,31.2],['and music',31.3,33.0],['the first thing',33.6,36.4],['it finds retakes',36.5,39]];
+caps.forEach(([t, a, b]) => add($('c1'), `<span class="pill${t === 'every reel' ? ' hi' : ''}" style="left:${pct(a)};width:${pct(b - a - .1)}">${t}</span>`));
+
+// wave helper: mirrored bars as one SVG path
+function wave(n, amp, seed) {
+  let d = '', r = seed;
+  for (let i = 0; i < n; i++) {
+    r = (r * 9301 + 49297) % 233280;
+    const h = Math.max(.06, amp(i / n) * (.35 + .65 * r / 233280));
+    const x = i + .5;
+    d += `M${x} ${50 - h * 44}V${50 + h * 44}`;
+  }
+  return `<svg viewBox="0 0 ${n} 100" preserveAspectRatio="none"><path d="${d}" stroke="currentColor" stroke-width=".5" stroke-linecap="round" fill="none"/></svg>`;
+}
+add($('a1'), `<div class="wave" style="left:${pct(0)};width:${pct(55.6)};color:rgba(140,205,250,.75)"><span class="lbl">Voice</span>${wave(420, x => .5 + .5 * Math.abs(Math.sin(x * 23)), 7)}</div>`);
+add($('a2'), `<div class="music" style="left:${pct(0)};width:${pct(55.6)};color:rgba(150,235,225,.32)"><div class="duck" style="width:${6 / 55.6 * 100}%"></div><span class="lbl">lofi study loop · 8% until 0:06</span>${wave(180, x => x < .108 ? .2 : .5 + .2 * Math.sin(x * 20), 3)}</div>`);
+
+// playhead at 4.25s
+$('ph').style.left = pct(4.25);
+</script>
+</body>
+</html>

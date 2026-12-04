@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>cutroom</title>
+<style>
+:root{
+  --base:#0e1116; --panel:#161a21; --raised:#1e232c; --hover:#252b36; --line:#232933;
+  --text:#e6eaf0; --text2:#a3acba; --text3:#6b7483;
+  --accent:#6cc4f5; --accent-ink:#06131c; --accent-soft:rgba(108,196,245,.14);
+  --r:12px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1440px;height:900px;overflow:hidden;background:var(--base);color:var(--text);
+  font:13.5px/1.45 -apple-system,"SF Pro Text","Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased}
+.num{font-variant-numeric:tabular-nums}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+
+.wrap{position:absolute;inset:8px;display:grid;grid-template-columns:248px 1fr;gap:8px}
+.side{background:var(--panel);border-radius:var(--r);padding:18px 14px;display:flex;flex-direction:column;gap:6px}
+.logo{display:flex;align-items:center;gap:9px;font-weight:650;font-size:15px;padding:2px 6px 18px}
+.logo i{width:22px;height:22px;border-radius:7px;background:linear-gradient(140deg,#7fd0ff,#3d8fd6);display:grid;place-items:center}
+.btn{height:42px;border-radius:11px;display:flex;align-items:center;gap:10px;padding:0 14px;font-weight:600}
+.btn.pri{background:var(--accent);color:var(--accent-ink)}
+.btn.sec{background:var(--raised);color:var(--text)}
+.nav{margin-top:18px;display:flex;flex-direction:column;gap:2px}
+.nav a{height:38px;border-radius:10px;display:flex;align-items:center;gap:11px;padding:0 12px;color:var(--text2);text-decoration:none;font-weight:500}
+.nav a.on{background:var(--raised);color:var(--text)}
+.nav a:hover{background:var(--hover)}
+.side .sp{flex:1}
+.store{background:var(--raised);border-radius:11px;padding:12px 14px;font-size:12.5px;color:var(--text2)}
+.store .bar{height:5px;border-radius:5px;background:var(--hover);margin:9px 0 6px;overflow:hidden}
+.store .bar i{display:block;height:100%;width:34%;background:var(--accent);border-radius:5px}
+.store small{color:var(--text3);font-size:11.5px}
+
+.main{background:var(--panel);border-radius:var(--r);padding:28px 32px;overflow:hidden;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+.top h1{font-size:22px;font-weight:650;letter-spacing:-.3px;flex:1}
+.search{width:280px;height:38px;border-radius:10px;background:var(--raised);display:flex;align-items:center;gap:9px;padding:0 12px;color:var(--text3)}
+.ib{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;color:var(--text2);background:var(--raised)}
+
+.hero{position:relative;height:256px;border-radius:14px;overflow:hidden;display:flex;align-items:center;gap:36px;padding:0 44px;
+  background:radial-gradient(90% 140% at 0% 0%,rgba(108,196,245,.16),transparent 60%),var(--raised)}
+.hero::after{content:"";position:absolute;inset:10px;border-radius:10px;border:1.5px dashed rgba(108,196,245,.28);pointer-events:none}
+.drop{width:84px;height:84px;border-radius:24px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;flex:none;box-shadow:0 10px 30px rgba(108,196,245,.25)}
+.drop svg{width:36px;height:36px;stroke-width:1.8}
+.hero h2{font-size:24px;font-weight:650;letter-spacing:-.3px}
+.hero p{color:var(--text2);font-size:14px;margin:6px 0 18px;max-width:460px}
+.hero .acts{display:flex;gap:10px}
+.hero .btn{height:40px}
+.hero .btn.sec{background:var(--hover)}
+.steps{margin-left:auto;display:flex;flex-direction:column;gap:10px;position:relative;z-index:1}
+.step{display:flex;align-items:center;gap:12px;background:rgba(14,17,22,.55);border-radius:11px;padding:10px 16px 10px 12px;font-size:13px;color:var(--text2);width:250px}
+.step b{width:26px;height:26px;border-radius:8px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-size:12px}
+
+.rhead{display:flex;align-items:center;margin:30px 0 16px;gap:16px}
+.rhead h3{font-size:16px;font-weight:600}
+.seg{display:flex;gap:2px;background:var(--raised);padding:3px;border-radius:9px;margin-left:8px}
+.seg span{height:28px;padding:0 12px;border-radius:7px;display:flex;align-items:center;color:var(--text2);font-size:12.5px}
+.seg span.on{background:var(--hover);color:var(--text)}
+.rhead .sp{flex:1}
+.rhead a{color:var(--text2);font-size:13px;text-decoration:none}
+
+.grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px}
+.card .th{aspect-ratio:9/16;border-radius:12px;overflow:hidden;position:relative;background:var(--raised)}
+.card .th img{width:100%;height:100%;object-fit:cover;display:block}
+.card .th::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 60%,rgba(0,0,0,.55))}
+.dur{position:absolute;right:8px;bottom:8px;z-index:1;font-size:11.5px;font-weight:600;background:rgba(10,14,20,.7);border-radius:6px;padding:1px 7px}
+.st{position:absolute;left:8px;top:8px;z-index:1;font-size:11px;font-weight:600;border-radius:6px;padding:2px 8px;background:rgba(10,14,20,.72);display:flex;align-items:center;gap:6px}
+.st i{width:6px;height:6px;border-radius:50%}
+.st.ok i{background:#6ed2a0}.st.rend i{background:var(--accent)}.st.draft i{background:#8a93a3}
+.card h4{font-size:13.5px;font-weight:550;margin-top:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card small{display:block;color:var(--text3);font-size:12px;margin-top:2px}
+.prog{position:absolute;left:8px;right:8px;bottom:34px;z-index:1;height:4px;border-radius:4px;background:rgba(255,255,255,.18)}
+.prog i{display:block;height:100%;width:62%;border-radius:4px;background:var(--accent)}
+.card.empty .th{display:grid;place-items:center;background:transparent;border:1.5px dashed #2c333e;color:var(--text3)}
+.card.empty .th::after{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <aside class="side">
+    <div class="logo"><i><svg class="i" style="width:13px;height:13px;color:#06131c;stroke-width:2.2" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg></i>cutroom</div>
+    <button class="btn pri"><svg class="i" viewBox="0 0 24 24" style="stroke-width:2"><path d="M12 5v14M5 12h14"/></svg>New project</button>
+    <button class="btn sec"><svg class="i" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Open project</button>
+    <nav class="nav">
+      <a class="on" href="#"><svg class="i" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9H3z"/><path d="M9 20v-6h6v6"/></svg>Home</a>
+      <a href="#"><svg class="i" viewBox="0 0 24 24"><path d="M2 8l10-5 10 5-10 5z"/><path d="M6 10v5c0 1.5 3 3 6 3s6-1.5 6-3v-5"/></svg>Learn</a>
+      <a href="#"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</a>
+    </nav>
+    <div class="sp"></div>
+    <div class="store">Local library<div class="bar"><i></i></div><small class="num">41 projects · 38.2 GB of 112 GB</small></div>
+  </aside>
+
+  <main class="main">
+    <div class="top">
+      <h1>Welcome back</h1>
+      <div class="search"><svg class="i" style="width:16px;height:16px" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Search projects</div>
+      <button class="ib"><svg class="i" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg></button>
+    </div>
+
+    <section class="hero">
+      <div class="drop"><svg class="i" viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></div>
+      <div>
+        <h2>Drop your raw take here</h2>
+        <p>One long talking-head video is enough. cutroom finds your best takes, trims the ums and pauses, and builds a 9:16 reel with captions and music.</p>
+        <div class="acts">
+          <button class="btn pri"><svg class="i" viewBox="0 0 24 24" style="stroke-width:2"><path d="M12 5v14M5 12h14"/></svg>New project</button>
+          <button class="btn sec">Choose a file</button>
+        </div>
+      </div>
+      <div class="steps">
+        <div class="step"><b>1</b>Transcribe every word</div>
+        <div class="step"><b>2</b>Cut retakes and fillers</div>
+        <div class="step"><b>3</b>Add captions, b-roll and music</div>
+      </div>
+    </section>
+
+    <div class="rhead">
+      <h3>Recent</h3>
+      <div class="seg"><span class="on">All</span><span>Drafts</span><span>Exported</span></div>
+      <span class="sp"></span><a href="#">View all</a>
+    </div>
+
+    <div class="grid">
+      <div class="card"><div class="th"><img src="../frame.jpg" alt=""><span class="st rend"><i></i>Rendering</span><div class="prog"><i></i></div><span class="dur num">0:55</span></div>
+        <h4>day 41 of solving leetcode</h4><small class="num">Edited 4 min ago</small></div>
+      <div class="card"><div class="th"><img src="../thumb2.jpg" alt=""><span class="st ok"><i></i>Exported</span><span class="dur num">0:48</span></div>
+        <h4>day 40 of solving leetcode</h4><small class="num">Yesterday</small></div>
+      <div class="card"><div class="th"><img src="../thumb3.jpg" alt=""><span class="st ok"><i></i>Exported</span><span class="dur num">1:02</span></div>
+        <h4>how i edit every reel with ai</h4><small class="num">Dec 2</small></div>
+      <div class="card"><div class="th"><img src="../thumb2.jpg" alt="" style="object-position:30% 50%"><span class="st draft"><i></i>Draft</span><span class="dur num">0:37</span></div>
+        <h4>three hours to sixty seconds</h4><small class="num">Nov 30</small></div>
+      <div class="card"><div class="th"><img src="../frame.jpg" alt="" style="object-position:70% 40%;filter:saturate(.85)"><span class="st ok"><i></i>Exported</span><span class="dur num">0:59</span></div>
+        <h4>day 39 of solving leetcode</h4><small class="num">Nov 29</small></div>
+      <div class="card empty"><div class="th"><div style="text-align:center"><svg class="i" viewBox="0 0 24 24" style="width:26px;height:26px"><path d="M12 5v14M5 12h14"/></svg><div style="margin-top:8px;font-size:12.5px">New project</div></div></div>
+        <h4 style="color:var(--text3)">Start from a raw take</h4><small>&nbsp;</small></div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

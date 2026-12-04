@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>cutroom: day 41 of solving leetcode</title>
+<style>
+:root{
+  --gutter:#000;
+  --base:#1d1d1d;
+  --panel:#1d1d1d;
+  --well:#141414;
+  --raised:#2c2c2c;
+  --btn:#4b4b4b;
+  --line:#303030;
+  --line2:#3a3a3a;
+  --text:#d6d6d6;
+  --text2:#9a9a9a;
+  --text3:#6f6f6f;
+  --blue:#5794ec;
+  --blue-strong:#265bc1;
+  --cta:#2f6fdf;
+  --vid:#3d5e85;
+  --vid-edge:#5779a2;
+  --broll:#2e6a6b;
+  --broll-edge:#468a8a;
+  --cap:#4a5465;
+  --cap-edge:#626d80;
+  --voice:#33506f;
+  --music:#4d4f72;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1440px;height:900px;overflow:hidden;background:var(--gutter)}
+body{font:12px/1.35 -apple-system,"SF Pro Text","Helvetica Neue",sans-serif;color:var(--text);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.s{width:14px;height:14px}
+button{font:inherit;color:inherit;background:none;border:0}
+.tc{color:var(--blue);font-weight:500;letter-spacing:.2px}
+
+/* frame */
+.app{display:grid;grid-template-rows:40px 500px 1fr;gap:3px;height:900px;padding:0 3px 3px}
+.top{display:grid;grid-template-columns:372px 1fr 304px;gap:3px;min-height:0}
+.bottom{display:grid;grid-template-columns:212px 36px 1fr 30px;gap:3px;min-height:0}
+.panel{background:var(--panel);border-radius:3px;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;position:relative}
+.panel.focus{box-shadow:inset 0 0 0 1px #2d64c8}
+
+/* app bar */
+.bar{background:var(--base);margin:0 -3px;display:flex;align-items:center;padding:0 14px;position:relative}
+.lights{display:flex;gap:8px;margin-right:22px}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}
+.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.ws{display:flex;align-items:center;height:28px;border:1px solid #2a2a2a;background:#191919;border-radius:8px;padding:0 4px 0 2px}
+.ws button{height:26px;padding:0 11px;color:#c4c4c4;font-size:13px;position:relative}
+.ws button.home{padding:0 10px;color:#cfcfcf}
+.ws button.home svg{width:17px;height:17px}
+.ws button.on{color:#f0f0f0}
+.ws button.on::after{content:"";position:absolute;left:11px;right:11px;bottom:1px;height:2px;background:#e6e6e6;border-radius:1px}
+.ws button:hover{color:#fff}
+.title{position:absolute;left:50%;transform:translateX(-50%);font-size:13px;color:#d6d6d6}
+.bar .right{margin-left:auto;display:flex;align-items:center;gap:16px;color:#bdbdbd}
+.saved{font-size:11px;color:var(--text2);letter-spacing:.2px}
+.cta{height:26px;padding:0 14px;border-radius:13px;background:var(--cta);color:#fff;font-weight:600;font-size:12px;display:flex;align-items:center;gap:6px}
+
+/* tabs */
+.tabs{height:32px;flex:none;display:flex;align-items:center;padding:0 10px;gap:2px;position:relative}
+.tab{height:32px;display:flex;align-items:center;gap:8px;padding:0 8px;color:var(--text2);font-size:12.5px;position:relative;white-space:nowrap;cursor:default}
+.tab:hover{color:#cfcfcf}
+.tab.on{color:#ececec}
+.tab.on::after{content:"";position:absolute;left:8px;right:8px;bottom:3px;height:2px;background:var(--blue);border-radius:1px}
+.tab .ham{color:#b4b4b4;width:13px;height:13px}
+.tabs .end{margin-left:auto;color:var(--text2);display:flex;gap:10px}
+
+/* transcript */
+.tool-row{display:flex;align-items:center;gap:10px;padding:6px 12px 10px}
+.search{flex:1;height:26px;background:var(--well);border:1px solid var(--line2);border-radius:4px;display:flex;align-items:center;gap:7px;padding:0 8px;color:var(--text3)}
+.search span{font-size:12px}
+.tool-row .ib{color:#bdbdbd;display:flex}
+.sep{height:1px;background:var(--line);margin:0 12px}
+.tx{flex:1;overflow:hidden;padding:12px 14px 0 12px}
+.spk{display:flex;align-items:center;gap:8px;color:var(--text2);font-size:11.5px;margin:0 0 6px 52px}
+.spk i{width:8px;height:8px;border-radius:2px;background:var(--vid-edge)}
+.para{display:grid;grid-template-columns:52px 1fr;margin-bottom:18px}
+.para .t{color:var(--text3);font-size:11px;padding-top:5px}
+.para p{font-size:14.5px;line-height:1.8;color:var(--text)}
+.cut{color:#b46b68;text-decoration:line-through;text-decoration-color:rgba(196,110,106,.8);text-decoration-thickness:1px}
+.keep{background:rgba(110,176,126,.13);box-shadow:0 0 0 2px rgba(110,176,126,.13);border-radius:2px}
+.tag{display:inline-block;font-size:9.5px;line-height:14px;padding:0 5px;margin-left:5px;border-radius:2px;background:rgba(110,176,126,.2);color:#9fcfa9;vertical-align:2px;letter-spacing:.2px}
+.pause{font-size:10.5px;padding:0 5px;border-radius:2px;background:rgba(180,107,104,.12);vertical-align:1px}
+.kw{text-decoration:underline;text-decoration-color:#c0943f;text-decoration-thickness:1.5px;text-underline-offset:4px}
+.now{color:#fff;background:rgba(87,148,236,.28);border-radius:2px;box-shadow:0 0 0 1px rgba(87,148,236,.28)}
+.foot{flex:none;height:34px;border-top:1px solid var(--line);display:flex;align-items:center;padding:0 12px;gap:14px;color:var(--text2);font-size:11.5px}
+.legend{display:flex;gap:12px}
+.legend b{font-weight:400;display:flex;align-items:center;gap:5px}
+.legend b::before{content:"";width:8px;height:8px;border-radius:2px;background:var(--c)}
+.foot .lnk{margin-left:auto;color:#cfcfcf}
+
+/* monitor */
+.view{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding-top:4px}
+.frame{height:100%;aspect-ratio:9/16;position:relative;background:#000;overflow:hidden}
+.frame img{width:100%;height:100%;object-fit:cover;display:block}
+.cap{position:absolute;left:0;right:0;top:66%;text-align:center;font:800 19px/1 -apple-system,"SF Pro Display","Helvetica Neue",sans-serif;color:#fff;letter-spacing:.3px;-webkit-text-stroke:3px #000;paint-order:stroke fill;text-shadow:0 2px 0 rgba(0,0,0,.4)}
+.ctl{flex:none;padding:10px 14px 8px}
+.ctl-1{display:flex;align-items:center;gap:14px;height:26px}
+.ctl-1 .tc{font-size:15px}
+.dd{height:24px;min-width:62px;padding:0 6px 0 9px;background:#0e0e0e;border:1px solid var(--line2);border-radius:4px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:#d6d6d6}
+.dd svg{width:13px;height:13px}
+.ctl-1 .gr{margin-left:auto;display:flex;align-items:center;gap:14px}
+.ctl-1 .dur{font-size:15px;color:#d6d6d6;font-weight:500}
+.ruler{position:relative;height:16px;margin:10px 4px 0;background:
+ repeating-linear-gradient(90deg,#8a8a8a 0 1px,transparent 1px 100%) 0 100%/ 10% 12px no-repeat,
+ repeating-linear-gradient(90deg,#6a6a6a 0 1px,transparent 1px 10px) 0 100%/100% 6px repeat-x}
+.ruler.major{background:none}
+.scrub{position:relative;height:9px;margin:9px 4px 0;background:var(--btn);border-radius:5px}
+.scrub::before,.scrub::after{content:"";position:absolute;top:-2.5px;width:10px;height:10px;border-radius:50%;border:2px solid #d0d0d0;background:#1d1d1d}
+.scrub::before{left:-3px}.scrub::after{right:-3px}
+.ph-head{position:absolute;top:-1px;width:11px;height:13px;margin-left:-5.5px;background:var(--blue);clip-path:polygon(0 0,100% 0,100% 60%,50% 100%,0 60%);border-radius:2px}
+.transport{display:flex;align-items:center;justify-content:center;gap:4px;margin-top:9px;color:#bcbcbc;position:relative;height:26px}
+.transport .g{display:flex;gap:2px;margin:0 9px}
+.transport button{width:28px;height:26px;display:flex;align-items:center;justify-content:center;border-radius:3px}
+.transport button:hover{background:var(--raised);color:#fff}
+.transport .plus{position:absolute;right:0}
+.fillp{fill:currentColor}
+
+/* properties */
+.right-col{display:grid;grid-template-rows:250px 1fr;gap:3px;min-height:0}
+.ph{display:flex;align-items:center;gap:8px;padding:6px 14px 10px;font-size:13px;color:#e8e8e8}
+.ph svg{color:var(--blue)}
+.ph small{color:var(--text2);font-size:11.5px;margin-left:auto}
+.sec{padding:0 14px}
+.sec h4{font-size:11.5px;font-weight:600;color:#cfcfcf;display:flex;align-items:center;gap:4px;height:24px;margin-left:-3px}
+.sec h4 svg{width:13px;height:13px;color:var(--text2)}
+.row{display:flex;align-items:center;height:23px;color:var(--text2);font-size:12px}
+.row .v{margin-left:auto}
+.row .v.tc{font-weight:400}
+.slider{width:94px;height:3px;background:#4b4b4b;border-radius:2px;margin-left:auto;margin-right:12px;position:relative}
+.slider i{position:absolute;left:0;top:0;bottom:0;width:var(--w);background:#bdbdbd;border-radius:2px}
+.slider i::after{content:"";position:absolute;right:-5px;top:-4px;width:11px;height:11px;border-radius:50%;background:#e6e6e6}
+.row .num{color:var(--blue);min-width:38px;text-align:right}
+.hr{height:1px;background:var(--line);margin:6px 14px}
+
+/* notes */
+.notes{flex:1;overflow:hidden;padding:2px 14px 0;display:flex;flex-direction:column;gap:10px}
+.note .meta{font-size:11px;color:var(--text3);margin-bottom:3px;display:flex;gap:6px;align-items:center}
+.note .meta b{font-weight:500;color:var(--text2)}
+.note p{font-size:12.5px;line-height:1.5;color:var(--text)}
+.note.ed{background:#262626;border-radius:4px;padding:8px 10px 9px}
+.ver{font-size:10px;padding:0 5px;line-height:15px;border-radius:2px;background:rgba(87,148,236,.18);color:#8fb6f0}
+.note .jump{margin-top:6px;font-size:11.5px;color:var(--blue);display:flex;gap:5px;align-items:center}
+.composer{flex:none;margin:8px 12px 12px;height:32px;background:var(--well);border:1px solid var(--line2);border-radius:4px;padding:0 4px 0 10px;display:flex;align-items:center;gap:8px}
+.composer .ph2{color:var(--text3);font-size:12.5px;flex:1}
+.composer .cr{display:flex;align-items:center;gap:8px;color:var(--text2);font-size:11px}
+.composer .send{height:24px;padding:0 10px;border-radius:11px;background:var(--btn);color:#e6e6e6;font-size:11.5px;display:flex;align-items:center;gap:5px}
+
+/* bin */
+.crumb{display:flex;align-items:center;gap:8px;padding:2px 12px 8px;color:#cfcfcf;font-size:12px}
+.crumb svg{color:var(--text2)}
+.bin .search{margin:0 12px 8px;flex:none}
+.bin-h{display:flex;padding:0 12px 4px;color:var(--text3);font-size:10.5px;border-bottom:1px solid var(--line);margin:0 0 2px}
+.bin-h span:last-child{margin-left:auto}
+.item{display:flex;align-items:center;gap:8px;height:34px;padding:0 12px;font-size:11.5px;color:#cfcfcf}
+.item.sel{background:#2c2c2c}
+.item .th{width:16px;height:28px;border-radius:2px;background:#000 center/cover;flex:none}
+.item .th.au{background:#2a2b3d;display:flex;align-items:center;justify-content:center;color:#a3a6cf}
+.item .th.au svg,.item .th.tx2 svg{width:11px;height:11px}
+.item .th.tx2{background:#2a2f38;display:flex;align-items:center;justify-content:center;color:#9aa5b8}
+.item .n{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .d{color:var(--text2);font-size:11px}
+
+/* tool column */
+.tools{align-items:center;padding-top:8px;gap:3px;color:#c4c4c4}
+.tools button{width:28px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:4px;position:relative}
+.tools button.on{background:var(--cta);color:#fff}
+.tools button:not(.on):hover{background:var(--raised)}
+.tools button svg{width:17px;height:17px}
+.tools button.m::after{content:"";position:absolute;right:3px;bottom:4px;border:2px solid transparent;border-right-color:currentColor;border-bottom-color:currentColor;opacity:.8}
+
+/* timeline */
+.tl-top{display:grid;grid-template-columns:184px 1fr;flex:none}
+.tl-tc{padding:1px 14px 0;font-size:17px;height:28px;display:flex;align-items:center}
+.tl-btns{display:flex;align-items:center;gap:6px;padding:0 10px 0 14px;height:30px;color:#cfcfcf}
+.tl-btns button{width:26px;height:22px;border-radius:3px;display:flex;align-items:center;justify-content:center}
+.tl-btns button.on{background:var(--btn);color:#f0f0f0}
+.tl-btns button svg{width:15px;height:15px}
+.tl-ruler{position:relative;grid-row:1/3;grid-column:2;margin-right:16px}
+.tl-ruler .lbl{position:absolute;top:28px;font-size:11px;color:#bdbdbd;transform:translateX(2px);white-space:nowrap}
+.tl-ruler .ticks{position:absolute;left:0;right:0;bottom:3px;height:12px}
+.tl-ruler .ticks i{position:absolute;bottom:0;width:1px;height:5px;background:#6a6a6a}
+.tl-ruler .ticks i.M{height:11px;background:#9a9a9a}
+.tl-ruler .render{position:absolute;left:0;right:3%;bottom:0;height:2px;background:#cdb83c;opacity:.85}
+.tl-ruler .ph-head{top:auto;bottom:2px;height:14px;width:13px;margin-left:-6.5px}
+.tracks{flex:1;display:grid;grid-template-columns:184px 1fr;min-height:0;position:relative}
+.hdrs,.lanes{display:flex;flex-direction:column}
+.lanes{position:relative;margin-right:16px;border-left:1px solid var(--line)}
+.th-row{display:flex;align-items:center;gap:8px;padding:0 8px 0 16px;border-bottom:1px solid var(--line);color:#b8b8b8;position:relative}
+.lane{border-bottom:1px solid var(--line);position:relative}
+.h-v2{height:40px}.h-v1{height:50px}.h-c1{height:30px}.h-a1{height:44px}.h-a2{height:38px}.h-mix{height:30px}
+.divider{height:5px;background:#303030;flex:none}
+.tb{width:24px;height:calc(100% - 4px);display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:500;color:#cfcfcf;border-radius:3px;flex:none}
+.tb.t{background:var(--blue-strong);color:#fff}
+.th-row .nm{font-size:11px;color:var(--text2);margin-left:auto;white-space:nowrap}
+.th-row .ms{font-size:11px;color:#b0b0b0;width:10px;text-align:center}
+.th-row svg{width:14px;height:14px}
+.th-row .mix{font-size:12px;color:#cfcfcf}
+.mixv{color:var(--blue);margin-left:14px;font-size:12px}
+.clip{position:absolute;top:2px;bottom:2px;border-radius:2px;overflow:hidden;border:1px solid var(--e);background:var(--f);color:#eef2f7;font-size:10.5px;white-space:nowrap}
+.clip .fs{position:absolute;inset:0;background:url(../frame.jpg) 0 38%/auto 260% repeat-x;opacity:.26;mix-blend-mode:luminosity}
+.v .hd{position:absolute;left:0;top:0;bottom:0;width:20px;background:url(../frame.jpg) center 30%/cover;opacity:.6;border-right:1px solid rgba(0,0,0,.35)}
+.clip.v .lb,.clip.v .z{left:25px}
+.clip .lb{position:absolute;left:5px;top:3px;right:16px;overflow:hidden;text-overflow:ellipsis;display:flex;gap:4px;align-items:center}
+.clip .z{position:absolute;left:5px;bottom:4px;font-size:9.5px;line-height:13px;padding:0 3px;border-radius:2px;background:rgba(0,0,0,.32);color:#dfe7f1}
+.clip .fx{position:absolute;right:4px;top:2px;font:italic 11px Georgia,serif;color:#dde4ee;opacity:.85}
+.clip.sel{border-color:#e4e9f0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+.v{--f:var(--vid);--e:var(--vid-edge)}
+.b{--f:var(--broll);--e:var(--broll-edge)}
+.b .fs{background-image:url(../thumb2.jpg);opacity:.28}
+.b.b2 .fs{background-image:url(../thumb3.jpg)}
+.c{--f:var(--cap);--e:var(--cap-edge);top:4px;bottom:4px;font-size:8.5px;font-weight:600;letter-spacing:.3px;color:#e2e6ee;display:flex;align-items:center;justify-content:center;padding:0 2px;text-overflow:clip}
+.c.on{border-color:#c9d2df}
+.a{--f:var(--voice);--e:#4b6a8c}
+.m{--f:var(--music);--e:#666890}
+.clip svg.w{position:absolute;left:0;right:0;bottom:2px;width:100%;height:calc(100% - 14px)}
+.a .lb,.m .lb{top:1px;font-size:10px;color:#d8e1ec}
+.vol{position:absolute;left:0;top:0;width:100%;height:100%}
+.playline{position:absolute;top:0;bottom:0;width:1px;background:var(--blue);z-index:5;pointer-events:none}
+.vscroll{position:absolute;right:4px;top:6px;bottom:6px;width:6px;border-radius:3px;background:#2a2a2a}
+.vscroll i{position:absolute;left:0;right:0;top:0;height:70%;border-radius:3px;background:#4b4b4b}
+
+/* meters */
+.meters{padding:36px 0 22px;align-items:center}
+.mtr{flex:1;display:flex;gap:3px;position:relative}
+.mtr i{width:6px;background:#111;position:relative;border-radius:1px}
+.mtr i::after{content:"";position:absolute;left:0;right:0;bottom:0;height:var(--h);background:linear-gradient(to top,#3f8f5e 0 75%,#b6a442 92%);opacity:.9}
+.mlab{font-size:9px;color:var(--text3);margin-top:6px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+ <defs>
+  <symbol id="home" viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.5l8.5 7V20h-5.5v-6h-6v6H3.5z"/></symbol>
+  <symbol id="menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.8"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+  <symbol id="out" viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="1.5"/><path d="M15 10l6-3v10l-6-3"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.4-4.4"/></symbol>
+  <symbol id="filter" viewBox="0 0 24 24"><path d="M3.5 5h17l-6.5 8v6l-4 2v-8z"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></symbol>
+  <symbol id="stepb" viewBox="0 0 24 24"><path d="M17 6v12l-8-6z" fill="currentColor"/><path d="M7 6v12"/></symbol>
+  <symbol id="stepf" viewBox="0 0 24 24"><path d="M7 6v12l8-6z" fill="currentColor"/><path d="M17 6v12"/></symbol>
+  <symbol id="goin" viewBox="0 0 24 24"><path d="M4 5v14M20 12H8m4-4-4 4 4 4"/></symbol>
+  <symbol id="goout" viewBox="0 0 24 24"><path d="M20 5v14M4 12h12m-4-4 4 4-4 4"/></symbol>
+  <symbol id="mkin" viewBox="0 0 24 24"><path d="M14 4c-2.5 0-3 1-3 3v3l-2 2 2 2v3c0 2 .5 3 3 3"/></symbol>
+  <symbol id="mkout" viewBox="0 0 24 24"><path d="M10 4c2.5 0 3 1 3 3v3l2 2-2 2v3c0 2-.5 3-3 3"/></symbol>
+  <symbol id="marker" viewBox="0 0 24 24"><path d="M6 4h12v11l-6 5-6-5z"/></symbol>
+  <symbol id="zoomv" viewBox="0 0 24 24"><rect x="4" y="5" width="12" height="12" rx="1"/><circle cx="15" cy="15" r="3.5"/><path d="m20.5 20.5-3-3"/></symbol>
+  <symbol id="lift" viewBox="0 0 24 24"><path d="M3 15h18v5H3zM12 3v8m-3.5-4.5L12 3l3.5 3.5"/></symbol>
+  <symbol id="extract" viewBox="0 0 24 24"><path d="M3 15h7v5H3zM14 15h7v5h-7zM12 3v8m-3.5-4.5L12 3l3.5 3.5"/></symbol>
+  <symbol id="camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="compare" viewBox="0 0 24 24"><rect x="3" y="4" width="11" height="9" rx="1"/><rect x="10" y="11" width="11" height="9" rx="1"/></symbol>
+  <symbol id="vol" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="ptr" viewBox="0 0 24 24"><path d="M6 3.5v16l4.5-4.2 3 6 2.5-1.2-3-6H19z" fill="currentColor" stroke-width="1.2"/></symbol>
+  <symbol id="trk" viewBox="0 0 24 24"><path d="M3 6h3M3 12h3M3 18h3M9 7h7M9 12h11M9 17h7"/><path d="m17 9 3 3-3 3"/></symbol>
+  <symbol id="ripple" viewBox="0 0 24 24"><path d="M12 4v16M3 12h6m-2.5-3L9 12l-2.5 3M21 12h-6m2.5-3L15 12l2.5 3"/></symbol>
+  <symbol id="razor" viewBox="0 0 24 24"><path d="M5 19 15 9"/><path d="m13 7 4-4 4 4-4 4z"/><path d="m4 20 2-2"/></symbol>
+  <symbol id="slip" viewBox="0 0 24 24"><path d="M3 5v14M21 5v14M7 12h10m-3-3 3 3-3 3M10 9l-3 3 3 3"/></symbol>
+  <symbol id="pen" viewBox="0 0 24 24"><path d="M12 19l7-7 3 3-7 7z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18z"/><circle cx="11" cy="11" r="2"/></symbol>
+  <symbol id="rect" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1"/></symbol>
+  <symbol id="type" viewBox="0 0 24 24"><path d="M5 7V4.5h14V7M9 20h6M12 4.5V20"/></symbol>
+  <symbol id="hand" viewBox="0 0 24 24"><path d="M18 11V6.5a1.8 1.8 0 0 0-3.6 0V11M14.4 10V4.8a1.8 1.8 0 0 0-3.6 0V10M10.8 10.5V6.3a1.8 1.8 0 0 0-3.6 0V14"/><path d="M18 9.5a1.8 1.8 0 0 1 3.6 0V14a8 8 0 0 1-8 8h-1.3a7 7 0 0 1-5.4-2.6L4 15.8a1.8 1.8 0 0 1 2.9-2.2l.3.4"/></symbol>
+  <symbol id="nest" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M7 9h10M7 13h6M12 4v16"/></symbol>
+  <symbol id="magnet" viewBox="0 0 24 24"><path d="M5 4h4v8a3 3 0 0 0 6 0V4h4v8a7 7 0 0 1-14 0z"/><path d="M5 8h4M15 8h4"/></symbol>
+  <symbol id="link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="M21 3 10 14M21 3l-6.5 18-4.5-7-7-4.5z"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></symbol>
+  <symbol id="share" viewBox="0 0 24 24"><path d="M12 3v12m-4-8 4-4 4 4"/><path d="M5 12v8h14v-8"/></symbol>
+  <symbol id="layout" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M9 4v16"/></symbol>
+  <symbol id="max" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
+  <symbol id="music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+  <symbol id="cc" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3"/></symbol>
+  <symbol id="seq" viewBox="0 0 24 24"><path d="M4 7h8M4 12h14M4 17h10"/><path d="M15 4v6M9 14v6"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h0M4 12h0M4 18h0"/></symbol>
+  <symbol id="grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></symbol>
+  <symbol id="dbl" viewBox="0 0 24 24"><path d="m6 6 6 6-6 6M13 6l6 6-6 6"/></symbol>
+  <symbol id="paper" viewBox="0 0 24 24"><path d="M21 11.5 12.5 20a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L10.2 17.7a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></symbol>
+ </defs>
+</svg>
+
+<div class="app">
+ <header class="bar">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <nav class="ws" aria-label="Workspaces">
+   <button class="home" aria-label="Home" title="Home"><svg class="i"><use href="#home"/></svg></button>
+   <button class="on">Edit</button><button>Captions</button><button>Audio</button><button>Export</button>
+  </nav>
+  <div class="title">day 41 of solving leetcode</div>
+  <div class="right">
+   <span class="saved">v3, saved 2 min ago</span>
+   <svg class="i"><use href="#layout"/></svg>
+   <svg class="i"><use href="#vol"/></svg>
+   <svg class="i"><use href="#max"/></svg>
+   <button class="cta"><svg class="i s"><use href="#share"/></svg>Export</button>
+  </div>
+ </header>
+
+ <section class="top">
+  <!-- transcript -->
+  <div class="panel focus">
+   <div class="tabs" data-tabs>
+    <div class="tab on">Transcript <svg class="i ham"><use href="#menu"/></svg></div>
+    <div class="tab">Captions</div><div class="tab">B-roll</div><div class="tab">Music</div>
+    <div class="end"><svg class="i s"><use href="#dbl"/></svg></div>
+   </div>
+   <div class="tool-row">
+    <div class="search"><svg class="i s"><use href="#search"/></svg><span>Search transcript</span></div>
+    <span class="ib"><svg class="i"><use href="#filter"/></svg></span>
+    <span class="ib"><svg class="i"><use href="#more"/></svg></span>
+   </div>
+   <div class="sep"></div>
+   <div class="tx">
+    <div class="spk"><i></i>Speaker 1</div>
+    <div class="para"><span class="t">00:00</span>
+     <p>okay so <span class="cut">um</span> <span class="cut">here's how i</span> <span class="keep">here's exactly how i <span class="now">edit</span> <span class="kw">every reel</span> with ai.</span><span class="tag">best take</span></p>
+    </div>
+    <div class="para"><span class="t">00:04</span>
+     <p><span class="cut">i used to spend like three hours</span> <span class="cut">uh</span> <span class="keep">i used to spend three hours on a single sixty second video.</span><span class="tag">best take</span></p>
+    </div>
+    <div class="para"><span class="t">00:09</span>
+     <p>now i just drop the <span class="kw">raw take</span> in and it listens, picks my best takes, and adds captions and music.</p>
+    </div>
+    <div class="para"><span class="t">00:14</span>
+     <p>it even cuts the dead air <span class="cut pause">pause 1.4s</span> so the whole thing feels tighter.</p>
+    </div>
+   </div>
+   <div class="foot">
+    <div class="legend"><b style="--c:#b46b68">2 retakes, 2 fillers cut</b><b style="--c:#c0943f">2 b-roll cues</b></div>
+    <span class="lnk">Restore all</span>
+   </div>
+  </div>
+
+  <!-- program monitor -->
+  <div class="panel">
+   <div class="tabs"><div class="tab on">Program: day 41 of solving leetcode <svg class="i ham"><use href="#menu"/></svg></div></div>
+   <div class="view">
+    <div class="frame"><img src="../frame.jpg" alt=""><div class="cap">EDIT EVERY REEL</div></div>
+   </div>
+   <div class="ctl">
+    <div class="ctl-1">
+     <span class="tc">00:00:04:06</span>
+     <span class="dd">Fit <svg class="i"><use href="#down"/></svg></span>
+     <div class="gr">
+      <span class="dd">Full <svg class="i"><use href="#down"/></svg></span>
+      <svg class="i" style="color:#bdbdbd"><use href="#wrench"/></svg>
+      <span class="dur">00:00:55:16</span>
+     </div>
+    </div>
+    <div class="ruler" id="mruler"><div class="ph-head" style="left:7.6%"></div></div>
+    <div class="scrub"></div>
+    <div class="transport">
+     <div class="g"><button><svg class="i"><use href="#zoomv"/></svg></button><button><svg class="i"><use href="#marker"/></svg></button><button><svg class="i"><use href="#mkin"/></svg></button><button><svg class="i"><use href="#mkout"/></svg></button></div>
+     <div class="g"><button><svg class="i"><use href="#goin"/></svg></button><button><svg class="i"><use href="#stepb"/></svg></button><button><svg class="i"><use href="#play"/></svg></button><button><svg class="i"><use href="#stepf"/></svg></button><button><svg class="i"><use href="#goout"/></svg></button></div>
+     <div class="g"><button><svg class="i"><use href="#lift"/></svg></button><button><svg class="i"><use href="#extract"/></svg></button><button><svg class="i"><use href="#camera"/></svg></button><button><svg class="i"><use href="#compare"/></svg></button><button><svg class="i"><use href="#vol"/></svg></button></div>
+     <button class="plus"><svg class="i"><use href="#plus"/></svg></button>
+    </div>
+   </div>
+  </div>
+
+  <!-- right column -->
+  <div class="right-col">
+   <div class="panel">
+    <div class="tabs"><div class="tab on">Properties <svg class="i ham"><use href="#menu"/></svg></div><div class="tab">Effect Controls</div></div>
+    <div class="ph"><svg class="i"><use href="#out"/></svg>Clip 3<small>raw_take_01.mov</small></div>
+    <div class="sec">
+     <h4><svg class="i"><use href="#down"/></svg>Timing</h4>
+     <div class="row">In<span class="v tc">00:00:07:03</span></div>
+     <div class="row">Out<span class="v tc">00:00:11:10</span></div>
+     <div class="row">Duration<span class="v" style="color:#cfcfcf">00:00:04:07</span></div>
+    </div>
+    <div class="hr"></div>
+    <div class="sec">
+     <h4><svg class="i"><use href="#down"/></svg>Transform</h4>
+     <div class="row">Punch-in zoom<span class="slider" style="--w:48%"><i></i></span><span class="num">112%</span></div>
+     <div class="row">Opacity<span class="slider" style="--w:100%"><i></i></span><span class="num">100%</span></div>
+    </div>
+   </div>
+   <div class="panel">
+    <div class="tabs"><div class="tab on">Notes for your editor <svg class="i ham"><use href="#menu"/></svg></div></div>
+    <div class="notes">
+     <div class="note"><div class="meta"><b>You</b>10:42 am</div><p>Music is too loud at the start</p></div>
+     <div class="note ed"><div class="meta"><b>cutroom</b>10:43 am <span class="ver">v3</span></div><p>Dropped the music to 8% for the first 6 seconds and kept the duck on. Re-rendered as v3.</p>
+      <div class="jump"><svg class="i s"><use href="#clock"/></svg>00:00:00:00 to 00:00:06:00</div></div>
+    </div>
+    <div class="composer">
+     <div class="ph2">Leave a note for your editor</div>
+     <div class="cr"><svg class="i s"><use href="#clock"/></svg><button class="send">Send</button></div>
+    </div>
+   </div>
+  </div>
+ </section>
+
+ <section class="bottom">
+  <!-- project bin -->
+  <div class="panel bin">
+   <div class="tabs"><div class="tab on">Project: day 41 <svg class="i ham"><use href="#menu"/></svg></div><div class="tab">Media</div><div class="end"><svg class="i s"><use href="#dbl"/></svg></div></div>
+   <div class="crumb"><svg class="i s"><use href="#folder"/></svg>day 41.cutroom</div>
+   <div class="search"><svg class="i s"><use href="#search"/></svg></div>
+   <div class="bin-h"><span>Name</span><span>Duration</span></div>
+   <div class="item sel"><span class="th" style="background-image:url(../frame.jpg)"></span><span class="n">raw_take_01.mov</span><span class="d">01:12:04</span></div>
+   <div class="item"><span class="th" style="background-image:url(../thumb2.jpg)"></span><span class="n">broll_desk.mov</span><span class="d">00:08:12</span></div>
+   <div class="item"><span class="th" style="background-image:url(../thumb3.jpg)"></span><span class="n">broll_screen.mov</span><span class="d">00:11:00</span></div>
+   <div class="item"><span class="th au"><svg class="i"><use href="#music"/></svg></span><span class="n">lofi_bed_02.wav</span><span class="d">02:31:10</span></div>
+   <div class="item"><span class="th tx2"><svg class="i"><use href="#cc"/></svg></span><span class="n">captions_v3.srt</span><span class="d">00:55:16</span></div>
+  </div>
+
+  <!-- tools -->
+  <div class="panel tools">
+   <button class="on" title="Selection"><svg class="i"><use href="#ptr"/></svg></button>
+   <button class="m" title="Track select"><svg class="i"><use href="#trk"/></svg></button>
+   <button class="m" title="Ripple edit"><svg class="i"><use href="#ripple"/></svg></button>
+   <button title="Razor"><svg class="i"><use href="#razor"/></svg></button>
+   <button class="m" title="Slip"><svg class="i"><use href="#slip"/></svg></button>
+   <button class="m" title="Pen"><svg class="i"><use href="#pen"/></svg></button>
+   <button class="m" title="Rectangle"><svg class="i"><use href="#rect"/></svg></button>
+   <button class="m" title="Hand"><svg class="i"><use href="#hand"/></svg></button>
+   <button class="m" title="Type"><svg class="i"><use href="#type"/></svg></button>
+  </div>
+
+  <!-- timeline -->
+  <div class="panel">
+   <div class="tabs">
+    <div class="tab on"><svg class="i s" style="color:#9a9a9a;width:11px;height:11px"><use href="#x"/></svg><i style="width:10px;height:10px;border-radius:2px;background:var(--vid)"></i>day 41 of solving leetcode <svg class="i ham"><use href="#menu"/></svg></div>
+   </div>
+   <div class="tl-top">
+    <div class="tl-tc tc">00:00:04:06</div>
+    <div class="tl-ruler" id="tlruler"><div class="ticks" id="ticks"></div><div class="render"></div><div class="ph-head" id="tlhead"></div></div>
+    <div class="tl-btns">
+     <button class="on"><svg class="i"><use href="#nest"/></svg></button>
+     <button class="on"><svg class="i"><use href="#magnet"/></svg></button>
+     <button class="on"><svg class="i"><use href="#link"/></svg></button>
+     <button><svg class="i"><use href="#marker"/></svg></button>
+     <button><svg class="i"><use href="#wrench"/></svg></button>
+    </div>
+   </div>
+   <div class="tracks">
+    <div class="hdrs">
+     <div class="th-row h-v2"><svg class="i"><use href="#lock"/></svg><span class="tb">V2</span><svg class="i"><use href="#out"/></svg><svg class="i"><use href="#eye"/></svg><span class="nm">B-roll</span></div>
+     <div class="th-row h-v1"><svg class="i"><use href="#lock"/></svg><span class="tb t">V1</span><svg class="i"><use href="#out"/></svg><svg class="i"><use href="#eye"/></svg><span class="nm">Video</span></div>
+     <div class="th-row h-c1"><svg class="i"><use href="#lock"/></svg><span class="tb">C1</span><svg class="i"><use href="#cc"/></svg><svg class="i"><use href="#eye"/></svg><span class="nm">Captions</span></div>
+     <div class="divider"></div>
+     <div class="th-row h-a1"><svg class="i"><use href="#lock"/></svg><span class="tb t">A1</span><svg class="i"><use href="#out"/></svg><span class="ms">M</span><span class="ms">S</span><svg class="i"><use href="#mic"/></svg><span class="nm">Voice</span></div>
+     <div class="th-row h-a2"><svg class="i"><use href="#lock"/></svg><span class="tb">A2</span><svg class="i"><use href="#out"/></svg><span class="ms">M</span><span class="ms">S</span><svg class="i"><use href="#mic"/></svg><span class="nm">Music</span></div>
+     <div class="th-row h-mix"><svg class="i"><use href="#lock"/></svg><span class="mix">Mix</span><span class="mixv">0.0</span></div>
+    </div>
+    <div class="lanes" id="lanes">
+     <div class="lane h-v2" id="l-v2"></div>
+     <div class="lane h-v1" id="l-v1"></div>
+     <div class="lane h-c1" id="l-c1"></div>
+     <div class="divider"></div>
+     <div class="lane h-a1" id="l-a1"></div>
+     <div class="lane h-a2" id="l-a2"></div>
+     <div class="lane h-mix"><svg class="vol" preserveAspectRatio="none" viewBox="0 0 100 30"><path d="M0 14H100" stroke="#cfcfcf" stroke-width=".8" vector-effect="non-scaling-stroke" fill="none"/></svg></div>
+     <div class="playline" id="pl"></div>
+    </div>
+    <div class="vscroll"><i></i></div>
+   </div>
+  </div>
+
+  <!-- meters -->
+  <div class="panel meters">
+   <div class="mtr"><i style="--h:58%"></i><i style="--h:52%"></i></div>
+   <div class="mlab">dB</div>
+  </div>
+ </section>
+</div>
+
+<script>
+const T = 58, pct = s => (s / T * 100) + '%';
+const el = (tag, cls, html) => { const e = document.createElement(tag); e.className = cls; if (html) e.innerHTML = html; return e; };
+const place = (e, a, b) => { e.style.left = pct(a); e.style.width = `calc(${pct(b - a)} - 1px)`; return e; };
+
+// rulers
+const ticks = document.getElementById('ticks'), tlr = document.getElementById('tlruler');
+for (let s = 0; s <= T; s++) {
+  const t = el('i', s % 5 ? '' : 'M'); t.style.left = pct(s); ticks.append(t);
+  if (s % 10 === 0 && s < T - 3) { const l = el('span', 'lbl', `00:00:${String(s).padStart(2,'0')}:00`); l.style.left = pct(s); tlr.append(l); }
+}
+const PH = 4.25;
+document.getElementById('tlhead').style.left = pct(PH);
+document.getElementById('pl').style.left = pct(PH);
+
+// waveform
+let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+function wave(n, amp, base) {
+  let d = 'M0 50'; const pts = [];
+  for (let i = 0; i <= n; i++) { const v = base + amp * (0.35 + 0.65 * rnd()) * (0.6 + 0.4 * Math.sin(i / 3)); pts.push([i / n * 100, v]); }
+  pts.forEach(([x, v]) => d += `L${x.toFixed(2)} ${(50 - v).toFixed(1)}`);
+  pts.reverse().forEach(([x, v]) => d += `L${x.toFixed(2)} ${(50 + v).toFixed(1)}`);
+  return d + 'Z';
+}
+const svgWave = (n, amp, base, color, op) => `<svg class="w" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${wave(n, amp, base)}" fill="${color}" opacity="${op}"/></svg>`;
+
+// V1 + A1: 12 cuts
+const cuts = [0, 3.2, 7.1, 11.4, 15.0, 19.6, 23.1, 28.4, 33.0, 38.2, 43.5, 49.6, 55.7];
+const zooms = [100, 108, 112, 100, 115, 104, 112, 100, 120, 108, 100, 112];
+const v1 = document.getElementById('l-v1'), a1 = document.getElementById('l-a1');
+for (let i = 0; i < 12; i++) {
+  const c = place(el('div', 'clip v' + (i === 2 ? ' sel' : ''), `<div class="fs"></div><div class="hd"></div>${cuts[i+1]-cuts[i] >= 4.0 ? `<div class="lb">Clip ${i + 1}</div>` : ''}<span class="z">${zooms[i]}%</span>${zooms[i] > 100 && cuts[i+1]-cuts[i] >= 4.5 ? '<span class="fx">fx</span>' : ''}`), cuts[i], cuts[i + 1]);
+  v1.append(c);
+  const a = place(el('div', 'clip a', `<div class="lb">Clip ${i + 1}</div>` + svgWave(Math.round((cuts[i+1]-cuts[i]) * 9), 34, 4, '#93b3d6', .75)), cuts[i], cuts[i + 1]);
+  a1.append(a);
+}
+// V2 b-roll
+const v2 = document.getElementById('l-v2');
+v2.append(place(el('div', 'clip b', '<div class="fs"></div><div class="lb">broll_desk.mov</div><span class="fx">fx</span>'), 9.0, 13.6));
+v2.append(place(el('div', 'clip b b2', '<div class="fs"></div><div class="lb">broll_screen.mov</div><span class="fx">fx</span>'), 30.4, 35.8));
+// C1 captions
+const words = ['OKAY', "HERE'S", 'EDIT EVERY REEL', 'WITH AI', 'I USED', 'TO SPEND', '3 HOURS', 'ON A', 'SINGLE', '60 SEC', 'VIDEO', 'NOW I', 'JUST', 'DROP', 'THE RAW', 'TAKE IN', 'IT LISTENS', 'BEST TAKES', 'CAPTIONS', 'MUSIC'];
+const c1 = document.getElementById('l-c1'); let t = 0.2;
+words.forEach((w, i) => { const d = w.length * 0.29 + 0.55; c1.append(place(el('div', 'clip c' + (i === 2 ? ' on' : ''), w), t, t + d)); t += d + 0.12; });
+// A2 music with volume rubber band (8% for first 6s, then up)
+const a2 = document.getElementById('l-a2');
+seed = 3;
+const m = place(el('div', 'clip m', '<div class="lb">lofi_bed_02.wav</div>' + svgWave(220, 26, 8, '#a6a9d4', .5) +
+  `<svg class="vol" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 78 L10.6 78 L13 40 L100 40" stroke="#f0d36a" stroke-width="1.2" vector-effect="non-scaling-stroke" fill="none" opacity=".9"/></svg>`), 0, 55.7);
+a2.append(m);
+
+// monitor ruler major ticks
+const mr = document.getElementById('mruler');
+mr.style.background = `repeating-linear-gradient(90deg,#8a8a8a 0 1px,transparent 1px calc(100%/11)) 0 100%/100% 11px no-repeat, repeating-linear-gradient(90deg,#666 0 1px,transparent 1px calc(100%/110)) 0 100%/100% 6px no-repeat`;
+
+// tab switching
+document.querySelectorAll('[data-tabs] .tab').forEach(tb => tb.addEventListener('click', () => {
+  tb.parentNode.querySelectorAll('.tab').forEach(x => x.classList.remove('on')); tb.classList.add('on');
+  const h = tb.parentNode.querySelector('.ham'); if (h) tb.append(h);
+}));
+</script>
+</body>
+</html>

@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>cutroom: Home</title>
+<style>
+:root{--base:#1d1d1d;--panel:#1d1d1d;--well:#141414;--raised:#2c2c2c;--btn:#4b4b4b;--line:#303030;--line2:#3a3a3a;--text:#d6d6d6;--text2:#9a9a9a;--text3:#6f6f6f;--blue:#5794ec;--cta:#2f6fdf}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1440px;height:900px;overflow:hidden;background:#000}
+body{font:12px/1.35 -apple-system,"SF Pro Text","Helvetica Neue",sans-serif;color:var(--text);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:default}
+.app{display:grid;grid-template-rows:40px 1fr;gap:3px;height:900px;padding:0 3px 3px}
+.bar{background:var(--base);margin:0 -3px;display:flex;align-items:center;padding:0 14px;position:relative}
+.lights{display:flex;gap:8px;margin-right:22px}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}
+.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.ws{display:flex;align-items:center;height:28px;border:1px solid #2a2a2a;background:#191919;border-radius:8px;padding:0 4px 0 2px}
+.ws button{height:26px;padding:0 11px;color:#6f6f6f;font-size:13px;position:relative}
+.ws button.home{padding:0 10px;color:#f0f0f0}
+.ws button.home svg{width:17px;height:17px}
+.ws button.home::after{content:"";position:absolute;left:9px;right:9px;bottom:1px;height:2px;background:#e6e6e6;border-radius:1px}
+.title{position:absolute;left:50%;transform:translateX(-50%);font-size:13px;color:#d6d6d6}
+.bar .right{margin-left:auto;display:flex;align-items:center;gap:16px;color:#bdbdbd}
+.main{display:grid;grid-template-columns:236px 1fr;gap:3px;min-height:0}
+.panel{background:var(--panel);border-radius:3px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+
+/* left column */
+.side{padding:22px 16px 16px}
+.brand{font-size:15px;font-weight:600;color:#ececec;letter-spacing:.1px;display:flex;align-items:center;gap:9px;margin:0 2px 22px}
+.brand i{width:20px;height:20px;border-radius:4px;background:#3d5e85;display:flex;align-items:center;justify-content:center}
+.brand i svg{width:12px;height:12px;color:#e8eef5}
+.btn{height:32px;border-radius:16px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:12.5px;font-weight:600;width:100%}
+.btn.p{background:var(--cta);color:#fff}
+.btn.s{background:transparent;border:1px solid #5a5a5a;color:#e0e0e0;margin-top:10px}
+.btn.s:hover{background:var(--raised)}
+.nav{margin-top:26px;display:flex;flex-direction:column;gap:2px}
+.nav a{height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:4px;color:#bdbdbd;font-size:12.5px;text-decoration:none}
+.nav a.on{background:var(--raised);color:#f0f0f0}
+.nav a:not(.on):hover{background:#252525}
+.side .bottom{margin-top:auto}
+.store{padding:12px 10px 0;border-top:1px solid var(--line);margin-top:8px;color:var(--text3);font-size:11px;line-height:1.5}
+.store b{font-weight:500;color:var(--text2)}
+.meter{height:3px;background:#2c2c2c;border-radius:2px;margin-top:7px}
+.meter i{display:block;height:3px;width:38%;background:#7d7d7d;border-radius:2px}
+
+/* content */
+.content{padding:30px 40px 0;overflow:hidden}
+h1{font-size:22px;font-weight:600;color:#ececec;letter-spacing:-.1px}
+.sub{color:var(--text2);font-size:13px;margin-top:6px}
+.drop{margin-top:22px;height:244px;border:1px dashed #474747;border-radius:6px;background:#191919;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;position:relative}
+.drop:hover{border-color:var(--blue);background:#1a1d22}
+.drop .ic{width:44px;height:44px;border-radius:50%;background:#262626;display:flex;align-items:center;justify-content:center;color:#cfcfcf;margin-bottom:14px}
+.drop .ic svg{width:20px;height:20px}
+.drop h2{font-size:16px;font-weight:600;color:#ececec}
+.drop p{color:var(--text2);font-size:12.5px;margin-top:6px;max-width:440px;line-height:1.5}
+.drop .acts{display:flex;gap:10px;margin-top:16px}
+.drop .acts .btn{width:auto;padding:0 16px;margin:0;height:28px;font-weight:500}
+.drop .fmt{position:absolute;right:16px;bottom:12px;color:var(--text3);font-size:11px}
+
+.rh{display:flex;align-items:center;margin-top:28px;height:32px;border-bottom:1px solid var(--line)}
+.tab{height:32px;display:flex;align-items:center;padding:0 2px;margin-right:22px;color:var(--text2);font-size:13px;position:relative}
+.tab.on{color:#ececec}
+.tab.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--blue);border-radius:1px}
+.rh .tools{margin-left:auto;display:flex;align-items:center;gap:12px;color:var(--text2)}
+.search{width:220px;height:26px;background:var(--well);border:1px solid var(--line2);border-radius:4px;display:flex;align-items:center;gap:7px;padding:0 8px;color:var(--text3)}
+.search svg{width:14px;height:14px}
+.seg{display:flex;border:1px solid var(--line2);border-radius:4px;overflow:hidden}
+.seg span{width:28px;height:24px;display:flex;align-items:center;justify-content:center}
+.seg span.on{background:var(--raised);color:#e6e6e6}
+.seg svg{width:14px;height:14px}
+
+table{width:100%;border-collapse:collapse;margin-top:2px}
+th{font-weight:400;color:var(--text3);font-size:11px;text-align:left;height:30px;padding:0 12px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{padding-left:8px}
+td{height:58px;padding:0 12px;border-bottom:1px solid #262626;color:var(--text2);font-size:12px;white-space:nowrap}
+tr.r:hover td{background:#232323}
+tr.sel td{background:#262a31}
+.nm{display:flex;align-items:center;gap:12px;color:#e0e0e0;font-size:12.5px}
+.th{width:24px;height:42px;border-radius:2px;background:#000 center/cover;flex:none;box-shadow:0 0 0 1px rgba(255,255,255,.06)}
+.nm small{display:block;color:var(--text3);font-size:11px;margin-top:2px}
+.st{display:flex;align-items:center;gap:7px;color:#bdbdbd}
+.st::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c,#6f6f6f)}
+.st.ok{--c:#6fb07e}.st.v{--c:var(--blue)}.st.d{--c:#6f6f6f}
+.prog{display:flex;align-items:center;gap:9px;color:#bdbdbd}
+.prog i{width:72px;height:3px;border-radius:2px;background:#333;position:relative;overflow:hidden}
+.prog i::after{content:"";position:absolute;left:0;top:0;bottom:0;width:64%;background:var(--blue)}
+td.more{width:40px;color:var(--text3)}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+ <defs>
+  <symbol id="home" viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.5l8.5 7V20h-5.5v-6h-6v6H3.5z"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="open" viewBox="0 0 24 24"><path d="M3 18V6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h7.5A1.5 1.5 0 0 1 20 8.5V10"/><path d="M3 18l2.6-7h16l-2.6 7z"/></symbol>
+  <symbol id="learn" viewBox="0 0 24 24"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/></symbol>
+  <symbol id="sliders" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+  <symbol id="upload" viewBox="0 0 24 24"><path d="M12 15V4m-4.5 4.5L12 4l4.5 4.5"/><path d="M4 14v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.4-4.4"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
+  <symbol id="grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="scissors" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></symbol>
+  <symbol id="layout" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M9 4v16"/></symbol>
+  <symbol id="max" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
+  <symbol id="cam" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="1.5"/><path d="M16 10.5l5-3v9l-5-3"/></symbol>
+ </defs>
+</svg>
+
+<div class="app">
+ <header class="bar">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <nav class="ws" aria-label="Workspaces">
+   <button class="home" aria-label="Home" title="Home"><svg class="i"><use href="#home"/></svg></button>
+   <button>Edit</button><button>Captions</button><button>Audio</button><button>Export</button>
+  </nav>
+  <div class="title">cutroom</div>
+  <div class="right"><svg class="i"><use href="#layout"/></svg><svg class="i"><use href="#max"/></svg></div>
+ </header>
+
+ <section class="main">
+  <aside class="panel side">
+   <div class="brand"><i><svg class="i"><use href="#scissors"/></svg></i>cutroom</div>
+   <button class="btn p"><svg class="i"><use href="#plus"/></svg>New project</button>
+   <button class="btn s"><svg class="i"><use href="#open"/></svg>Open project</button>
+   <nav class="nav">
+    <a class="on" href="#"><svg class="i"><use href="#home"/></svg>Home</a>
+    <a href="#"><svg class="i"><use href="#learn"/></svg>Learn</a>
+   </nav>
+   <div class="bottom">
+    <nav class="nav"><a href="#"><svg class="i"><use href="#sliders"/></svg>Settings</a></nav>
+    <div class="store"><b>Stored on this Mac</b><br>41 projects, 18.4 GB of 48 GB<div class="meter"><i></i></div></div>
+   </div>
+  </aside>
+
+  <main class="panel content">
+   <h1>Welcome back</h1>
+   <p class="sub">Open a recent reel, or start a new one from a raw take.</p>
+
+   <div class="drop">
+    <div class="ic"><svg class="i"><use href="#upload"/></svg></div>
+    <h2>Drop your raw take here</h2>
+    <p>cutroom transcribes it, cuts the retakes, fillers and dead air, then builds a first 9:16 cut with captions and music.</p>
+    <div class="acts">
+     <button class="btn s">Browse files</button>
+     <button class="btn s"><svg class="i"><use href="#cam"/></svg>Record a take</button>
+    </div>
+    <span class="fmt">MOV, MP4 or M4A, up to 4K</span>
+   </div>
+
+   <div class="rh">
+    <div class="tab on">Recent</div><div class="tab">Exports</div>
+    <div class="tools">
+     <div class="search"><svg class="i"><use href="#search"/></svg>Search projects</div>
+     <div class="seg"><span class="on"><svg class="i"><use href="#list"/></svg></span><span><svg class="i"><use href="#grid"/></svg></span></div>
+    </div>
+   </div>
+   <table>
+    <thead><tr><th style="width:46%">Name</th><th>Duration</th><th>Modified</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+     <tr class="r sel"><td><div class="nm"><span class="th" style="background-image:url(../frame.jpg)"></span><div>day 41 of solving leetcode<small>9:16, 1080 x 1920</small></div></div></td><td>00:00:55:16</td><td>Today, 10:43 am</td><td><span class="st v">Rendered v3</span></td><td class="more"><svg class="i"><use href="#more"/></svg></td></tr>
+     <tr class="r"><td><div class="nm"><span class="th" style="background-image:url(../thumb2.jpg)"></span><div>day 40 of solving leetcode<small>9:16, 1080 x 1920</small></div></div></td><td>00:00:52:00</td><td>Yesterday, 11:02 pm</td><td><span class="st ok">Exported</span></td><td class="more"><svg class="i"><use href="#more"/></svg></td></tr>
+     <tr class="r"><td><div class="nm"><span class="th" style="background-image:url(../thumb3.jpg)"></span><div>how i prep for online assessments<small>9:16, 1080 x 1920</small></div></div></td><td>00:01:04:12</td><td>Dec 2, 2026</td><td><span class="prog"><i></i>Transcribing, 64%</span></td><td class="more"><svg class="i"><use href="#more"/></svg></td></tr>
+     <tr class="r"><td><div class="nm"><span class="th" style="background-image:url(../frame.jpg);background-position:center 20%"></span><div>day 39 of solving leetcode<small>9:16, 1080 x 1920</small></div></div></td><td>00:00:48:20</td><td>Dec 1, 2026</td><td><span class="st ok">Exported</span></td><td class="more"><svg class="i"><use href="#more"/></svg></td></tr>
+     <tr class="r"><td><div class="nm"><span class="th" style="background-image:url(../thumb2.jpg);background-position:center 70%"></span><div>gym before class, quick vlog<small>9:16, 1080 x 1920</small></div></div></td><td>00:01:21:05</td><td>Nov 30, 2026</td><td><span class="st d">Draft</span></td><td class="more"><svg class="i"><use href="#more"/></svg></td></tr>
+     <tr class="r"><td><div class="nm"><span class="th" style="background-image:url(../thumb3.jpg);background-position:center 70%"></span><div>day 38 of solving leetcode<small>9:16, 1080 x 1920</small></div></div></td><td>00:00:50:08</td><td>Nov 28, 2026</td><td><span class="st ok">Exported</span></td><td class="more"><svg class="i"><use href="#more"/></svg></td></tr>
+    </tbody>
+   </table>
+  </main>
+ </section>
+</div>
+<script>
+document.querySelectorAll('tr.r').forEach(r => r.addEventListener('click', () => { document.querySelectorAll('tr.r').forEach(x => x.classList.remove('sel')); r.classList.add('sel'); }));
+document.querySelectorAll('.rh .tab').forEach(t => t.addEventListener('click', () => { document.querySelectorAll('.rh .tab').forEach(x => x.classList.remove('on')); t.classList.add('on'); }));
+</script>
+</body>
+</html>

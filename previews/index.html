@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>cutroom design previews</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #111; color: #ddd; font: 14px/1.5 -apple-system, "SF Pro Text", "Helvetica Neue", sans-serif; }
+  header { padding: 28px 40px 8px; }
+  h1 { margin: 0; font-size: 22px; font-weight: 500; color: #fff; }
+  header p { margin: 4px 0 0; color: #999; }
+  nav { display: flex; gap: 4px; padding: 16px 40px; position: sticky; top: 0; background: #111; z-index: 2; border-bottom: 1px solid #222; }
+  nav button { font: inherit; color: #aaa; background: none; border: 1px solid #2a2a2a; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+  nav button[aria-pressed="true"] { color: #fff; background: #222; border-color: #3a3a3a; }
+  nav .sp { flex: 1; }
+  main { padding: 24px 40px 60px; }
+  section { display: none; }
+  section.on { display: block; }
+  h2 { font-size: 16px; font-weight: 500; color: #fff; margin: 0 0 4px; }
+  .desc { color: #999; margin: 0 0 20px; max-width: 760px; }
+  .label { color: #888; font-size: 13px; margin: 24px 0 8px; display: flex; justify-content: space-between; }
+  .label a { color: #8ab4ff; text-decoration: none; }
+  .frame { width: 100%; aspect-ratio: 1440 / 900; border: 1px solid #2a2a2a; border-radius: 10px; overflow: hidden; background: #000; position: relative; }
+  .frame iframe { width: 1440px; height: 900px; border: 0; transform-origin: 0 0; position: absolute; top: 0; left: 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>cutroom design previews</h1>
+  <p>Three directions, all built on your Premiere Pro layout. Each one shows the editor and the start screen. These are live, so you can hover and click.</p>
+</header>
+<nav>
+  <button data-s="a" aria-pressed="true">A · Premiere, faithful</button>
+  <button data-s="b" aria-pressed="false">B · Premiere layout, Apple polish</button>
+  <button data-s="c" aria-pressed="false">C · Premiere layout, CapCut friendliness</button>
+</nav>
+<main>
+  <section id="a" class="on">
+    <h2>A · Premiere, faithful</h2>
+    <p class="desc">As close to Premiere Pro as it gets: dense flat gray panels, Premiere's blue for tabs and timecodes, and a tool column. Clips use calm blues instead of purple and olive.</p>
+    <div class="label">Editor <a href="a-premiere/editor.html" target="_blank">Open full size</a></div>
+    <div class="frame"><iframe src="a-premiere/editor.html" loading="lazy"></iframe></div>
+    <div class="label">Start screen <a href="a-premiere/home.html" target="_blank">Open full size</a></div>
+    <div class="frame"><iframe src="a-premiere/home.html" loading="lazy"></iframe></div>
+  </section>
+  <section id="b">
+    <h2>B · Premiere layout, Apple polish</h2>
+    <p class="desc">Premiere's panel layout built with Final Cut and native macOS craft: SF Pro, softer charcoal, rounded panels and filmstrip clips.</p>
+    <div class="label">Editor <a href="b-premiere-apple/editor.html" target="_blank">Open full size</a></div>
+    <div class="frame"><iframe src="b-premiere-apple/editor.html" loading="lazy"></iframe></div>
+    <div class="label">Start screen <a href="b-premiere-apple/home.html" target="_blank">Open full size</a></div>
+    <div class="frame"><iframe src="b-premiere-apple/home.html" loading="lazy"></iframe></div>
+  </section>
+  <section id="c">
+    <h2>C · Premiere layout, CapCut friendliness</h2>
+    <p class="desc">Premiere's structure with CapCut's approachability: a bigger monitor, soft rounded blocks, chunkier controls and thick thumbnail clips.</p>
+    <div class="label">Editor <a href="c-premiere-capcut/editor.html" target="_blank">Open full size</a></div>
+    <div class="frame"><iframe src="c-premiere-capcut/editor.html" loading="lazy"></iframe></div>
+    <div class="label">Start screen <a href="c-premiere-capcut/home.html" target="_blank">Open full size</a></div>
+    <div class="frame"><iframe src="c-premiere-capcut/home.html" loading="lazy"></iframe></div>
+  </section>
+</main>
+<script>
+  const fit = () => document.querySelectorAll('.frame').forEach(f => {
+    const i = f.querySelector('iframe'); i.style.transform = `scale(${f.clientWidth / 1440})`;
+  });
+  document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('nav button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === b.dataset.s));
+    fit();
+  });
+  addEventListener('resize', fit); fit();
+</script>
+</body>
+</html>
