@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { AlertCircle, ArrowUp, Home } from 'lucide-react'
+import { AlertCircle, ArrowLeftRight, ArrowUp, Home, PanelBottom, PanelLeft, PanelRight, RotateCcw } from 'lucide-react'
 import { api, MOCK, toast, type Project } from './api'
 import { bestTakes, buildCues, cap, isBusy, keywordWords, outSegments, outWords, type OutSeg } from './edl'
 import { StyleList, StyleSelect } from './tools/StylePicker'
@@ -7,7 +7,7 @@ import Player, { type Media } from './Player'
 import Timeline from './Timeline'
 import Transcript from './Transcript'
 import Inspector from './Inspector'
-import { Gutter, px, useLayout } from './Resize'
+import { Gutter, px, useLayout, type Layout } from './Resize'
 import CaptionsPanel from './tools/CaptionsPanel'
 import MusicPanel from './tools/MusicPanel'
 import BrollPanel from './tools/BrollPanel'
@@ -36,7 +36,7 @@ export default function Editor({ id }: { id: string }) {
   const [time, setTime] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [safe, setSafe] = useState(q.has('safe'))
-  const [lay, setLay] = useLayout()
+  const [lay, setLay, resetLay] = useLayout()
   const media = useRef<Media | null>(null)
   const inflight = useRef(0)
   const pRef = useRef(p)
@@ -150,7 +150,7 @@ export default function Editor({ id }: { id: string }) {
   const workspace = exporting ? 'export' : WORKSPACES.find((w) => w.tab === left)?.key ?? 'edit'
   const goWorkspace = (key: string) => {
     const w = WORKSPACES.find((x) => x.key === key)!
-    if (w.tab) { setLeft(w.tab); setExporting(false) } else { setExporting(true); setSel(null) }
+    if (w.tab) { setLeft(w.tab); setExporting(false); setLay('hideL', false) } else { setExporting(true); setSel(null); setLay('hideR', false) }
   }
   const select = (s: Selection) => {
     setSel(s)
@@ -172,6 +172,14 @@ export default function Editor({ id }: { id: string }) {
           <span>{statusLine(p)}{MOCK ? ', mock data' : ''}</span>
         </div>
         <div className="tb-right">
+          <div className="layout-btns" role="group" aria-label="Layout">
+            {([['hideL', PanelLeft, 'tools panel'], ['hideT', PanelBottom, 'timeline'], ['hideR', PanelRight, 'properties panel']] as const).map(([k, Icon, name]) => (
+              <button key={k} className={`ib ${lay[k] ? '' : 'lit'}`} aria-pressed={!lay[k]} title={`${lay[k] ? 'Show' : 'Hide'} ${name}`} aria-label={`Show ${name}`}
+                onClick={() => setLay(k, !lay[k])}><Icon size={15} strokeWidth={1.5} /></button>
+            ))}
+            <button className="ib" title="Swap side panels" aria-label="Swap side panels" aria-pressed={!!lay.swap} onClick={() => setLay('swap', !lay.swap)}><ArrowLeftRight size={15} strokeWidth={1.5} /></button>
+            <button className="ib" title="Reset layout" aria-label="Reset layout" onClick={resetLay}><RotateCcw size={14} strokeWidth={1.5} /></button>
+          </div>
           <StyleSelect p={p} patch={patch} />
           <button className="pill primary" onClick={() => goWorkspace('export')} disabled={!p.render?.url}>
             Export<ArrowUp size={13} strokeWidth={1.5} />
@@ -179,8 +187,8 @@ export default function Editor({ id }: { id: string }) {
         </div>
       </header>
 
-      <main className="work" style={{ '--lw': lay.lw && `${lay.lw}px`, '--rw': lay.rw && `${lay.rw}px`, '--th': lay.th && `${lay.th}px` } as CSSProperties}>
-        <section className="panel left-panel" aria-label="Edit tools">
+      <main className={`work${lay.hideT ? ' no-tl' : ''}`} style={gridStyle(lay)}>
+        <section className="panel left-panel" aria-label="Edit tools" hidden={lay.hideL}>
           <div className="ptabs" role="tablist">
             {LEFT_TABS.map((t) => (
               <button key={t} role="tab" aria-selected={left === t} className={left === t ? 'on' : ''} onClick={() => { setLeft(t); setExporting(false) }}>{t === 'sfx' ? 'SFX' : cap(t)}</button>
@@ -200,19 +208,34 @@ export default function Editor({ id }: { id: string }) {
             onToggle={toggle} onSeek={seek} safe={safe} onSafe={() => setSafe((s) => !s)} patch={patch} />
         </section>
 
-        <Inspector {...panelProps} sel={sel} setSel={setSel} exporting={exporting} cues={cues} send={sendChat} nh={lay.nh} setNh={(v) => setLay('nh', v)} />
+        <Inspector {...panelProps} sel={sel} setSel={setSel} exporting={exporting} cues={cues} send={sendChat} nh={lay.nh} setNh={(v) => setLay('nh', v)} hidden={!!lay.hideR}
+          notesMin={!!lay.notesMin} toggleNotes={() => setLay('notesMin', !lay.notesMin)} />
 
-        <Timeline {...panelProps} ow={ow} cues={cues} duration={duration} sel={sel} select={select} />
+        <Timeline {...panelProps} hidden={lay.hideT} ow={ow} cues={cues} duration={duration} sel={sel} select={select} />
 
-        <Gutter axis="x" dir={1} className="g-left" label="Resize tools panel" target=".left-panel" min={240}
-          max={() => px('.work', 'x') - px('.right-panel', 'x') - 360} onChange={(v) => setLay('lw', v)} />
-        <Gutter axis="x" dir={-1} className="g-right" label="Resize properties panel" target=".right-panel" min={240}
-          max={() => px('.work', 'x') - px('.left-panel', 'x') - 360} onChange={(v) => setLay('rw', v)} />
-        <Gutter axis="y" dir={-1} className="g-tl" label="Resize timeline" target=".tl" min={160}
-          max={() => px('.work', 'y') - 260} onChange={(v) => setLay('th', v)} />
+        {!lay.hideL && <Gutter axis="x" dir={lay.swap ? -1 : 1} className="g-side" style={lay.swap ? { right: 'var(--lw)' } : { left: 'var(--lw)' }}
+          label="Resize tools panel" target=".left-panel" min={240}
+          max={() => px('.work', 'x') - px('.right-panel', 'x') - 360} onChange={(v) => setLay('lw', v)} />}
+        {!lay.hideR && <Gutter axis="x" dir={lay.swap ? 1 : -1} className="g-side" style={lay.swap ? { left: 'var(--rw)' } : { right: 'var(--rw)' }}
+          label="Resize properties panel" target=".right-panel" min={240}
+          max={() => px('.work', 'x') - px('.left-panel', 'x') - 360} onChange={(v) => setLay('rw', v)} />}
+        {!lay.hideT && <Gutter axis="y" dir={-1} className="g-tl" label="Resize timeline" target=".tl" min={160}
+          max={() => px('.work', 'y') - 260} onChange={(v) => setLay('th', v)} />}
       </main>
     </div>
   )
+}
+
+/** grid columns/areas from the visible panels; hidden ones get display:none via [hidden] */
+function gridStyle(lay: Layout): CSSProperties {
+  const cols = (lay.swap ? ['r', 'm', 'l'] : ['l', 'm', 'r']).filter((a) => !(a === 'l' && lay.hideL) && !(a === 'r' && lay.hideR))
+  const width = { l: 'var(--lw)', m: 'minmax(0, 1fr)', r: 'var(--rw)' } as Record<string, string>
+  return {
+    '--lw': lay.lw && `${lay.lw}px`, '--rw': lay.rw && `${lay.rw}px`, '--th': lay.th && `${lay.th}px`,
+    gridTemplateColumns: cols.map((a) => width[a]).join(' '),
+    gridTemplateRows: lay.hideT ? 'minmax(0, 1fr)' : 'minmax(0, 1fr) var(--th)',
+    gridTemplateAreas: `"${cols.join(' ')}"` + (lay.hideT ? '' : ` "${cols.map(() => 't').join(' ')}"`),
+  } as CSSProperties
 }
 
 function statusLine(p: Project) {

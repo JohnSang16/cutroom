@@ -18,6 +18,9 @@ interface Props extends PanelProps {
   send: (m: string) => Promise<void>
   nh?: number
   setNh: (v?: number) => void
+  hidden: boolean
+  notesMin: boolean
+  toggleNotes: () => void
 }
 
 /** a range that edits locally while dragging and commits once on release */
@@ -39,7 +42,7 @@ export function Slider({ value, min, max, step, label, format, onCommit, disable
 }
 
 export default function Inspector(props: Props) {
-  const { p, patch, sel, setSel, exporting, cues, segs, send, nh, setNh } = props
+  const { p, patch, sel, setSel, exporting, cues, segs, send, nh, setNh, hidden, notesMin, toggleNotes } = props
   const g = sel?.kind === 'segment' ? segs[sel.i] : null
   const b = sel?.kind === 'broll' ? p.broll[sel.i] : null
   const cue = sel?.kind === 'cue' ? cues[sel.i] : null
@@ -49,7 +52,7 @@ export default function Inspector(props: Props) {
   const setZoom = (zoom: number) => sel && patch({ segments: p.segments.map((s, i) => (i === sel.i ? { ...s, zoom } : s)) })
 
   return (
-    <aside className={`panel right-panel${nh ? ' sized' : ''}`} aria-label="Properties and notes" style={{ '--nh': nh && `${nh}px` } as CSSProperties}>
+    <aside hidden={hidden} className={`panel right-panel${nh && !notesMin ? ' sized' : ''}${notesMin ? ' notes-min' : ''}`} aria-label="Properties and notes" style={{ '--nh': nh && `${nh}px` } as CSSProperties}>
       <div className="ptabs">
         <button className="on">{exporting ? 'Export' : 'Properties'}</button>
         <span className="sp" />
@@ -135,9 +138,9 @@ export default function Inspector(props: Props) {
 
         {!exporting && !sel && <EditPanel {...props} />}
       </div>
-      <Gutter axis="y" dir={-1} className="g-notes" label="Resize notes" target=".notes-wrap" min={120}
-        max={() => px('.right-panel', 'y') - 120} onChange={setNh} />
-      <Chat p={p} send={send} />
+      {!notesMin && <Gutter axis="y" dir={-1} className="g-notes" label="Resize notes" target=".notes-wrap" min={120}
+        max={() => px('.right-panel', 'y') - 120} onChange={setNh} />}
+      <Chat p={p} send={send} collapsed={notesMin} onToggle={toggleNotes} />
     </aside>
   )
 }

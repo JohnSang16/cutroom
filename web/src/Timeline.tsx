@@ -6,7 +6,7 @@ import type { PanelProps, Selection } from './Editor'
 import CoverPanel from './tools/CoverPanel'
 
 interface Props extends PanelProps {
-  ow: OutWord[]; cues: Cue[]; duration: number; sel: Selection; select: (s: Selection) => void
+  ow: OutWord[]; cues: Cue[]; duration: number; sel: Selection; select: (s: Selection) => void; hidden?: boolean
 }
 
 const STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60]
@@ -114,7 +114,7 @@ export default function Timeline(props: Props) {
   const strip = p.render ? `url("${coverUrl(p)}")` : undefined
 
   return (
-    <section className="panel tl" aria-label="Timeline">
+    <section className="panel tl" aria-label="Timeline" hidden={props.hidden}>
       <div className="tlmain">
         <div className="tl-head">
           <div className="ptabs" role="tablist">

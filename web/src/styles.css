@@ -85,12 +85,25 @@ input:focus { outline: none; }
 .gutter.x::after { width: 2px; }
 .gutter.y { height: 6px; cursor: row-resize; }
 .gutter.y::after { height: 2px; }
-.g-left { left: var(--lw); }
-.g-right { right: var(--rw); }
 .g-tl { left: 0; right: 0; bottom: var(--th); }
 .gutter.g-notes { position: relative; flex: none; margin: -3px 0 -4px; height: 7px; }
 .right-panel.sized .props { flex: 1 1 auto; }
 .right-panel.sized .notes-wrap { flex: 0 0 var(--nh); min-height: 0; }
+.no-tl .gutter.x { bottom: 0; }
+.left-panel { grid-area: l; } .monitor-panel { grid-area: m; } .right-panel { grid-area: r; } .tl { grid-area: t; }
+.panel[hidden] { display: none; }
+.layout-btns { display: flex; gap: 2px; margin-right: 4px; }
+.layout-btns .ib { color: var(--t3); }
+.layout-btns .ib.lit, .layout-btns .ib[aria-pressed="true"] { color: var(--t1); }
+.notes-h { width: 100%; text-align: left; }
+.notes-h:hover { background: var(--raised); }
+.notes-h .meta-s { display: flex; align-items: center; gap: 6px; }
+.notes-h .chev { transition: transform .15s; }
+.notes-min .props { flex: 1 1 auto; }
+.notes-min .notes-wrap { flex: none; min-height: 0; }
+.notes-min .notes-h { border-bottom: 0; }
+.notes-min .notes-h .chev { transform: rotate(180deg); }
+.notes-min .notes, .notes-min .composer { display: none; }
 body.resizing { user-select: none; }
 .panel { background: var(--panel); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; box-shadow: inset 0 0 0 1px var(--hair); min-height: 0; min-width: 0; }
 .ptabs { height: 38px; display: flex; align-items: center; padding: 0 6px 0 8px; gap: 2px; border-bottom: 1px solid var(--hair); flex: none; }
@@ -261,7 +274,7 @@ body.resizing { user-select: none; }
 .composer .send { margin-left: auto; width: 28px; height: 28px; border-radius: 50%; background: var(--pill); display: grid; place-items: center; color: var(--ink); flex: none; }
 
 /* timeline */
-.tl { grid-column: 1 / 4; flex-direction: row; }
+.tl { flex-direction: row; }
 .tlmain { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .tl-head { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--hair); flex: none; position: relative; }
 .tl-head .ptabs { border: 0; padding: 0; height: 38px; }

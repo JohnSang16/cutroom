@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Sparkles } from 'lucide-react'
+import { ArrowUp, ChevronDown, Sparkles } from 'lucide-react'
 import type { Project } from './api'
 
 const EXAMPLES = ['Music is too loud at the start', 'Cut the part where I ramble', 'Captions two words at a time']
 
-export default function Chat({ p, send }: { p: Project; send: (m: string) => Promise<void> }) {
+export default function Chat({ p, send, collapsed, onToggle }: { p: Project; send: (m: string) => Promise<void>; collapsed: boolean; onToggle: () => void }) {
   const [text, setText] = useState('')
   const [waiting, setWaiting] = useState(false)
   const list = useRef<HTMLDivElement>(null)
@@ -26,7 +26,10 @@ export default function Chat({ p, send }: { p: Project; send: (m: string) => Pro
   const suggestions = EXAMPLES.filter((e) => !p.chat.some((m) => m.text === e))
   return (
     <section className="notes-wrap" aria-label="Notes for your editor">
-      <div className="notes-h"><span>Notes for your editor</span>{notes > 0 && <span className="meta-s">{notes} {notes === 1 ? 'note' : 'notes'}</span>}</div>
+      <button className="notes-h" aria-expanded={!collapsed} title={collapsed ? 'Show notes' : 'Hide notes'} onClick={onToggle}>
+        <span>Notes for your editor</span>
+        <span className="meta-s">{notes > 0 && `${notes} ${notes === 1 ? 'note' : 'notes'}`}<ChevronDown size={14} strokeWidth={1.5} className="chev" /></span>
+      </button>
       <div className="notes" ref={list}>
         {p.chat.length === 0 && !waiting && (
           <>
