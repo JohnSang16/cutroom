@@ -15,6 +15,15 @@ hook, body, rehook, body, (rehook, body), cta.
 - cta: last 3 to 5s, one ask. send-to-a-friend and follow are safest; instagram has said comment-a-word asks are not recommended for reach, so use a keyword only when it delivers something (a dm with the link).
 - length: 45 to 60s is the sweet spot for talking-head education (socialinsider, 9.77M reels). flag anything over 90s, never over 180s.
 
+## the modern story arc (principles)
+same creator as the hourglass. source: instagram.com/p/Dewd5EDO-16, full notes in the vault content-playbook.md.
+- "The modern story arc doesn't start at zero. It actually starts at 70 out of 100." (0:23) no warmup, open inside the stakes.
+- "The first five seconds, the hook, need to rapidly establish context way faster than normal." (0:27) line 1 says the topic. hook patterns: hooks.md.
+- "in the next five to 10 seconds, you need to spike the viewer up to 90 out of 100. That's the first peak." (0:32) so a first peak by about 15s.
+- a peak is "Some contrast moment, some contrarian statement, shocking stats" (0:38).
+- "after 20 to 30 seconds of releasing that tension, boom, you go back up for another peak." (0:44) each rehook climbs to the next peak, this is the hourglass rule seen as a curve.
+- the hook can take 5s in his framing; ours wants line 1 done by about 3s and lets a second credibility line (the superhook) finish by 5s.
+
 ## visual pacing
 - the look changes every 3 to 6s: full talking head, then a split (graphic or b-roll on top, speaker card below)
 - a punch-in zoom on every cut
@@ -22,15 +31,17 @@ hook, body, rehook, body, (rehook, body), cta.
 
 ## scoring (0 to 10)
 hook
-- 9-10: one short line, specific outcome or tension, curiosity gap, lands in under 2s
+- 9-10: one short line, specific outcome or tension, curiosity gap, lands in under 2s. the topic is clear in the first sentence and there is a lean (proof, number, pain, benefit or surprise)
 - 6-8: clear topic but generic or a bit long
 - 3-5: slow start, setup before payoff, over 15 words
 - 0-2: no hook, greeting or throat clearing ("hey guys", "so today")
+- cap at 5 if the topic is not clear by the end of the first sentence (creator: delaying context "increases the skip rate dramatically")
 
 retention
 - start at 10, minus 3 for every stretch over 25s without a hook or rehook
 - minus 2 if there is no cta, minus 1 if the cta asks for more than one thing
 - minus 1 for each body beat that repeats an earlier point
+- minus 2 if there is no first peak (a contrast, contrarian line or stat) by about 15s
 
 ## writing rehooks (the tactical method)
 his words, from the source reel (instagram.com/p/DejjIUPxIQ3, 0:43 to 1:02):

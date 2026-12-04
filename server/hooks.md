@@ -1,24 +1,50 @@
 # hook patterns
 
-starter list for the script coach. `[topic]` gets filled with the video topic when claude is not reachable. add your own.
+read by the script coach and chat. source: 11 creator reels, full notes and quotes in the vault (personal/personal-projects/content-playbook.md).
+format: each numbered line is one spoken template, `[topic]` is the video topic, other `[brackets]` are filled from the draft. the template fallback (no claude) uses the first 3 numbered lines, so they only use `[topic]`. the line under each says the pattern name and when to use it.
 
-1. Nobody talks about [topic], so I will.
-2. Here's how [topic] actually works.
-3. Stop doing [topic] the hard way.
-4. I spent 30 days on [topic], here's what happened.
-5. The biggest mistake people make with [topic].
-6. If you're struggling with [topic], watch this.
-7. 3 things I wish I knew before [topic].
-8. This is why your [topic] isn't working.
-9. The [topic] trick nobody tells you about.
-10. I tried every way to do [topic]. Only one worked.
-11. You're doing [topic] wrong, and it's not your fault.
-12. Here's exactly how I do [topic], step by step.
-13. The truth about [topic] that nobody wants to hear.
-14. What I'd do if I had to start [topic] from zero.
-15. [topic] in 60 seconds.
-16. Everyone says [topic] is hard. It's not.
-17. The one rule that changed how I think about [topic].
-18. Before you try [topic], you need to know this.
-19. This [topic] mistake cost me months.
-20. Steal my [topic] system.
+## frame: the triple hook
+every hook fills three slots, in order. line 1 is context (what the video is about, said and shown as a first frame title). then a lean (proof, a number, a pain, a benefit or a surprise). then a snapback (a turn away from where the viewer was leaning).
+line 2 is the superhook: credibility from a result, an effort number or a real source.
+
+## patterns
+1. Everyone talks about [topic], but no one tells you what it's actually like.
+   everyone tells you x: pushing back on common advice
+2. Let's come clean about the reality of [topic].
+   come clean: honest, behind the scenes
+3. Is it possible to get good at [topic] in one week?
+   is it possible (outcome in a very short time): a challenge you actually run on camera
+4. [topic], explained.
+   explained: a concept people search for, always with a text title
+5. People are beginning to realize that [topic] is [surprising claim].
+   beginning to realize: a take
+6. I [did a high status thing] and I still [low status reality] with [topic].
+   contrast: a real gap between how it looks and how it is. make both sides specific (the price, the place)
+7. I [result] in [time]. Here are the [N] things you need to know about [topic].
+   results superhook: you have a real number. goes on line 2
+8. I spent [time] testing [big number] [things] for [topic]. Here are the only [N] that work.
+   effort superhook: no results yet. goes on line 2
+9. [credible source] just published [finding] on [topic].
+   research superhook: borrowed credibility, the source must be real
+10. I tested [N] ways to do [topic], and these are the [N] things that actually work.
+   credibility + numbered claim + payoff: lists and tips
+11. It's not [A] or [B] that matters for [topic], it's actually [C].
+   not a or b, it's c: reframing a debate
+12. Everyone thinks [common belief about topic]. Here's what I'm actually seeing with [topic].
+   common belief, then contradict: takes
+13. Here's the result first: [result]. Here's how I did [topic].
+   results first: build and demo reels
+14. [topic] won't work unless you do this one thing.
+   won't work unless: tutorials, also a rehook
+
+## rehook lines (from the same reels)
+- "but here's the better way" / "but here's the best way"
+- "but this won't work unless you do this"
+- a contrast moment, a contrarian statement or a shocking stat: each one is the next peak
+
+## never
+- topic held back past the first sentence (mystery opener)
+- generic how to with no claim ("how to make a good hook")
+- vague contrast ("I quit my job" without the price and the place)
+- credibility that isn't real
+- a line 1 that closes its own loop
