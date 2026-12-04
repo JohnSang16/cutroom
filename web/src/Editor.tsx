@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { AlertCircle, ArrowUp, Home } from 'lucide-react'
 import { api, MOCK, toast, type Project } from './api'
 import { bestTakes, buildCues, cap, isBusy, keywordWords, outSegments, outWords, type OutSeg } from './edl'
@@ -7,6 +7,7 @@ import Player, { type Media } from './Player'
 import Timeline from './Timeline'
 import Transcript from './Transcript'
 import Inspector from './Inspector'
+import { Gutter, px, useLayout } from './Resize'
 import CaptionsPanel from './tools/CaptionsPanel'
 import MusicPanel from './tools/MusicPanel'
 import BrollPanel from './tools/BrollPanel'
@@ -35,6 +36,7 @@ export default function Editor({ id }: { id: string }) {
   const [time, setTime] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [safe, setSafe] = useState(q.has('safe'))
+  const [lay, setLay] = useLayout()
   const media = useRef<Media | null>(null)
   const inflight = useRef(0)
   const pRef = useRef(p)
@@ -177,7 +179,7 @@ export default function Editor({ id }: { id: string }) {
         </div>
       </header>
 
-      <main className="work">
+      <main className="work" style={{ '--lw': lay.lw && `${lay.lw}px`, '--rw': lay.rw && `${lay.rw}px`, '--th': lay.th && `${lay.th}px` } as CSSProperties}>
         <section className="panel left-panel" aria-label="Edit tools">
           <div className="ptabs" role="tablist">
             {LEFT_TABS.map((t) => (
@@ -198,9 +200,16 @@ export default function Editor({ id }: { id: string }) {
             onToggle={toggle} onSeek={seek} safe={safe} onSafe={() => setSafe((s) => !s)} patch={patch} />
         </section>
 
-        <Inspector {...panelProps} sel={sel} setSel={setSel} exporting={exporting} cues={cues} send={sendChat} />
+        <Inspector {...panelProps} sel={sel} setSel={setSel} exporting={exporting} cues={cues} send={sendChat} nh={lay.nh} setNh={(v) => setLay('nh', v)} />
 
         <Timeline {...panelProps} ow={ow} cues={cues} duration={duration} sel={sel} select={select} />
+
+        <Gutter axis="x" dir={1} className="g-left" label="Resize tools panel" target=".left-panel" min={240}
+          max={() => px('.work', 'x') - px('.right-panel', 'x') - 360} onChange={(v) => setLay('lw', v)} />
+        <Gutter axis="x" dir={-1} className="g-right" label="Resize properties panel" target=".right-panel" min={240}
+          max={() => px('.work', 'x') - px('.left-panel', 'x') - 360} onChange={(v) => setLay('rw', v)} />
+        <Gutter axis="y" dir={-1} className="g-tl" label="Resize timeline" target=".tl" min={160}
+          max={() => px('.work', 'y') - 260} onChange={(v) => setLay('th', v)} />
       </main>
     </div>
   )
