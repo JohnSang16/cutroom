@@ -12,18 +12,18 @@ export default function CoverPanel({ p, patch, time, segs }: PanelProps) {
   const commit = () => title.trim() !== p.cover.title && patch({ cover: { ...p.cover, title: title.trim() } })
 
   return (
-    <div className="section cover-section">
-      <div className="label">cover</div>
+    <div className="sec cover-section">
+      <div className="label">Cover</div>
       <div className="cover-row">
         <div className="cover-thumb">
-          {p.render && !broken ? <img src={coverUrl(p)} alt="cover preview" onError={() => setBroken(true)} /> : <span className="meta">after first render</span>}
+          {p.render && !broken ? <img src={coverUrl(p)} alt="Cover preview" onError={() => setBroken(true)} /> : <span className="meta">After the first render</span>}
         </div>
         <div className="cover-fields">
           <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} onBlur={commit}
-            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} aria-label="cover title" />
+            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} aria-label="Cover title" />
           <span className="meta">frame {fmtTC(p.cover.at)}</span>
-          <button className="btn btn-block" onClick={() => patch({ cover: { ...p.cover, at: +outToSrc(time, segs).toFixed(2) } })}>
-            <Crosshair size={14} strokeWidth={1.5} /> use current frame
+          <button className="pill outline block" onClick={() => patch({ cover: { ...p.cover, at: +outToSrc(time, segs).toFixed(2) } })}>
+            <Crosshair size={14} strokeWidth={1.5} /> Use current frame
           </button>
         </div>
       </div>

@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { CornerDownLeft } from 'lucide-react'
+import { ArrowUp, Sparkles } from 'lucide-react'
 import type { Project } from './api'
 
-const EXAMPLES = ['music too loud at the start', 'cut the part where i ramble', 'captions 2 words at a time']
+const EXAMPLES = ['Music is too loud at the start', 'Cut the part where I ramble', 'Captions two words at a time']
 
 export default function Chat({ p, send }: { p: Project; send: (m: string) => Promise<void> }) {
   const [text, setText] = useState('')
   const [waiting, setWaiting] = useState(false)
   const list = useRef<HTMLDivElement>(null)
-  const ta = useRef<HTMLTextAreaElement>(null)
+  const field = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    list.current?.scrollTo({ top: list.current.scrollHeight, behavior: 'smooth' })
+    if (p.chat.length || waiting) list.current?.scrollTo({ top: list.current.scrollHeight, behavior: 'smooth' })
   }, [p.chat.length, waiting])
 
   async function submit(msg = text) {
@@ -19,36 +19,33 @@ export default function Chat({ p, send }: { p: Project; send: (m: string) => Pro
     if (!m || waiting) return
     setText('')
     setWaiting(true)
-    try { await send(m) } catch { setText(m) } finally { setWaiting(false); ta.current?.focus() }
+    try { await send(m) } catch { setText(m) } finally { setWaiting(false); field.current?.focus() }
   }
 
+  const notes = p.chat.filter((m) => m.role === 'user').length
   const suggestions = EXAMPLES.filter((e) => !p.chat.some((m) => m.text === e))
   return (
-    <section className="notes" aria-label="notes for your editor">
-      <div className="panel-head">
-        <span className="panel-title">notes for your editor</span>
-        {p.chat.length > 0 && <span className="meta">{p.chat.filter((m) => m.role === 'user').length}</span>}
-      </div>
-      <div className="note-list" ref={list}>
-        {p.chat.length === 0 && !waiting && <p className="note-empty">write what to change the way you would tell an editor. it edits the cut and renders a new version.</p>}
-        {p.chat.map((m, i) => (
-          <div key={i} className={`note note-${m.role}`}>
-            <span className="note-who">{m.role === 'user' ? 'you' : 'editor'}</span>
-            <p>{m.text}</p>
-          </div>
+    <section className="notes-wrap" aria-label="Notes for your editor">
+      <div className="notes-h"><span>Notes for your editor</span>{notes > 0 && <span className="meta-s">{notes} {notes === 1 ? 'note' : 'notes'}</span>}</div>
+      <div className="notes" ref={list}>
+        {p.chat.length === 0 && !waiting && (
+          <>
+            <p className="notes-empty">Tell it what to change, like you’d tell an editor.</p>
+            <div className="suggest">
+              {suggestions.slice(0, 2).map((e) => <button key={e} className="chip" onClick={() => submit(e)}>{e}</button>)}
+            </div>
+          </>
+        )}
+        {p.chat.map((m, i) => m.role === 'user' ? (
+          <div key={i} className="msg-wrap me"><div className="msg me">{m.text}</div><div className="meta-s">You</div></div>
+        ) : (
+          <div key={i} className="msg-wrap ed"><div className="msg ed">{m.text}</div><div className="meta-s"><Sparkles size={13} strokeWidth={1.5} />Editor</div></div>
         ))}
-        {waiting && <div className="note note-assistant"><span className="note-who">editor</span><p className="note-wait">working on it</p></div>}
+        {waiting && <div className="msg-wrap ed"><div className="msg ed wait">Working on it</div></div>}
       </div>
-      {p.chat.length < 4 && !waiting && suggestions.length > 0 && (
-        <div className="suggest">
-          {suggestions.slice(0, p.chat.length ? 2 : 3).map((e) => <button key={e} className="suggest-item" onClick={() => submit(e)}>{e}</button>)}
-        </div>
-      )}
       <form className="composer" onSubmit={(e) => { e.preventDefault(); submit() }}>
-        <textarea ref={ta} value={text} rows={1} placeholder="music too loud at 0:12" aria-label="note"
-          onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(120, e.target.scrollHeight)}px` }}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
-        <button type="submit" className="send" aria-label="send note" disabled={!text.trim() || waiting}><CornerDownLeft size={14} strokeWidth={1.75} /></button>
+        <input ref={field} value={text} placeholder="Leave a note" aria-label="Note" onChange={(e) => setText(e.target.value)} />
+        <button type="submit" className="send" aria-label="Send note" disabled={!text.trim() || waiting}><ArrowUp size={13} strokeWidth={1.75} /></button>
       </form>
     </section>
   )

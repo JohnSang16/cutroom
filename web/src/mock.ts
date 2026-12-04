@@ -1,6 +1,17 @@
 // fake backend used with ?mock=1 or when the api is unreachable
-import type { BrollItem, Keyword, Project, ProjectSummary, Reason, Segment, Status, Step, Track, Word } from './api'
+import type { StyleSheet, BrollItem, Keyword, Project, ProjectSummary, Reason, Segment, Status, Step, Track, Word } from './api'
 import { outSegments, outWords } from './edl'
+import frame from './assets/frame.jpg'
+import thumb2 from './assets/thumb2.jpg'
+import thumb3 from './assets/thumb3.jpg'
+
+export const MOCK_FRAME = frame
+const PHOTOS = [frame, thumb2, thumb3]
+const STYLE_SHEETS: StyleSheet[] = [
+  { name: 'gus', knobs: { max_words: 1, style: 'gus', position: 0.52 } },
+  { name: 'pov', knobs: { max_words: 4, style: 'regular', position: 0.65 } },
+  { name: 'sarah', knobs: { max_words: 2, style: 'pixel', position: 0.28 } },
+]
 
 const STEPS: Step[] = [
   { key: 'copy', label: 'copying your video' },
@@ -89,41 +100,23 @@ const TRACKS: Track[] = [
   { slug: 'soft-focus', title: 'soft focus', mood: 'chill', file: 'soft-focus.mp3', url: '' },
 ]
 
+export const mockBrollUrl = (file: string) => BROLL.find((b) => b.file === file)?.url ?? thumb2
+
 const BROLL_FILES: [string, number][] = [
   ['lifestyle/deadlift.mov', 205], ['lifestyle/coffee.jpg', 28], ['lifestyle/headphones.jpg', 215],
   ['screen/editor-ui.png', 222], ['screen/terminal.mov', 190], ['screen/cover-grid.png', 230],
   ['travel/tokyo-night.jpg', 236], ['travel/train.mov', 200],
 ]
 
-function thumb(hue: number) {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="200" viewBox="0 0 160 200">
-<defs><radialGradient id="g" cx="35%" cy="30%" r="90%"><stop offset="0" stop-color="hsl(${hue},24%,30%)"/><stop offset="1" stop-color="hsl(${hue},26%,8%)"/></radialGradient></defs>
-<rect width="160" height="200" fill="url(#g)"/><circle cx="112" cy="58" r="26" fill="hsla(${hue},60%,75%,.18)"/>
-<path d="M0 160 L50 110 L90 140 L120 115 L160 150 L160 200 L0 200Z" fill="hsla(${hue},40%,4%,.55)"/>
-</svg>`
-  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg)
-}
 
-const BROLL: BrollItem[] = BROLL_FILES.map(([file, hue]) => ({
+const BROLL: BrollItem[] = BROLL_FILES.map(([file], i) => ({
   file, folder: file.split('/')[0], kind: /\.(mov|mp4)$/.test(file) ? 'video' : 'image',
-  url: thumb(hue),
+  url: PHOTOS[(i % 2) + 1],
 }))
 
-export function mockCover(title: string, id: string) {
-  const hue = 196 + ([...id].reduce((a, c) => a + c.charCodeAt(0), 0) % 44)
-  const lines = title.toUpperCase().split(' ').reduce<string[]>((acc, w) => {
-    const last = acc[acc.length - 1]
-    if (last && (last + ' ' + w).length <= 13) acc[acc.length - 1] = last + ' ' + w
-    else acc.push(w)
-    return acc
-  }, [])
-  const text = lines.map((l, i) => `<text x="90" y="${232 + i * 23}" text-anchor="middle" font-family="-apple-system,Helvetica" font-weight="800" font-size="19" fill="#fff" stroke="#000" stroke-width="4" paint-order="stroke">${l.replace(/&/g, '&amp;')}</text>`).join('')
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="320" viewBox="0 0 180 320">
-<defs><radialGradient id="g" cx="50%" cy="35%" r="75%"><stop offset="0" stop-color="hsl(${hue},26%,24%)"/><stop offset="1" stop-color="hsl(${hue},28%,6%)"/></radialGradient></defs>
-<rect width="180" height="320" fill="url(#g)"/>
-<ellipse cx="90" cy="120" rx="34" ry="42" fill="#6e5a50" opacity=".75"/>
-<path d="M20 320 C25 200 155 200 160 320Z" fill="hsla(${hue},22%,16%,.9)"/>${text}</svg>`
-  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg)
+export function mockCover(_title: string, id: string) {
+  if (id === 'demo') return frame
+  return PHOTOS[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % PHOTOS.length]
 }
 
 type Mock = Project & { _t0?: number; _renderUntil?: number; _freeze?: boolean }
@@ -147,7 +140,7 @@ function makeProject(id: string, name: string, status: Status, daysAgo: number):
   }
   p.keywords = keywordsFor(p)
   if (status === 'processing') { setProgress(p, 3); p.render = null; p._freeze = true }
-  if (status === 'error') { p.error = 'could not find any speech in this take. is the mic on?'; p.render = null; p.words = []; p.segments = []; p.keywords = []; p.broll = []; setProgress(p, 1) }
+  if (status === 'error') { p.error = 'Couldn’t find any speech in this take. Is the mic on?'; p.render = null; p.words = []; p.segments = []; p.keywords = []; p.broll = []; setProgress(p, 1) }
   return p
 }
 
@@ -158,16 +151,16 @@ function setProgress(p: Project, active: number) {
 function seed() {
   if (store.size) return
   const state = (new URLSearchParams(location.search).get('state') || 'ready') as Status
-  const demo = makeProject('demo', 'day 1 hook test', state === 'processing' || state === 'error' ? state : 'ready', 0)
+  const demo = makeProject('demo', 'day 41 of solving leetcode', state === 'processing' || state === 'error' ? state : 'ready', 0)
   if (state === 'rendering') { demo.status = 'rendering'; setProgress(demo, 7); demo._freeze = true }
   if (state === 'ready') demo.chat = [
-    { role: 'user', text: 'music too loud at the start' },
-    { role: 'assistant', text: 'dropped the music to 8% for the first 6 seconds and kept the duck on, so your hook reads clean. re-rendered as v3.' },
+    { role: 'user', text: 'Music is too loud at the start' },
+    { role: 'assistant', text: 'Dropped the music to 8% for the first 6 seconds and kept the duck on. Re-rendered as v3.' },
   ]
   store.set('demo', demo)
   const others: [string, string, Status, number, string][] = [
-    ['k3d9fa', 'gym vlog cold open', 'ready', 1, 'leg day, no excuses'], ['p0q7ze', 'q&a retakes', 'processing', 1, ''],
-    ['m2x8lc', 'product teaser v2', 'ready', 3, 'it edits for you'], ['t5r1ab', 'morning routine', 'ready', 6, '5am, honestly'],
+    ['p0q7ze', 'how i study for system design', 'processing', 0.2, ''], ['k3d9fa', 'day 40 of solving leetcode', 'ready', 1, 'day 40'],
+    ['m2x8lc', 'three things i wish i knew as a freshman', 'ready', 3, 'freshman me'],
     ['e9w4nv', 'mic test take', 'error', 9, ''],
   ]
   for (const [id, name, st, d, title] of others) {
@@ -210,21 +203,21 @@ function chatReply(p: Mock, msg: string): string {
   const m = msg.toLowerCase()
   if (m.includes('music') && /loud|quiet|lower|down/.test(m)) {
     p.music.volume = +Math.max(0.04, p.music.volume - 0.04).toFixed(2)
-    return `turned the music down to ${Math.round(p.music.volume * 100)}% and kept it ducked under your voice.`
+    return `Turned the music down to ${Math.round(p.music.volume * 100)}% and kept it ducked under your voice.`
   }
   const n = m.match(/(\d)\s*words?/)
   if (m.includes('caption') && n) {
     p.captions.max_words = Math.min(4, Math.max(1, +n[1]))
-    return `captions now show ${p.captions.max_words} word${p.captions.max_words > 1 ? 's' : ''} at a time.`
+    return `Captions now show ${p.captions.max_words} word${p.captions.max_words > 1 ? 's' : ''} at a time.`
   }
   if (m.includes('ramble') || m.includes('cut')) {
     const start = p.words.findIndex((w) => w.w === 'because')
     let n = 0
     for (let i = start; i >= 0 && i < p.words.length && n < 7; i++, n++) Object.assign(p.words[i], { kept: false, reason: 'user' })
     p.segments = segmentsFrom(p.words)
-    return 'cut "because the second take is almost always better", the point lands without it. saved about 2.4s.'
+    return 'Cut "because the second take is almost always better". The point lands without it, and it saves about 2.4s.'
   }
-  return 'got it. i tightened the pacing a touch and re-rendered.'
+  return 'Got it. I tightened the pacing a touch and re-rendered.'
 }
 
 export async function mockHandle(method: string, path: string, body: unknown): Promise<unknown> {
@@ -244,6 +237,7 @@ export async function mockHandle(method: string, path: string, body: unknown): P
       }
     })
   }
+  if (method === 'GET' && path === '/api/styles') return STYLE_SHEETS
   if (method === 'GET' && path === '/api/music') return TRACKS
   if (method === 'GET' && path === '/api/broll') return BROLL
   if (method === 'POST' && path === '/api/music') {
@@ -266,10 +260,12 @@ export async function mockHandle(method: string, path: string, body: unknown): P
   if (method === 'GET') { tick(p); return clone(p) }
   if (method === 'DELETE') { store.delete(p.id); return { ok: true } }
   if (method === 'PATCH') {
-    const b = body as Partial<Project>
+    const { style_sheet, ...b } = body as Partial<Project>
+    const sheet = STYLE_SHEETS.find((s) => s.name === style_sheet)
+    if (sheet) { p.style_sheet = sheet.name; p.captions = { ...p.captions, ...sheet.knobs } }
     Object.assign(p, b)
     if (b.words) { p.segments = segmentsFrom(p.words); p.keywords = keywordsFor(p) }
-    if (Object.keys(b).some((k) => k !== 'name')) startRender(p)
+    if (sheet || Object.keys(b).some((k) => k !== 'name')) startRender(p)
     return clone(p)
   }
   if (method === 'POST' && path.endsWith('/chat')) {

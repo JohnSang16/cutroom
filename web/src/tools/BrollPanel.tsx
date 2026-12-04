@@ -33,24 +33,24 @@ export default function BrollPanel({ p, patch, time, seek }: PanelProps) {
   return (
     <>
       {p.keywords && p.keywords.length > 0 && (
-        <div className="section">
-          <div className="label">words that want b-roll <span className="meta">{p.keywords.filter((k) => k.matched).length} of {p.keywords.length} matched</span></div>
+        <div className="sec">
+          <div className="label">Words that want b-roll <span className="meta">{p.keywords.filter((k) => k.matched).length} of {p.keywords.length} matched</span></div>
           <div className="list">
             {p.keywords.map((k, i) => (
-              <button key={i} className={`row kw ${k.matched ? 'is-matched' : ''}`} onClick={() => seek(k.at)}>
+              <button key={i} className={`row-item kw ${k.matched ? 'is-matched' : ''}`} onClick={() => seek(k.at)}>
                 <span className="row-icon">{k.matched ? <Check size={14} strokeWidth={1.75} /> : <CircleDashed size={14} strokeWidth={1.5} />}</span>
                 <span className="kw-word">{k.word}</span>
                 <span className="meta">{fmt(k.at)}</span>
-                <span className="kw-state">{typeof k.matched === 'string' ? k.matched.split('/').pop() : k.matched ? 'matched' : 'needs a clip'}</span>
+                <span className="kw-state">{typeof k.matched === 'string' ? k.matched.split('/').pop() : k.matched ? 'Matched' : 'Needs a clip'}</span>
               </button>
             ))}
           </div>
         </div>
       )}
 
-      <div className="section">
-        <div className="filter-row" role="tablist" aria-label="folder">
-          {folders.map((f) => <button key={f} role="tab" aria-selected={folder === f} className={`filter ${folder === f ? 'is-on' : ''}`} onClick={() => setFolder(f)}>{f}</button>)}
+      <div className="sec">
+        <div className="filter-row" role="tablist" aria-label="Folder">
+          {folders.map((f) => <button key={f} role="tab" aria-selected={folder === f} className={`filter ${folder === f ? 'is-on' : ''}`} onClick={() => setFolder(f)}>{f[0].toUpperCase() + f.slice(1)}</button>)}
         </div>
         <div className="broll-grid">
           {!items && [0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="broll-item skeleton" />)}
@@ -62,34 +62,34 @@ export default function BrollPanel({ p, patch, time, seek }: PanelProps) {
             </button>
           ))}
         </div>
-        {items?.length === 0 && <div className="empty">drop files into data/broll or upload one</div>}
-        <button className="btn btn-primary btn-block" disabled={!sel} onClick={insert}>
-          <Plus size={14} strokeWidth={1.75} /> insert at playhead <span className="btn-meta">{fmt(time)}</span>
+        {items?.length === 0 && <div className="empty">Drop files into data/broll, or upload one</div>}
+        <button className="pill primary block" disabled={!sel} onClick={insert}>
+          <Plus size={14} strokeWidth={1.75} /> Insert at playhead <span className="btn-meta">{fmt(time)}</span>
         </button>
       </div>
 
-      <div className="section">
-        <div className="label">upload</div>
+      <div className="sec">
+        <div className="label">Upload</div>
         <div className="inline-form">
-          <input className="input" placeholder="folder" value={uploadFolder} onChange={(e) => setUploadFolder(e.target.value)} aria-label="upload folder" list="broll-folders" />
+          <input className="input" placeholder="Folder" value={uploadFolder} onChange={(e) => setUploadFolder(e.target.value)} aria-label="Upload folder" list="broll-folders" />
           <datalist id="broll-folders">{folders.slice(1).map((f) => <option key={f} value={f} />)}</datalist>
-          <button className="btn" onClick={() => file.current?.click()} disabled={uploading}><Upload size={14} strokeWidth={1.5} /> {uploading ? 'uploading' : 'choose file'}</button>
+          <button className="pill outline" onClick={() => file.current?.click()} disabled={uploading}><Upload size={14} strokeWidth={1.5} /> {uploading ? 'uploading' : 'choose file'}</button>
           <input ref={file} type="file" accept="image/*,video/*" hidden onChange={(e) => upload(e.target.files?.[0])} />
         </div>
       </div>
 
       {p.broll.length > 0 && (
-        <div className="section">
-          <div className="label">in this reel <span className="meta">{p.broll.length}</span></div>
+        <div className="sec">
+          <div className="label">In this reel <span className="meta">{p.broll.length}</span></div>
           <div className="list">
             {p.broll.map((b, i) => (
-              <div key={i} className="row">
+              <div key={i} className="row-item">
                 <button className="row-main" onClick={() => seek(b.at)}>
                   <span className="meta">{fmt(b.at)}</span>
                   <span className="row-title">{b.file.split('/').pop()}</span>
                   <span className="meta">{b.dur}s</span>
                 </button>
-                <button className="icon-btn sm" aria-label={`remove ${b.file}`} onClick={() => removeAt(i)}><X size={14} strokeWidth={1.5} /></button>
+                <button className="ib xs" aria-label={`Remove ${b.file}`} onClick={() => removeAt(i)}><X size={14} strokeWidth={1.5} /></button>
               </div>
             ))}
           </div>

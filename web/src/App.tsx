@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import Library from './Library'
 import Editor from './Editor'
+import Plan from './Plan'
 
 export default function App() {
   const [hash, setHash] = useState(location.hash)
@@ -22,7 +23,7 @@ export default function App() {
   const id = hash.match(/^#\/p\/([\w-]+)/)?.[1]
   return (
     <>
-      {id ? <Editor key={id} id={id} /> : <Library />}
+      {id ? <Editor key={id} id={id} /> : hash.startsWith('#/plan') ? <Plan /> : <Library />}
       {msg && <div className="toast" role="status">{msg}</div>}
     </>
   )

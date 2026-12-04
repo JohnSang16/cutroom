@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, ArrowLeft, Download } from 'lucide-react'
+import { AlertCircle, ArrowUp, Home } from 'lucide-react'
 import { api, MOCK, toast, type Project } from './api'
-import { bestTakes, buildCues, isBusy, keywordWords, outSegments, outWords, type OutSeg } from './edl'
-import { StatusText } from './Library'
+import { bestTakes, buildCues, cap, isBusy, keywordWords, outSegments, outWords, type OutSeg } from './edl'
+import { StyleList, StyleSelect } from './tools/StylePicker'
 import Player, { type Media } from './Player'
 import Timeline from './Timeline'
 import Transcript from './Transcript'
@@ -137,11 +137,11 @@ export default function Editor({ id }: { id: string }) {
   if (loadError) return (
     <div className="center-state">
       <AlertCircle size={16} strokeWidth={1.5} />
-      <div>{loadError === 'project not found' ? 'this project does not exist' : 'could not load this project'}</div>
-      <a className="btn" href="#/">back to projects</a>
+      <div>{loadError === 'project not found' ? 'This project doesn’t exist' : 'Couldn’t load this project'}</div>
+      <a className="pill outline" href="#/">Back to projects</a>
     </div>
   )
-  if (!p) return <div className="center-state"><div className="loading-line" /><div className="muted">opening project</div></div>
+  if (!p) return <div className="center-state"><div className="muted">Opening project</div></div>
 
   const panelProps = { p, patch, time, seek, segs }
   const workspace = exporting ? 'export' : WORKSPACES.find((w) => w.tab === left)?.key ?? 'edit'
@@ -157,51 +157,60 @@ export default function Editor({ id }: { id: string }) {
 
   return (
     <div className="editor">
-      <header className="topbar">
-        <div className="topbar-left">
-          <a className="icon-btn" href="#/" aria-label="back to projects"><ArrowLeft size={16} strokeWidth={1.5} /></a>
-          <span className="wordmark">cutroom</span>
-          <nav className="workspaces" aria-label="workspace">
-            {WORKSPACES.map((w) => (
-              <button key={w.key} className={`ws-tab ${workspace === w.key ? 'is-on' : ''}`} aria-pressed={workspace === w.key} onClick={() => goWorkspace(w.key)}>{w.key}</button>
-            ))}
-          </nav>
+      <header className="titlebar">
+        <nav className="seg" aria-label="Workspace">
+          <a className="seg-btn" href="#/"><Home size={13} strokeWidth={1.5} />Home</a>
+          {WORKSPACES.map((w) => (
+            <button key={w.key} className={`seg-btn ${workspace === w.key ? 'on' : ''}`} aria-pressed={workspace === w.key} onClick={() => goWorkspace(w.key)}>{cap(w.key)}</button>
+          ))}
+        </nav>
+        <div className="title">
+          <NameField value={p.name} onCommit={(name) => patch({ name })} />
+          <span>{statusLine(p)}{MOCK ? ', mock data' : ''}</span>
         </div>
-        <NameField value={p.name} onCommit={(name) => patch({ name })} />
-        <div className="topbar-right">
-          {MOCK && <span className="meta">mock data</span>}
-          <span className="meta">{p.render ? `v${p.render.version}` : 'v0'}</span>
-          <StatusText status={p.status} />
-          <button className="btn btn-primary" onClick={() => goWorkspace('export')} disabled={!p.render}>
-            <Download size={14} strokeWidth={1.75} /> export
+        <div className="tb-right">
+          <StyleSelect p={p} patch={patch} />
+          <button className="pill primary" onClick={() => goWorkspace('export')} disabled={!p.render?.url}>
+            Export<ArrowUp size={13} strokeWidth={1.5} />
           </button>
         </div>
       </header>
 
-      <section className="panel left-panel" aria-label="edit tools">
-        <div className="panel-tabs" role="tablist">
-          {LEFT_TABS.map((t) => (
-            <button key={t} role="tab" aria-selected={left === t} className={`panel-tab ${left === t ? 'is-on' : ''}`} onClick={() => { setLeft(t); setExporting(false) }}>{t}</button>
-          ))}
-        </div>
-        <div className="panel-body" key={left}>
-          {left === 'transcript' && <Transcript p={p} ow={ow} best={best} kw={kw} cues={cues} time={time} playing={playing} patch={patch} seek={seek} />}
-          {left === 'captions' && <CaptionsPanel {...panelProps} />}
-          {left === 'b-roll' && <BrollPanel {...panelProps} />}
-          {left === 'music' && <MusicPanel {...panelProps} />}
-        </div>
-      </section>
+      <main className="work">
+        <section className="panel left-panel" aria-label="Edit tools">
+          <div className="ptabs" role="tablist">
+            {LEFT_TABS.map((t) => (
+              <button key={t} role="tab" aria-selected={left === t} className={left === t ? 'on' : ''} onClick={() => { setLeft(t); setExporting(false) }}>{cap(t)}</button>
+            ))}
+          </div>
+          <div className="panel-body" key={left}>
+            {left === 'transcript' && <Transcript p={p} ow={ow} best={best} kw={kw} time={time} playing={playing} patch={patch} seek={seek} duration={duration} />}
+            {left === 'captions' && <div className="scroll"><StyleList p={p} patch={patch} /><CaptionsPanel {...panelProps} /></div>}
+            {left === 'b-roll' && <div className="scroll"><BrollPanel {...panelProps} /></div>}
+            {left === 'music' && <div className="scroll"><MusicPanel {...panelProps} /></div>}
+          </div>
+        </section>
 
-      <section className="panel monitor-panel" aria-label="program monitor">
-        <Player p={p} media={media} time={time} playing={playing} duration={duration} segs={segs} cues={cues}
-          onToggle={toggle} onSeek={seek} safe={safe} onSafe={() => setSafe((s) => !s)} patch={patch} />
-      </section>
+        <section className="panel monitor-panel" aria-label="Program monitor">
+          <Player p={p} media={media} time={time} playing={playing} duration={duration} segs={segs} cues={cues}
+            onToggle={toggle} onSeek={seek} safe={safe} onSafe={() => setSafe((s) => !s)} patch={patch} />
+        </section>
 
-      <Inspector {...panelProps} sel={sel} setSel={setSel} exporting={exporting} cues={cues} send={sendChat} />
+        <Inspector {...panelProps} sel={sel} setSel={setSel} exporting={exporting} cues={cues} send={sendChat} />
 
-      <Timeline p={p} segs={segs} ow={ow} cues={cues} time={time} duration={duration} seek={seek} sel={sel} select={select} patch={patch} />
+        <Timeline {...panelProps} ow={ow} cues={cues} duration={duration} sel={sel} select={select} />
+      </main>
     </div>
   )
+}
+
+function statusLine(p: Project) {
+  const done = p.steps.filter((s) => s.state === 'done').length
+  if (p.status === 'processing') return `Editing your take, step ${Math.min(done + 1, p.steps.length)} of ${p.steps.length}`
+  if (p.status === 'rendering') return `Rendering v${(p.render?.version ?? 0) + 1}`
+  if (p.status === 'error') return 'This edit stopped'
+  if (p.render?.version) return `Edited, v${p.render.version} rendered${p.render.seconds ? ` in ${p.render.seconds.toFixed(1)}s` : ''}`
+  return 'Not rendered yet'
 }
 
 function NameField({ value, onCommit }: { value: string; onCommit: (v: string) => void }) {
@@ -209,9 +218,9 @@ function NameField({ value, onCommit }: { value: string; onCommit: (v: string) =
   useEffect(() => setV(value), [value])
   const commit = () => { const t = v.trim(); if (t && t !== value) onCommit(t); else setV(value) }
   return (
-    <input className="name-field" value={v} aria-label="project name" spellCheck={false}
+    <input className="name-field" value={v} aria-label="Project name" spellCheck={false}
       onChange={(e) => setV(e.target.value)} onBlur={commit}
       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setV(value); e.currentTarget.blur() } }}
-      style={{ width: `${Math.max(6, v.length + 2)}ch` }} />
+      size={Math.max(6, v.length)} />
   )
 }

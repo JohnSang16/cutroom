@@ -1,6 +1,7 @@
-import { Fragment, useEffect, useMemo, useRef } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Search, X } from 'lucide-react'
 import type { Keyword, Project, Word } from './api'
-import { REASONS, fmtShort, type Cue, type OutWord } from './edl'
+import { REASONS, fmtShort, type OutWord } from './edl'
 import type { PatchFn } from './Editor'
 
 interface Props {
@@ -8,40 +9,35 @@ interface Props {
   ow: OutWord[]
   best: Set<number>
   kw: Map<number, Keyword>
-  cues: Cue[]
   time: number
   playing: boolean
+  duration: number
   patch: PatchFn
   seek: (t: number) => void
 }
 
 /** visual run a word belongs to, so tints and strikes run across spaces */
-const group = (w: Word, best: Set<number>) => (best.has(w.i) ? 'best' : w.kept ? 'kept' : `cut:${w.reason}`)
+const group = (w: Word, best: Set<number>) => (best.has(w.i) ? 'best' : w.kept ? 'kept' : 'cut')
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9']/g, '')
 
-export default function Transcript({ p, ow, best, kw, cues, time, playing, patch, seek }: Props) {
+export default function Transcript({ p, ow, best, kw, time, playing, duration, patch, seek }: Props) {
   const anchor = useRef<number | null>(null)
   const box = useRef<HTMLDivElement>(null)
+  const [q, setQ] = useState('')
   const outOf = useMemo(() => new Map(ow.map((w) => [w.i, w])), [ow])
   const active = ow.find((w) => time >= w.os && time < w.oe + 0.08)?.i
-
-  // words of the caption on screen right now get the same chip as the c1 track
-  const liveCue = cues.findIndex((c) => time >= c.s && time < c.e)
-  const live = useMemo(() => {
-    const m = p.captions.max_words
-    return new Set(liveCue < 0 ? [] : ow.slice(liveCue * m, liveCue * m + m).map((w) => w.i))
-  }, [ow, liveCue, p.captions.max_words])
+  const hits = useMemo(() => {
+    const t = q.trim().split(/\s+/).map(norm).filter(Boolean)
+    return new Set(t.length ? p.words.filter((w) => t.includes(norm(w.w))).map((w) => w.i) : [])
+  }, [q, p.words])
 
   useEffect(() => {
     if (!playing || active == null) return
     box.current?.querySelector(`[data-i="${active}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [active, playing])
 
-  const counts = useMemo(() => {
-    const c: Record<string, number> = {}
-    for (const w of p.words) if (!w.kept && w.reason) c[w.reason] = (c[w.reason] ?? 0) + 1
-    return c
-  }, [p.words])
   const cut = p.words.filter((w) => !w.kept).length
+  const bestRuns = useMemo(() => p.words.filter((w, k) => best.has(w.i) && !best.has(p.words[k - 1]?.i)).length, [p.words, best])
 
   // paragraphs break on long pauses in the raw take, then runs of same-state words inside
   const paras = useMemo(() => {
@@ -71,64 +67,73 @@ export default function Transcript({ p, ow, best, kw, cues, time, playing, patch
   }
 
   if (!p.words.length) {
-    return <div className="empty">{p.status === 'processing' ? 'listening to the take, words show up here in a moment' : 'no words in this take'}</div>
+    return <div className="empty">{p.status === 'processing' ? 'Listening to the take. Words show up here in a moment.' : 'No words in this take'}</div>
   }
 
+  const raw = p.source?.duration ?? 0
   return (
-    <div className="transcript">
-      <div className="tx-summary">
-        <span className="meta">{p.words.length - cut} kept, {cut} cut</span>
-        <span className="tx-legend">
-          {Object.entries(counts).map(([r, n]) => <span key={r} className={`lg r-${r}`}><i />{REASONS[r]} <b>{n}</b></span>)}
-          {best.size > 0 && <span className="lg r-best"><i />best take</span>}
-          {kw.size > 0 && <span className="lg r-kw"><i />b-roll word</span>}
-        </span>
+    <>
+      <div className="tools">
+        <label className="search">
+          <Search size={13} strokeWidth={1.5} />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search transcript" aria-label="Search transcript" />
+          {q && <button className="ib xs" aria-label="Clear search" onClick={() => setQ('')}><X size={12} strokeWidth={1.5} /></button>}
+        </label>
       </div>
-      <div className="words" ref={box}>
+      <div className="legend">
+        <span><b>{cut}</b>cuts</span>
+        <span><b>{bestRuns}</b>{bestRuns === 1 ? 'best take' : 'best takes'}</span>
+        <span><b>{p.broll.length}</b>b-roll</span>
+        {q && <span><b>{hits.size}</b>{hits.size === 1 ? 'match' : 'matches'}</span>}
+      </div>
+      <div className="tx" ref={box}>
         {paras.map((para) => {
-          const firstKept = para.flat().find((w) => outOf.has(w.i))
+          const flat = para.flat()
+          const firstKept = flat.find((w) => outOf.has(w.i))
+          const s = firstKept ? outOf.get(firstKept.i)!.os : null
+          const e = [...flat].reverse().find((w) => outOf.has(w.i))
+          const on = s != null && e != null && time >= s && time < outOf.get(e.i)!.oe + 0.3
           return (
-            <div key={para[0][0].i} className="para">
-              <span className="para-time">{firstKept ? fmtShort(outOf.get(firstKept.i)!.os) : '--:--'}</span>
-              <p>
+            <div key={para[0][0].i} className={`para ${on ? 'sel' : ''}`}>
+              <span className="ts tc">{s != null ? fmtShort(s).padStart(5, '0') : '--:--'}</span>
+              <div>
                 {para.map((run) => {
                   const g = group(run[0], best)
-                  const cls = g === 'best' ? 'run run-best' : g === 'kept' ? 'run' : `run run-cut r-${run[0].reason ?? 'user'}`
                   return (
                     <Fragment key={run[0].i}>
-                      {g === 'best' && <span className="best-chip">best take kept</span>}
-                      <span className={cls}>
+                      <span className={g === 'best' ? 'best' : g === 'cut' ? 'cut' : undefined}>
                         {run.map((w, j) => {
                           const k = kw.get(w.i)
                           const tip = w.kept
-                            ? k ? `b-roll word, ${k.matched ? 'matched' : 'needs b-roll'}` : undefined
+                            ? k ? `B-roll word, ${k.matched ? 'matched' : 'needs a clip'}` : 'Click to cut'
                             : `${REASONS[w.reason ?? 'user']}, click to keep`
                           return (
                             <Fragment key={w.i}>
-                              <button className={`tok ${w.kept ? 'is-kept' : 'is-cut'} ${k ? 'is-kw' : ''} ${live.has(w.i) ? 'is-live' : ''} ${w.i === active ? 'is-now' : ''}`}
-                                data-i={w.i} data-tip={tip} aria-pressed={w.kept}
+                              <button className={`tok ${k ? 'kw' : ''} ${w.i === active ? 'cur' : ''} ${hits.has(w.i) ? 'hit' : ''}`}
+                                data-i={w.i} title={tip} aria-pressed={w.kept}
                                 aria-label={`${w.w}, ${w.kept ? 'kept' : `cut, ${REASONS[w.reason ?? 'user']}`}`}
-                                onMouseDown={(e) => e.preventDefault()} onClick={(e) => click(e, w)}>
+                                onMouseDown={(ev) => ev.preventDefault()} onClick={(ev) => click(ev, w)}>
                                 {w.w}
                               </button>
                               {j < run.length - 1 && ' '}
                             </Fragment>
                           )
                         })}
-                      </span>{' '}
+                      </span>
+                      {g === 'best' && <span className="tag">Best take</span>}{' '}
                     </Fragment>
                   )
                 })}
-              </p>
+              </div>
             </div>
           )
         })}
       </div>
       <div className="tx-foot">
-        <span><kbd>click</kbd> cut or keep</span>
-        <span><kbd>⇧</kbd> range</span>
-        <span><kbd>⌘</kbd> seek</span>
+        <span><b>{duration.toFixed(1)}s</b> kept{raw ? ` of ${fmtShort(raw)}` : ''}</span>
+        {raw > 0 && <span><b>{Math.max(0, raw - duration).toFixed(0)}s</b> removed</span>}
+        <span className="tx-hint" title="Shift-click for a range, Command-click to seek">Click to cut</span>
       </div>
-    </div>
+    </>
   )
 }

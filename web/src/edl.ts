@@ -97,11 +97,11 @@ export function fmtShort(t: number) {
 export const isBusy = (p: Project | null) => p?.status === 'processing' || p?.status === 'rendering'
 
 export const REASONS: Record<string, string> = {
-  filler: 'filler',
-  retake: 'retake',
-  false_start: 'false start',
-  silence: 'silence',
-  user: 'cut by you',
+  filler: 'Filler',
+  retake: 'Retake',
+  false_start: 'False start',
+  silence: 'Silence',
+  user: 'Cut by you',
 }
 
 /** premiere-style timecode, 00:00:12:04 at the given fps */
@@ -113,3 +113,5 @@ export function fmtTC(t: number, fps = 30) {
   const p = (n: number) => String(n).padStart(2, '0')
   return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}:${p(ff)}`
 }
+
+export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)

@@ -1,4 +1,4 @@
-import { mockCover, mockHandle, mockUpload } from './mock'
+import { mockBrollUrl, mockCover, mockHandle, mockUpload } from './mock'
 
 export type Status = 'idle' | 'processing' | 'rendering' | 'ready' | 'error'
 export type Reason = 'filler' | 'retake' | 'false_start' | 'silence' | 'user'
@@ -29,12 +29,14 @@ export interface Project {
   render: Render | null
   chat: ChatTurn[]
   keywords?: Keyword[]
+  style_sheet?: string | null
 }
 export interface ProjectSummary {
   id: string; name: string; status: Status; created: string
   render: Render | null; cover_url: string | null
   duration?: number // not in contract, shown when the backend sends it
 }
+export interface StyleSheet { name: string; knobs: Pick<Captions, 'max_words' | 'style' | 'position'> }
 export interface Track { slug: string; title: string; mood: string; file: string; url: string }
 export interface BrollItem { file: string; folder: string; kind: 'image' | 'video'; url: string }
 
@@ -79,6 +81,7 @@ export const api = {
   remove: (id: string) => req<{ ok: boolean }>('DELETE', `/api/projects/${id}`),
   chat: (id: string, message: string) => req<Project>('POST', `/api/projects/${id}/chat`, { message }),
   render: (id: string) => req<Project>('POST', `/api/projects/${id}/render`),
+  styles: () => req<StyleSheet[]>('GET', '/api/styles'),
   music: () => req<Track[]>('GET', '/api/music'),
   addMusic: (url: string) => req<Track>('POST', '/api/music', { url }),
   broll: () => req<BrollItem[]>('GET', '/api/broll'),
@@ -107,6 +110,8 @@ export const api = {
 
 export const coverUrl = (p: Project) =>
   MOCK ? mockCover(p.cover.title || p.name, p.id) : `/media/${p.id}/cover.jpg?v=${p.render?.version ?? 0}`
+
+export const brollUrl = (file: string) => (MOCK ? mockBrollUrl(file) : `/media/broll/${file}`)
 
 export function toast(msg: string) {
   window.dispatchEvent(new CustomEvent('toast', { detail: msg }))
