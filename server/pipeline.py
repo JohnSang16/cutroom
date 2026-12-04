@@ -1,0 +1,381 @@
+"""Project storage, background jobs and the edit pipeline."""
+import json
+import os
+import re
+import subprocess
+import threading
+import time
+import traceback
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy
+
+import chat
+import cuts
+import render
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / "data"
+PROJECTS, MUSIC, BROLL = DATA / "projects", DATA / "music", DATA / "broll"
+for d in (PROJECTS, MUSIC, BROLL):
+    d.mkdir(parents=True, exist_ok=True)
+
+STEPS = [("copy", "copying your video"), ("listen", "listening to your video"), ("takes", "picking your best takes"),
+         ("captions", "adding subtitles"), ("music", "adding music"), ("broll", "adding pictures"),
+         ("cover", "making your cover"), ("render", "putting it all together")]
+VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
+BROLL_GAP, BROLL_DUR = 2.5, 2.0
+
+# ---------- storage ----------
+
+_lock = threading.Lock()  # ponytail: one global lock for all project.json writes, per-project locks if it ever contends
+
+
+def pdir(pid):
+    if not re.fullmatch(r"[0-9a-f]{6,32}", pid or ""):
+        raise FileNotFoundError(pid)
+    return PROJECTS / pid
+
+
+def load(pid):
+    return json.loads((pdir(pid) / "project.json").read_text())
+
+
+def save(p):
+    d = pdir(p["id"])
+    if not d.exists():
+        raise FileNotFoundError(p["id"])
+    tmp = d / f".project.{uuid.uuid4().hex[:6]}.tmp"
+    tmp.write_text(json.dumps(p, indent=1))
+    os.replace(tmp, d / "project.json")
+
+
+def update(pid, fn):
+    """Load, mutate with fn(p), save atomically. Returns the new project."""
+    with _lock:
+        p = load(pid)
+        fn(p)
+        save(p)
+        return p
+
+
+def new_project(name, ext):
+    pid = uuid.uuid4().hex[:8]
+    d = PROJECTS / pid
+    d.mkdir(parents=True)
+    p = {
+        "id": pid, "name": name or "untitled reel",
+        "created": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "status": "processing", "error": None,
+        "steps": [{"key": k, "label": l, "state": "todo"} for k, l in STEPS],
+        "source": {"file": f"raw{ext}"}, "words": [], "segments": [],
+        "captions": {"enabled": True, "max_words": 3, "style": "bold", "position": 0.70},
+        "music": {"track": None, "volume": 0.12, "duck": True},
+        "broll": [], "keywords": [], "hook": "", "cover": {"title": "", "at": 1.2},
+        "render": {"url": None, "version": 0, "seconds": None}, "chat": [],
+    }
+    save(p)
+    return p
+
+
+def set_step(pid, key, **extra):
+    keys = [k for k, _ in STEPS]
+
+    def fn(p):
+        n = keys.index(key) if key else len(keys)
+        for k, s in enumerate(p["steps"]):
+            if k < n:
+                s["state"] = "done"
+            elif k == n:
+                s["state"] = "active"
+        p.update(extra)
+    return update(pid, fn)
+
+
+# ---------- jobs: one worker per project, extra requests queue behind it ----------
+
+_jobs_lock = threading.Lock()
+_running, _pending = set(), {}
+
+
+def submit(pid, kind):
+    """kind: 'full' (whole pipeline) or 'render'. While a job runs, the next one is queued (full wins)."""
+    with _jobs_lock:
+        if pid in _running:
+            _pending[pid] = "full" if "full" in (kind, _pending.get(pid)) else "render"
+            return
+        _running.add(pid)
+    threading.Thread(target=_worker, args=(pid, kind), daemon=True).start()
+
+
+def _worker(pid, kind):
+    while True:
+        try:
+            run_full(pid) if kind == "full" else run_render(pid)
+        except FileNotFoundError:
+            pass  # project deleted mid-job
+        except Exception as e:
+            traceback.print_exc()
+            try:
+                update(pid, lambda p: p.update(status="error", error=str(e)))
+            except FileNotFoundError:
+                pass
+        with _jobs_lock:
+            kind = _pending.pop(pid, None)
+            if kind is None:
+                _running.discard(pid)
+                return
+
+
+def request_render(pid):
+    def fn(p):
+        if p["status"] != "processing":
+            p["status"], p["error"] = "rendering", None
+            for s in p["steps"][3:]:
+                s["state"] = "todo"
+    p = update(pid, fn)
+    submit(pid, "render")
+    return p
+
+
+# ---------- pipeline ----------
+
+def probe(path):
+    r = subprocess.run([render.FFPROBE, "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)],
+                       capture_output=True, text=True, check=True)
+    info = json.loads(r.stdout)
+    v = next(s for s in info["streams"] if s["codec_type"] == "video")
+    w, h = int(v["width"]), int(v["height"])
+    rot = int(v.get("tags", {}).get("rotate", 0) or 0)
+    for sd in v.get("side_data_list", []):
+        rot = int(sd.get("rotation", rot) or rot)
+    if abs(rot) % 180 == 90:
+        w, h = h, w
+    num, den = (v.get("avg_frame_rate") or "30/1").split("/")
+    fps = round(int(num) / int(den), 3) if int(den) else 30
+    return {"duration": round(float(info["format"]["duration"]), 3), "width": w, "height": h, "fps": fps}
+
+
+_model, _model_lock = None, threading.Lock()
+
+
+def transcribe(path):
+    global _model
+    with _model_lock:
+        if _model is None:
+            from faster_whisper import WhisperModel
+            _model = WhisperModel(os.environ.get("CUTROOM_WHISPER_MODEL", "small"), device="cpu", compute_type="int8")
+        # decode with ffmpeg ourselves: faster-whisper's PyAV decode breaks on newer av releases
+        pcm = subprocess.run([render.FFMPEG, "-v", "error", "-i", str(path), "-ac", "1", "-ar", "16000", "-f", "f32le", "-"],
+                             capture_output=True, check=True).stdout
+        audio = numpy.frombuffer(pcm, numpy.float32)
+        # the prompt nudges whisper to keep disfluencies instead of cleaning them up
+        segs, _ = _model.transcribe(audio, word_timestamps=True, initial_prompt="Umm, so, uh, like, hmm... let me, um, think.")
+        words = [w for s in segs for w in (s.words or [])]
+    return [{"i": k, "w": w.word.strip(), "s": round(w.start, 3), "e": round(w.end, 3)} for k, w in enumerate(words) if w.word.strip()]
+
+
+def run_full(pid):
+    p = set_step(pid, "copy", status="processing", error=None)
+    d = pdir(pid)
+    src = d / p["source"]["file"]
+    meta = probe(src)
+    set_step(pid, "listen", source={"file": src.name, **meta})
+
+    words = transcribe(src)
+    for k, w in enumerate(words):
+        w["i"] = k
+    (d / "words.json").write_text(json.dumps(words))
+    p = set_step(pid, "takes")
+
+    cuts.mark_cuts(words)
+    p["words"], p["segments"] = words, cuts.build_segments(words)
+    plan = script_pass(p)
+    for c in plan.get("cut", []):
+        i = c.get("i")
+        if isinstance(i, int) and 0 <= i < len(words) and words[i]["kept"]:
+            words[i]["kept"] = False
+            words[i]["reason"] = c.get("reason") if c.get("reason") in ("retake", "false_start") else "retake"
+    segs = cuts.build_segments(words)
+    first = cuts.lines(words)[:1]
+    hook = " ".join(w["w"] for w in first[0]).lower() if first else ""
+    title = " ".join(re.sub(r"[^\w' ]", "", hook).split()[:7])
+    total = cuts.out_duration(segs)
+
+    def fn(p):
+        p["words"], p["segments"], p["hook"] = words, segs, hook
+        p["cover"] = {"title": p["cover"].get("title") or title, "at": min(1.2, max(total - 0.1, 0))}
+        mood = plan.get("mood") or "chill"
+        lib = music_library()
+        if lib and not p["music"].get("track"):
+            pick = next((t for t in lib if t.get("mood") == mood), lib[0])
+            p["music"]["track"] = pick["slug"]
+        kws = plan.get("keywords") or heuristic_keywords(words)
+        p["broll"], p["keywords"] = auto_broll(kws, words, segs)
+    update(pid, fn)
+    run_render(pid)
+
+
+def script_pass(p):
+    """Optional claude read of the take: extra retake cuts, b-roll keywords, music mood. {} on any failure."""
+    if not chat.enabled():
+        return {}
+    try:
+        out = chat.ask(chat.script_prompt(p, os.environ.get("CUTROOM_LLM_TAKES", "1") != "0"))
+        if os.environ.get("CUTROOM_LLM_TAKES", "1") == "0":
+            out["cut"] = []
+        return out
+    except Exception as e:
+        print("script pass failed, heuristics only:", e)
+        return {}
+
+
+def run_render(pid):
+    p = set_step(pid, "captions", status="rendering", error=None)
+    d = pdir(pid)
+    for text, _, _ in cuts.cues(p["words"], p["segments"], int(p["captions"].get("max_words", 3))):
+        render.caption_png(text, DATA / "cache" / "captions")
+    set_step(pid, "music")
+    track = next((t for t in music_library() if t["slug"] == (p.get("music") or {}).get("track")), None)
+    music_file = MUSIC / track["file"] if track and (MUSIC / track["file"]).exists() else None
+    set_step(pid, "broll")
+    set_step(pid, "cover")
+    src_t = cuts.to_src(float(p["cover"].get("at", 1.2)), p["segments"])
+    render.make_cover(d / p["source"]["file"], src_t, p["cover"].get("title") or p.get("hook", ""), d / "cover.jpg")
+    set_step(pid, "render")
+    t0 = time.time()
+    tmp = d / "out.tmp.mp4"
+    render.render(p, d, DATA, music_file, tmp)
+    os.replace(tmp, d / "out.mp4")
+    secs = round(time.time() - t0, 1)
+
+    def fn(p):
+        v = (p.get("render") or {}).get("version", 0) + 1
+        p["render"] = {"url": f"/media/{pid}/out.mp4?v={v}", "version": v, "seconds": secs}
+        p["status"], p["error"] = "ready", None
+        for s in p["steps"]:
+            s["state"] = "done"
+    update(pid, fn)
+
+
+# ---------- patches (PATCH endpoint + chat) ----------
+
+def apply_patch(p, patch):
+    """Merge an allowed partial project.json into p. Returns True if a re-render is needed."""
+    render_needed = False
+    if isinstance(patch.get("words"), list):
+        by_i = {w["i"]: w for w in p["words"]}
+        for w in patch["words"]:
+            cur = by_i.get(w.get("i")) if isinstance(w, dict) else None
+            if cur is not None and "kept" in w and bool(w["kept"]) != cur["kept"]:
+                cur["kept"] = bool(w["kept"])
+                cur["reason"] = None if cur["kept"] else (w.get("reason") or "user")
+                render_needed = True
+        if render_needed:
+            p["segments"] = cuts.build_segments(p["words"])
+    elif isinstance(patch.get("segments"), list) and patch["segments"]:
+        segs = patch["segments"]
+        if all("i" in g for g in segs):
+            for g in segs:
+                if 0 <= g["i"] < len(p["segments"]) and "zoom" in g:
+                    p["segments"][g["i"]]["zoom"] = float(g["zoom"])
+        else:
+            p["segments"] = [{"s": float(g["s"]), "e": float(g["e"]), "zoom": float(g.get("zoom", 1.0))} for g in segs]
+        render_needed = True
+    for k in ("captions", "music", "cover"):
+        if isinstance(patch.get(k), dict) and patch[k]:
+            p[k] = {**(p.get(k) or {}), **patch[k]}
+            render_needed = True
+    if isinstance(patch.get("broll"), list):
+        p["broll"] = [b for b in patch["broll"] if isinstance(b, dict) and b.get("file")]
+        render_needed = True
+    for k in ("name", "hook"):
+        if isinstance(patch.get(k), str):
+            p[k] = patch[k]
+    return render_needed
+
+
+# ---------- music + broll libraries ----------
+
+def music_library():
+    f = MUSIC / "library.json"
+    lib = json.loads(f.read_text()) if f.exists() else []
+    return [{**t, "url": f"/media/music/{t['file']}"} for t in lib]
+
+
+def add_track(title, src_file: Path, mood):
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:60] or uuid.uuid4().hex[:6]
+    lib = [{k: t[k] for k in ("slug", "title", "mood", "file")} for t in music_library() if t["slug"] != slug]
+    os.replace(src_file, MUSIC / f"{slug}.mp3")
+    if not mood and chat.enabled():
+        try:
+            mood = chat.ask(f'Background music track titled "{title}". Answer ONLY JSON {{"mood": "<one of chill, hype, upbeat, sad, cinematic, funny>"}}', 60).get("mood")
+        except Exception as e:
+            print("mood tag failed:", e)
+    track = {"slug": slug, "title": title, "mood": (mood or "chill").lower(), "file": f"{slug}.mp3"}
+    (MUSIC / "library.json").write_text(json.dumps(lib + [track], indent=1))
+    return {**track, "url": f"/media/music/{track['file']}"}
+
+
+def download_track(url, mood):
+    tmp = f"_dl_{uuid.uuid4().hex[:6]}"
+    r = subprocess.run([render.bin_("yt-dlp"), "-x", "--audio-format", "mp3", "--no-playlist",
+                        "--ffmpeg-location", str(Path(render.FFMPEG).parent),
+                        "-o", str(MUSIC / f"{tmp}.%(ext)s"), "--print", "after_move:%(title)s", url],
+                       capture_output=True, text=True, timeout=600)
+    if r.returncode or not (MUSIC / f"{tmp}.mp3").exists():
+        raise RuntimeError("yt-dlp failed: " + r.stderr.strip()[-500:])
+    title = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else tmp
+    return add_track(title, MUSIC / f"{tmp}.mp3", mood)
+
+
+def broll_items():
+    out = []
+    for f in sorted(BROLL.rglob("*")):
+        ext = f.suffix.lower()
+        if f.is_file() and not f.name.startswith(".") and (ext in VIDEO_EXT or ext in render.IMAGE_EXT):
+            rel = f.relative_to(BROLL).as_posix()
+            out.append({"file": rel, "folder": f.parent.relative_to(BROLL).as_posix().replace(".", ""),
+                        "kind": "image" if ext in render.IMAGE_EXT else "video", "url": f"/media/broll/{rel}"})
+    return out
+
+
+def tokens(s):
+    return {t.rstrip("s") or t for t in re.split(r"[^a-z0-9]+", s.lower()) if len(t) > 2}
+
+
+def heuristic_keywords(words):
+    """No claude: per line, the first kept word that names something in the b-roll library."""
+    lib = set().union(*(tokens(b["file"]) for b in broll_items())) if broll_items() else set()
+    out = []
+    for line in cuts.lines(words):
+        hit = next((w for w in line if tokens(w["w"]) & lib), None)
+        if hit:
+            out.append({"i": hit["i"], "word": cuts.norm(hit["w"])})
+    return out
+
+
+def auto_broll(keywords, words, segs):
+    """Place matching b-roll at each keyword's output time, ~2s each, at most one per 2.5s."""
+    items = [(b, tokens(b["file"])) for b in broll_items()]
+    total = cuts.out_duration(segs)
+    used, placed, recs, last = {}, [], [], -99.0
+    for kw in keywords:
+        i = kw.get("i")
+        if not isinstance(i, int) or not (0 <= i < len(words)) or not words[i]["kept"]:
+            continue
+        at = cuts.to_out(words[i]["s"], segs)
+        if at is None:
+            continue
+        want = tokens(str(kw.get("word", "")))
+        matches = [b for b, toks in items if want & toks]
+        pick = None
+        if matches and at - last >= BROLL_GAP and at + 0.5 < total:
+            pick = min(matches, key=lambda b: used.get(b["file"], 0))
+            used[pick["file"]] = used.get(pick["file"], 0) + 1
+            placed.append({"file": pick["file"], "at": at, "dur": round(min(BROLL_DUR, total - at), 2)})
+            last = at
+        recs.append({"at": at, "word": kw.get("word"), "matched": pick["file"] if pick else None})
+    return placed, recs

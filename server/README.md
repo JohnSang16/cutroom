@@ -1,0 +1,33 @@
+# cutroom server
+
+fastapi backend for cutroom. spec: `../CONTRACT.md`.
+
+## run
+
+```
+cd server && uv run uvicorn app:app --port 8787
+```
+
+first upload downloads the whisper model (~460mb for `small`). data lives in `../data/` (gitignored). if `../web/dist` exists it is served at `/`.
+
+## env
+
+- `CUTROOM_WHISPER_MODEL` whisper model, default `small`
+- `CUTROOM_CLAUDE=0` no claude calls in the pipeline (script pass, mood tag). chat still tries and degrades to an error reply
+- `CUTROOM_LLM_TAKES=0` keep the claude script pass for keywords/mood but don't let it cut words
+
+## files
+
+- `app.py` endpoints
+- `pipeline.py` storage, background jobs, pipeline steps, music/broll libraries
+- `cuts.py` pure cut logic, `uv run python cuts.py` self-checks it
+- `render.py` ffmpeg render, pillow captions and cover
+- `chat.py` `claude -p` helper and prompts
+
+## test
+
+```
+./test_media/make.sh   # builds test_media/raw.mp4 (retake, um, long pauses)
+CUTROOM_CLAUDE=0 uv run uvicorn app:app --port 8787
+curl -F file=@test_media/raw.mp4 -F name=test localhost:8787/api/projects
+```
