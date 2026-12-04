@@ -1,0 +1,67 @@
+# retention rubric
+
+loaded by the structure pass, chat and the script coach. edit freely, it is read fresh on every call.
+
+## the hourglass effect
+every viewer gives you about 25 seconds of attention. when it runs out they scroll, unless a rehook refills it.
+a rehook is one sentence that transitions from the first interesting thing to a second interesting thing
+("but here's the thing", "now the real reason this works", "and that's not even the crazy part").
+
+## structure
+hook, body, rehook, body, (rehook, body), cta.
+- hook: first line, lands in under 3s, one idea, says who it's for or what they get. under 12 words.
+- body: one concrete point per beat, an example or a number beats an abstraction.
+- rehook: every ~25s of output time. it opens a new loop before the old one closes. never a recap.
+- cta: last line, one ask (follow, comment a keyword, save). tie it to a payoff ("follow for part two").
+
+## visual pacing
+- the look changes every 3 to 6s: full talking head, then a split (graphic or b-roll on top, speaker card below)
+- a punch-in zoom on every cut
+- a bold section headline at the start of each section (red box, title case, 2 to 6 words)
+
+## scoring (0 to 10)
+hook
+- 9-10: one short line, specific outcome or tension, curiosity gap, lands in under 2s
+- 6-8: clear topic but generic or a bit long
+- 3-5: slow start, setup before payoff, over 15 words
+- 0-2: no hook, greeting or throat clearing ("hey guys", "so today")
+
+retention
+- start at 10, minus 3 for every stretch over 25s without a hook or rehook
+- minus 2 if there is no cta, minus 1 if the cta asks for more than one thing
+- minus 1 for each body beat that repeats an earlier point
+
+## writing rehooks (the tactical method)
+his words, from the source reel (instagram.com/p/DejjIUPxIQ3, 0:43 to 1:02):
+1. identify the main interesting thing the viewer is thinking about. usually whatever you set up in the intro.
+2. frame the rehook as a transition between that first interesting thing and a second one.
+3. make the transition super smooth. that resets the hourglass and buys another 25 seconds.
+
+his own rehooks in that reel, as models:
+- "Now, even if you have the greatest hook of all time, the average viewer is gonna leave after those 25 seconds" (0:20, flips from the setup to the stakes)
+- "Now, this seems like a little thing, but a great rehook can actually end up being the most valuable sentence in the entire script." (0:37, flips from the definition to the method)
+
+our additions, not from him (his full technique is in his paid program):
+- open with a contrast word: now, but, here's the thing
+- one sentence, under 4s spoken
+- never a recap. it opens the next loop before the old one closes.
+
+## source transcript (whisper, full 78s)
+[0.0] The reason your videos are flopping is because you're losing the viewer's attention way too soon.
+[4.2] And this happens because of something called the hourglass effect.
+[7.0] If there's one reason why my videos have super high retention, it's because I found a way to solve for this.
+[12.6] Every viewer has about 25 seconds of attention capacity in their brain.
+[16.7] Think of it like an hourglass that starts draining the second your video starts.
+[20.5] Now, even if you have the greatest hook of all time, the average viewer is gonna leave after those 25 seconds unless you re-hook them.
+[27.8] A re-hook is a specific type of sentence that allows you to flip the hourglass back over.
+[32.4] This buys you another 25 seconds of attention, which dramatically increases watch time.
+[37.4] Now, this seems like a little thing, but a great re-hook can actually end up being the most valuable sentence in the entire script.
+[43.2] And the tactical method for writing them is actually very simple.
+[45.8] First, you wanna identify the main interesting thing the viewer's thinking about.
+[49.4] And this is usually whatever you set up in the intro of the video.
+[52.2] Then you wanna frame the re-hook, which is a transition between the first interesting thing and a second one.
+[57.6] If you can make that transition super smooth, it will reset the hourglass and buy you another 25 seconds.
+[63.0] Now, the actual technique for writing re-hooks is one of the most valuable storytelling skills you could ever learn.
+[67.9] This is one of the things I teach in the storytelling section of my new short form launch program.
+[72.2] It's a four week live content challenge that breaks down everything I know about script writing, storytelling, and hooks.
+[77.9] Comment, launch if you wanna get access.

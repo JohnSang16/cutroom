@@ -29,7 +29,18 @@ CAPTION_STYLES = {
     "gus": {"file": "Montserrat.ttf", "var": b"ExtraBold", "size": 96, "stroke": 0, "shadow": True, "lower": True},
     "pixel": {"file": "PixelifySans.ttf", "var": b"Medium", "size": 64, "stroke": 0, "shadow": False, "lower": True},
     "regular": {"file": None, "var": None, "size": 52, "stroke": 0, "shadow": True, "lower": True},
+    "clean": {"file": None, "var": None, "size": 60, "stroke": 0, "shadow": True, "lower": False},
 }
+
+# split layout (styles/hourglass.md): media card on top, speaker card at the bottom, headline in a red box
+BG, DOT, RED, BORDER = (10, 10, 10), (30, 30, 30), (216, 31, 38), (255, 255, 255, 56)
+TOP_CARD = (40, 250, 1000, 790)    # x, y, w, h
+BOT_CARD = (40, 1160, 1000, 720)
+RADIUS = 24
+CAP_Y_SPLIT = (TOP_CARD[1] + TOP_CARD[3] + BOT_CARD[1]) // 2
+HEAD_Y = 150                        # headline center
+COVER_BIAS = 0.25                   # top card crop of cover.jpg, keeps its title (at 30% height) whole
+FACE_BIAS = 0.3                     # speaker crop in the bottom card: 0 = keep the top of the frame, 0.5 = center
 
 
 def font(size, style=None):
@@ -66,6 +77,107 @@ def caption_png(text, cache_dir: Path, style="bold"):
     ImageDraw.Draw(img).text((pad - l, pad - t), text, font=f, fill="white", stroke_width=stroke, stroke_fill="black")
     img.save(path)
     return path
+
+
+def rounded_mask(w, h, r=RADIUS):
+    """Antialiased rounded-rect alpha mask (4x supersampled)."""
+    m = Image.new("L", (w * 4, h * 4), 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, w * 4 - 1, h * 4 - 1), r * 4, fill=255)
+    return m.resize((w, h), Image.LANCZOS)
+
+
+def mask_png(w, h, cache_dir: Path):
+    path = cache_dir / f"mask_{w}x{h}_{RADIUS}.png"
+    if not path.exists():
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        rounded_mask(w, h).save(path)
+    return path
+
+
+def fit(img: Image.Image, w, h, bias=0.5):
+    s = max(w / img.width, h / img.height)
+    img = img.resize((round(img.width * s), round(img.height * s)), Image.LANCZOS)
+    x, y = (img.width - w) // 2, int((img.height - h) * bias)
+    return img.crop((x, y, x + w, y + h))
+
+
+def card_border(img: Image.Image, card):
+    """Thin light ring just outside a card, antialiased."""
+    x, y, w, h = card
+    o = 3
+    ring = Image.new("RGBA", ((w + 2 * o) * 4, (h + 2 * o) * 4), (0, 0, 0, 0))
+    ImageDraw.Draw(ring).rounded_rectangle((0, 0, ring.width - 1, ring.height - 1), (RADIUS + o) * 4, outline=BORDER, width=2 * 4)
+    img.alpha_composite(ring.resize((w + 2 * o, h + 2 * o), Image.LANCZOS), (x - o, y - o))
+
+
+def split_frame(cover: Path | None, out: Path):
+    """Static split-layout frame: dot grid, cover in the top card, a transparent rounded hole for the speaker."""
+    img = Image.new("RGBA", (W, H), BG + (255,))
+    d = ImageDraw.Draw(img)
+    for y in range(18, H, 36):
+        for x in range(18, W, 36):
+            d.ellipse((x - 1.5, y - 1.5, x + 1.5, y + 1.5), fill=DOT)
+    x, y, w, h = TOP_CARD
+    top = fit(Image.open(cover).convert("RGB"), w, h, COVER_BIAS) if cover and cover.exists() else Image.new("RGB", (w, h), (22, 22, 22))
+    img.paste(top, (x, y), rounded_mask(w, h))
+    x, y, w, h = BOT_CARD
+    img.paste((0, 0, 0, 0), (x, y, x + w, y + h), rounded_mask(w, h))
+    card_border(img, TOP_CARD)
+    card_border(img, BOT_CARD)
+    img.save(out)
+    return out
+
+
+def headline_png(text, cache_dir: Path):
+    """Bold white text on red highlight boxes, one box per line, max 2 lines. Cached per text."""
+    path = cache_dir / ("h" + hashlib.md5(text.encode()).hexdigest()[:16] + ".png")
+    if path.exists():
+        return path
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    size, px, py, gap = 64, 26, 16, 10
+    while True:
+        f = font(size)
+        lines_, cur = [], ""
+        for word in text.split():
+            trial = (cur + " " + word).strip()
+            if cur and f.getlength(trial) > W - 160 - 2 * px:
+                lines_.append(cur)
+                cur = word
+            else:
+                cur = trial
+        lines_.append(cur)
+        if len(lines_) == 2:  # balance the two lines so no word is left alone
+            ws = text.split()
+            k = min(range(1, len(ws)), key=lambda k: max(f.getlength(" ".join(ws[:k])), f.getlength(" ".join(ws[k:]))))
+            lines_ = [" ".join(ws[:k]), " ".join(ws[k:])]
+        if len(lines_) <= 2 or size <= 40:
+            break
+        size -= 6
+    _, t, _, b = f.getbbox("HQgy")
+    lh = b - t + 2 * py
+    bw = [round(f.getlength(ln)) + 2 * px for ln in lines_]
+    img = Image.new("RGBA", (max(bw), len(lines_) * lh + (len(lines_) - 1) * gap), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    for k, ln in enumerate(lines_):
+        x0, y0 = (img.width - bw[k]) // 2, k * (lh + gap)
+        d.rounded_rectangle((x0, y0, x0 + bw[k], y0 + lh), 8, fill=RED)
+        d.text((x0 + px, y0 + py - t), ln, font=f, fill="white")
+    img.save(path)
+    return path
+
+
+def headline_windows(p, spans):
+    """[(text, a, b)] in output time: segment titles (carried into later untitled split segments), then p.titles."""
+    out, carry = [], None
+    for g, (a, b, split) in zip(p["segments"], spans):
+        t = g.get("title")
+        carry = t or carry
+        text = t or (carry if split else None)
+        if text and out and out[-1][0] == text and abs(out[-1][2] - a) < 1e-3:
+            out[-1] = (text, out[-1][1], b)
+        elif text:
+            out.append((text, a, b))
+    return out
 
 
 def cover_center_crop(img: Image.Image):
@@ -115,15 +227,37 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path):
         raise ValueError("nothing kept to render")
     total = cuts.out_duration(segs)
     args, fc = [FFMPEG, "-y", "-v", "error"], []
+    spans, acc = [], 0.0  # (out start, out end, is split) per segment
+    for g in segs:
+        spans.append((acc, acc + g["e"] - g["s"], g.get("layout") == "split"))
+        acc += g["e"] - g["s"]
+    n = len(segs)
+    frame = split_frame(pdir / "cover.jpg", pdir / "split_frame.png") if any(sp[2] for sp in spans) else None
+    frames, nf = [], 0  # one looped split-frame input per split segment, appended after the segment inputs
 
     for k, g in enumerate(segs):
         args += ["-ss", f"{g['s']:.3f}", "-t", f"{g['e'] - g['s']:.3f}", "-i", str(src)]
-        zw, zh = round(W * g["zoom"] / 2) * 2, round(H * g["zoom"] / 2) * 2
-        fc.append(f"[{k}:v]scale={zw}:{zh}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps={FPS},format=yuv420p[v{k}]")
+        if spans[k][2]:
+            cw, ch = BOT_CARD[2], BOT_CARD[3]
+            zw, zh = round(cw * g["zoom"] / 2) * 2, round(ch * g["zoom"] / 2) * 2
+            fi, nf = n + nf, nf + 1
+            frames += ["-loop", "1", "-framerate", str(FPS), "-t", f"{g['e'] - g['s']:.3f}", "-i", str(frame)]
+            fc.append(f"[{k}:v]scale={zw}:{zh}:force_original_aspect_ratio=increase,crop={cw}:{ch}:(iw-{cw})/2:(ih-{ch})*{FACE_BIAS},"
+                      f"setsar=1,fps={FPS},pad={W}:{H}:{BOT_CARD[0]}:{BOT_CARD[1]}:black[sp{k}]")
+            fc.append(f"[sp{k}][{fi}:v]overlay=0:0:shortest=1,setsar=1,format=yuv420p[v{k}]")
+        else:
+            zw, zh = round(W * g["zoom"] / 2) * 2, round(H * g["zoom"] / 2) * 2
+            fc.append(f"[{k}:v]scale={zw}:{zh}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps={FPS},format=yuv420p[v{k}]")
         fc.append(f"[{k}:a]aresample=48000,aformat=channel_layouts=stereo[a{k}]")
-    n = len(segs)
+    args += frames
     fc.append("".join(f"[v{k}][a{k}]" for k in range(n)) + f"concat=n={n}:v=1:a=1[vc][ac]")
-    v, idx = "vc", n
+    v, idx = "vc", n + nf
+
+    def windows(a0, b0, split):
+        return [(max(a, a0), min(b, b0)) for a, b, sp in spans if sp == split and min(b, b0) - max(a, a0) > 0.01]
+
+    def enable(ws):
+        return "+".join(f"between(t,{a:.3f},{b:.3f})" for a, b in ws)
 
     for k, b in enumerate(p.get("broll") or []):
         f = data / "broll" / b["file"]
@@ -134,16 +268,51 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path):
             args += ["-loop", "1", "-framerate", str(FPS), "-t", f"{dur:.3f}", "-i", str(f)]
         else:
             args += ["-t", f"{dur:.3f}", "-i", str(f)]
-        fc.append(f"[{idx}:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps={FPS},format=yuva420p,setpts=PTS-STARTPTS+{at:.3f}/TB[b{k}]")
-        fc.append(f"[{v}][b{k}]overlay=0:0:eof_action=pass:enable='between(t,{at:.3f},{at + dur:.3f})'[vb{k}]")
-        v, idx = f"vb{k}", idx + 1
+        cards = windows(at, at + dur, True)
+        if not cards:
+            fc.append(f"[{idx}:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps={FPS},format=yuva420p,setpts=PTS-STARTPTS+{at:.3f}/TB[b{k}]")
+            fc.append(f"[{v}][b{k}]overlay=0:0:eof_action=pass:enable='between(t,{at:.3f},{at + dur:.3f})'[vb{k}]")
+            v, idx = f"vb{k}", idx + 1
+            continue
+        # split segments show the b-roll in the rounded top card, full segments fullscreen
+        tw, th = TOP_CARD[2], TOP_CARD[3]
+        args += ["-loop", "1", "-framerate", str(FPS), "-t", f"{dur:.3f}", "-i", str(mask_png(tw, th, data / "cache" / "masks"))]
+        fulls = windows(at, at + dur, False)
+        fc.append(f"[{idx}:v]split=2[bf{k}][bc{k}]")
+        fc.append(f"[bc{k}]scale={tw}:{th}:force_original_aspect_ratio=increase,crop={tw}:{th},setsar=1,fps={FPS}[bcs{k}]")
+        fc.append(f"[{idx + 1}:v]format=gray[bm{k}]")
+        fc.append(f"[bcs{k}][bm{k}]alphamerge,setpts=PTS-STARTPTS+{at:.3f}/TB[bca{k}]")
+        fc.append(f"[{v}][bca{k}]overlay={TOP_CARD[0]}:{TOP_CARD[1]}:eof_action=pass:enable='{enable(cards)}'[vbc{k}]")
+        v = f"vbc{k}"
+        if fulls:
+            fc.append(f"[bf{k}]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps={FPS},format=yuva420p,setpts=PTS-STARTPTS+{at:.3f}/TB[b{k}]")
+            fc.append(f"[{v}][b{k}]overlay=0:0:eof_action=pass:enable='{enable(fulls)}'[vb{k}]")
+            v = f"vb{k}"
+        else:
+            fc.append(f"[bf{k}]nullsink")
+        idx += 2
+
+    # headlines: segment titles, then p.titles on top (a title window hides the segment headline under it)
+    titles = [(str(t["text"]), float(t["at"]), float(t["at"]) + float(t.get("dur", 3.0))) for t in p.get("titles") or [] if t.get("text")]
+    tw_ = [(a, b) for _, a, b in titles]
+    for k, (text, a, b) in enumerate(headline_windows(p, spans)):
+        en = f"between(t,{a:.3f},{b:.3f})" + (f"*not({enable(tw_)})" if tw_ else "")
+        args += ["-i", str(headline_png(text, data / "cache" / "headlines"))]
+        fc.append(f"[{v}][{idx}:v]overlay=x=(W-w)/2:y='max(40,{HEAD_Y}-h/2)':enable='{en}'[vh{k}]")
+        v, idx = f"vh{k}", idx + 1
+    for k, (text, a, b) in enumerate(titles):
+        args += ["-i", str(headline_png(text, data / "cache" / "headlines"))]
+        fc.append(f"[{v}][{idx}:v]overlay=x=(W-w)/2:y='max(40,{HEAD_Y}-h/2)':enable='between(t,{a:.3f},{b:.3f})'[vtt{k}]")
+        v, idx = f"vtt{k}", idx + 1
 
     cap = p.get("captions") or {}
     if cap.get("enabled", True):
         y_c = H * float(cap.get("position", 0.70))
         for k, (text, a, b) in enumerate(cuts.cues(p["words"], segs, int(cap.get("max_words", 3)))):
             args += ["-i", str(caption_png(text, data / "cache" / "captions", cap.get("style", "bold")))]
-            fc.append(f"[{v}][{idx}:v]overlay=x='max(20,{SAFE_CX}-w/2)':y={y_c:.0f}-h/2:enable='between(t,{a:.3f},{b:.3f})'[vt{k}]")
+            split = next((sp for s0, s1, sp in spans if s0 <= a + 0.01 < s1), False)
+            pos = f"x=(W-w)/2:y={CAP_Y_SPLIT}-h/2" if split else f"x='max(20,{SAFE_CX}-w/2)':y={y_c:.0f}-h/2"
+            fc.append(f"[{v}][{idx}:v]overlay={pos}:enable='between(t,{a:.3f},{b:.3f})'[vt{k}]")
             v, idx = f"vt{k}", idx + 1
 
     a = "ac"

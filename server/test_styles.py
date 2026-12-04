@@ -5,7 +5,7 @@ from pathlib import Path
 import pipeline as pl
 import render
 
-for name, style in (("gus", "gus"), ("sarah", "pixel"), ("pov", "regular")):
+for name, style in (("gus", "gus"), ("sarah", "pixel"), ("pov", "regular"), ("hourglass", "clean")):
     k = pl.style_knobs(name)
     assert k and k["style"] == style, (name, k)
 

@@ -23,6 +23,9 @@ first upload downloads the whisper model (~460mb for `small`). data lives in `..
 - `cuts.py` pure cut logic, `uv run python cuts.py` self-checks it
 - `render.py` ffmpeg render, pillow captions and cover
 - `chat.py` `claude -p` helper and prompts
+- `structure.py` pure retention logic (sections, 25s clock, gaps, heuristic suggestions, auto layout, script fallback), `uv run python structure.py` self-checks it
+- `retention.md` retention rubric, loaded by the structure pass, chat and the script coach. edit it to change scoring
+- `hooks.md` hook patterns for the script coach (`[topic]` gets filled in by the no-claude fallback)
 
 ## test
 
@@ -31,3 +34,5 @@ first upload downloads the whisper model (~460mb for `small`). data lives in `..
 CUTROOM_CLAUDE=0 uv run uvicorn app:app --port 8787
 curl -F file=@test_media/raw.mp4 -F name=test localhost:8787/api/projects
 ```
+
+retention + split layout: `./test_media/make_hourglass.sh` builds `test_media/hourglass.mp4`, a ~66s take (hook, body, rehook at ~25s, body, cta) over `previews/frame.jpg`. sample frames: `test_media/frame_split.png`, `frame_full.png`, `frame_broll_split.png`.

@@ -15,14 +15,16 @@ import numpy
 import chat
 import cuts
 import render
+import structure
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
-PROJECTS, MUSIC, BROLL = DATA / "projects", DATA / "music", DATA / "broll"
-for d in (PROJECTS, MUSIC, BROLL):
+PROJECTS, MUSIC, BROLL, SCRIPTS = DATA / "projects", DATA / "music", DATA / "broll", DATA / "scripts"
+for d in (PROJECTS, MUSIC, BROLL, SCRIPTS):
     d.mkdir(parents=True, exist_ok=True)
 
 STEPS = [("copy", "copying your video"), ("listen", "listening to your video"), ("takes", "picking your best takes"),
+         ("structure", "reading your structure"),
          ("captions", "adding subtitles"), ("music", "adding music"), ("broll", "adding pictures"),
          ("cover", "making your cover"), ("render", "putting it all together")]
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
@@ -73,7 +75,7 @@ def new_project(name, ext):
         "source": {"file": f"raw{ext}"}, "words": [], "segments": [],
         "captions": {"enabled": True, "max_words": 3, "style": "bold", "position": 0.70},
         "music": {"track": None, "volume": 0.12, "duck": True},
-        "broll": [], "keywords": [], "hook": "", "cover": {"title": "", "at": 1.2},
+        "broll": [], "titles": [], "keywords": [], "hook": "", "cover": {"title": "", "at": 1.2},
         "render": {"url": None, "version": 0, "seconds": None}, "chat": [],
     }
     save(p)
@@ -84,6 +86,8 @@ def set_step(pid, key, **extra):
     keys = [k for k, _ in STEPS]
 
     def fn(p):
+        if [s["key"] for s in p["steps"]] != keys:  # projects made before a step was added
+            p["steps"] = [{"key": k, "label": l, "state": "todo"} for k, l in STEPS]
         n = keys.index(key) if key else len(keys)
         for k, s in enumerate(p["steps"]):
             if k < n:
@@ -133,7 +137,7 @@ def request_render(pid):
     def fn(p):
         if p["status"] != "processing":
             p["status"], p["error"] = "rendering", None
-            for s in p["steps"][3:]:
+            for s in p["steps"][4:]:
                 s["state"] = "todo"
     p = update(pid, fn)
     submit(pid, "render")
@@ -214,8 +218,33 @@ def run_full(pid):
             p["music"]["track"] = pick["slug"]
         kws = plan.get("keywords") or heuristic_keywords(words)
         p["broll"], p["keywords"] = auto_broll(kws, words, segs)
-    update(pid, fn)
+    p = update(pid, fn)
+    set_step(pid, "structure")
+    st = structure_pass(p)
+
+    def fn2(p):
+        p["structure"] = st
+        structure.auto_layout(p["segments"], st["sections"], p["words"], p["broll"])
+    update(pid, fn2)
     run_render(pid)
+
+
+def structure_pass(p):
+    """hook/body/rehook/cta sections, 25s gaps, suggestions and score. claude when it can, heuristics otherwise."""
+    plan = None
+    if p.get("script_slug"):
+        try:
+            plan = load_script(p["script_slug"])
+        except FileNotFoundError:
+            pass
+    llm = None
+    sents = structure.sentences(p["words"], p["segments"])
+    if chat.enabled() and sents:
+        try:
+            llm = chat.ask(chat.structure_prompt(sents, plan))
+        except Exception as e:
+            print("structure pass failed, heuristics only:", e)
+    return structure.analyze(p["words"], p["segments"], llm, plan)
 
 
 def script_pass(p):
@@ -265,6 +294,7 @@ def run_render(pid):
 def apply_patch(p, patch):
     """Merge an allowed partial project.json into p. Returns True if a re-render is needed."""
     render_needed = False
+    recut = isinstance(patch.get("words"), list)
     if isinstance(patch.get("words"), list):
         by_i = {w["i"]: w for w in p["words"]}
         for w in patch["words"]:
@@ -279,10 +309,17 @@ def apply_patch(p, patch):
         segs = patch["segments"]
         if all("i" in g for g in segs):
             for g in segs:
-                if 0 <= g["i"] < len(p["segments"]) and "zoom" in g:
-                    p["segments"][g["i"]]["zoom"] = float(g["zoom"])
+                if 0 <= g["i"] < len(p["segments"]):
+                    cur = p["segments"][g["i"]]
+                    if "zoom" in g:
+                        cur["zoom"] = float(g["zoom"])
+                    seg_look(cur, g)
         else:
-            p["segments"] = [{"s": float(g["s"]), "e": float(g["e"]), "zoom": float(g.get("zoom", 1.0))} for g in segs]
+            p["segments"] = [seg_look({"s": float(g["s"]), "e": float(g["e"]), "zoom": float(g.get("zoom", 1.0))}, g) for g in segs]
+        render_needed = True
+    if isinstance(patch.get("titles"), list):
+        p["titles"] = [{"at": float(t.get("at", 0)), "dur": float(t.get("dur", 3.0)), "text": str(t["text"]).strip()}
+                       for t in patch["titles"] if isinstance(t, dict) and str(t.get("text") or "").strip()]
         render_needed = True
     if isinstance(patch.get("style_sheet"), str) and patch["style_sheet"] != p.get("style_sheet"):
         knobs = style_knobs(patch["style_sheet"])
@@ -300,7 +337,58 @@ def apply_patch(p, patch):
     for k in ("name", "hook"):
         if isinstance(patch.get(k), str):
             p[k] = patch[k]
+    if recut and render_needed and isinstance(p.get("structure"), dict):  # keep sections and auto layout in step with the new cut
+        structure.finish(p["structure"], p["words"], p["segments"])
+        structure.auto_layout(p["segments"], p["structure"]["sections"], p["words"], p.get("broll"))
     return render_needed
+
+
+def seg_look(cur, g):
+    """Copy layout/title from a segment patch onto cur. title "" clears it."""
+    if g.get("layout") in ("full", "split"):
+        cur["layout"] = g["layout"]
+    if isinstance(g.get("title"), str):
+        if g["title"].strip():
+            cur["title"] = g["title"].strip()
+        else:
+            cur.pop("title", None)
+    return cur
+
+
+# ---------- scripts (POST /api/script, planned before recording) ----------
+
+def load_script(slug):
+    if not re.fullmatch(r"[a-z0-9-]{1,64}", slug or "") or not (SCRIPTS / f"{slug}.json").exists():
+        raise FileNotFoundError(slug)
+    return json.loads((SCRIPTS / f"{slug}.json").read_text())
+
+
+def list_scripts():
+    docs = [json.loads(f.read_text()) for f in SCRIPTS.glob("*.json")]
+    return sorted(docs, key=lambda d: d.get("created", ""), reverse=True)
+
+
+def coach(topic, draft, seconds):
+    """Plan a script with claude (rubric + hooks doc), template fallback, saved to data/scripts/<slug>.json."""
+    out, source = None, "claude"
+    if chat.enabled():
+        try:
+            out = chat.ask(chat.coach_prompt(topic, draft, seconds))
+        except Exception as e:
+            print("script coach failed, template only:", e)
+    if not isinstance(out, dict) or not out.get("hook_options"):
+        out, source = structure.coach_fallback(topic, seconds, chat.hooks()), "template"
+    slug = re.sub(r"[^a-z0-9]+", "-", topic.lower()).strip("-")[:48] or "script"
+    if (SCRIPTS / f"{slug}.json").exists():
+        slug = f"{slug}-{uuid.uuid4().hex[:4]}"
+    doc = {"slug": slug, "topic": topic, "draft": draft, "seconds": seconds, "source": source,
+           "created": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+           "hook_options": [str(h) for h in out.get("hook_options") or []][:3],
+           "outline": [o for o in out.get("outline") or [] if isinstance(o, dict)],
+           "rehooks": [r for r in out.get("rehooks") or [] if isinstance(r, dict)],
+           "cta": str(out.get("cta") or ""), "notes": out.get("notes") or ""}
+    (SCRIPTS / f"{slug}.json").write_text(json.dumps(doc, indent=1))
+    return doc
 
 
 # ---------- style sheets (styles/*.md, one per editing style) ----------

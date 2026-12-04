@@ -4,10 +4,24 @@ import os
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
 import cuts
 
 TIMEOUT = 180
+HERE = Path(__file__).resolve().parent
+
+
+def rubric():
+    """server/retention.md, the retention rubric the user can edit."""
+    f = HERE / "retention.md"
+    return f.read_text() if f.exists() else ""
+
+
+def hooks():
+    """A hooks doc if the repo has one (server/hooks.md), else empty."""
+    f = HERE / "hooks.md"
+    return f.read_text() if f.exists() else ""
 
 
 def enabled():
@@ -54,8 +68,20 @@ def transcript_table(p):
     return "\n".join(rows)
 
 
+def segment_table(p):
+    """One line per segment: index, output time range, zoom, layout, title."""
+    rows, acc = [], 0.0
+    for k, g in enumerate(p["segments"]):
+        d = g["e"] - g["s"]
+        rows.append(f"{k}|out={acc:.2f}-{acc + d:.2f}|zoom={g.get('zoom', 1.0)}|layout={g.get('layout', 'full')}|title={g.get('title') or ''}")
+        acc += d
+    return "\n".join(rows)
+
+
 def chat_prompt(p, message, music, broll, sheets=None):
     state = {k: v for k, v in p.items() if k not in ("chat", "words", "steps")}
+    if isinstance(state.get("structure"), dict):
+        state["structure"] = {k: v for k, v in state["structure"].items() if k != "clock"}
     history = "\n".join(f"{t['role']}: {t['text']}" for t in p.get("chat", [])[-10:])
     sheets = sheets or {}
     active = sheets.get(p.get("style_sheet") or "")
@@ -70,7 +96,12 @@ The patch is a partial project.json. Allowed keys only:
 - "music": {{"track": "<slug from library or null>", "volume": 0-1 (default 0.12), "duck": bool}}
 - "broll": full replacement list [{{"file": "<path from broll list>", "at": <OUTPUT seconds>, "dur": <seconds>}}]
 - "cover": {{"title": "...", "at": <OUTPUT seconds>}}
-- "segments": [{{"i": <segment index>, "zoom": 1.0-1.3}}]  (zoom per segment)
+- "segments": [{{"i": <segment index>, "zoom": 1.0-1.3, "layout": "full"|"split", "title": "<headline, \"\" clears it>"}}]
+  per segment, any subset of keys. "split" = b-roll or cover card on top, speaker in a rounded card at the bottom,
+  captions between them. "title" = bold headline in a red box at the top while that segment plays (Title Case, 2-6 words).
+  To make "the part about X" split, find X in the words, then every segment whose output range covers it (Segments table).
+- "titles": full replacement list [{{"at": <OUTPUT seconds>, "dur": <seconds, default 3>, "text": "<Title Case headline>"}}]
+  headlines independent of segments, e.g. "add a rehook headline at 0:24". Keep existing ones unless asked to remove them.
 - "hook", "name": strings
 Times the user mentions are OUTPUT times (the cut reel). Use [] / {{}} for no change. Only change what was asked.
 
@@ -79,6 +110,12 @@ Current project (words and chat omitted):
 
 Words (index|word|source time|output time or CUT):
 {transcript_table(p)}
+
+Segments (index|output time range|zoom|layout|title):
+{segment_table(p)}
+
+Retention rubric (use it when the user asks about hooks, rehooks, pacing or structure; "structure" in the project holds the analysis):
+{rubric()}
 
 Style sheets available: {json.dumps(sorted(sheets))}
 {sheet_block}
@@ -107,3 +144,55 @@ Answer with ONLY a JSON object, no prose, no code fences:
 
 Words (index|word|source time|output time or CUT):
 {transcript_table(p)}"""
+
+
+def structure_prompt(sents, plan=None):
+    table = "\n".join(f"{k}|{x['s']:.2f}-{x['e']:.2f}|{x['text']}" for k, x in enumerate(sents))
+    plan_block = ("The creator planned this script before recording. Compare and list planned beats that were never said:\n"
+                  + json.dumps({k: plan.get(k) for k in ("outline", "rehooks", "cta")}, indent=1)) if plan else "No plan was given, missing_beats is []."
+    return f"""You are a retention editor for short 9:16 reels. Label the structure of this cut reel against the rubric.
+Answer with ONLY a JSON object, no prose, no code fences:
+{{"sections": [{{"kind": "hook"|"body"|"rehook"|"cta", "from": <first line #>, "to": <last line #>, "headline": "<2-6 word Title Case headline from this section's content>"}}],
+ "suggestions": [{{"at": <OUTPUT seconds>, "kind": "rehook"|"hook"|"cta", "text": "<the exact line to record or insert>", "why": "<one short reason>"}}],
+ "score": {{"hook": 0-10, "retention": 0-10, "notes": "<one or two sentences>"}},
+ "missing_beats": [{{"kind": "...", "line": "<planned line that was never said>"}}]}}
+
+Rules:
+- sections cover every line in order, no overlaps. The first line is usually the hook, a closing ask is the cta.
+- a rehook is a line that transitions from one interesting thing to the next. Every stretch over 25s of output time
+  without a hook or rehook needs a rehook suggestion placed a few seconds before the 25s mark, written from what the
+  speaker actually says next (their words and topic, not a generic template).
+- suggest a sharper hook if the hook scores under 8, and a cta if there is none. Score with the rubric.
+
+Rubric:
+{rubric()}
+
+{plan_block}
+
+Lines (#|output start-end seconds|text):
+{table}"""
+
+
+def coach_prompt(topic, draft, seconds):
+    words = int(seconds * 2.6)
+    return f"""You are a script coach for short 9:16 talking-head reels. Plan a {seconds}s video (about {words} spoken words) on:
+{topic}
+
+{"The creator's draft, keep their voice and points:" + chr(10) + draft if draft else "No draft, write it from the topic."}
+
+Answer with ONLY a JSON object, no prose, no code fences:
+{{"hook_options": ["<3 different hooks, each under 12 words>"],
+ "outline": [{{"kind": "hook"|"body"|"rehook"|"cta", "line": "<full spoken sentence(s)>"}}],
+ "rehooks": [{{"at_seconds": <when it should land>, "line": "<the rehook sentence>"}}],
+ "cta": "<one closing ask tied to a payoff>",
+ "notes": "<2-3 short delivery tips: where to punch in, what to show on the split card>"}}
+
+Rules: outline order is hook, body, rehook, body, ..., cta. A rehook every ~25s (25, 50, ... before the end).
+Each rehook transitions from the current interesting thing to the next one, never a recap. Hooks follow the rubric
+and the patterns below, made specific to this topic.
+
+Rubric:
+{rubric()}
+
+Hook patterns:
+{hooks()}"""

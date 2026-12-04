@@ -6,7 +6,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 import chat
@@ -47,13 +47,20 @@ def list_projects():
 
 
 @app.post("/api/projects")
-def create_project(file: UploadFile = File(...), name: str = Form(None)):
+def create_project(file: UploadFile = File(...), name: str = Form(None), script_slug: str = Form(None)):
     ext = Path(file.filename or "").suffix.lower() or ".mp4"
     if not re.fullmatch(r"\.\w{1,5}", ext):
         raise HTTPException(400, "bad file extension")
+    if script_slug:
+        try:
+            pl.load_script(script_slug)
+        except FileNotFoundError:
+            raise HTTPException(400, "unknown script_slug")
     p = pl.new_project(name or Path(file.filename or "").stem, ext)
     with open(pl.pdir(p["id"]) / f"raw{ext}", "wb") as f:
         shutil.copyfileobj(file.file, f)
+    if script_slug:
+        pl.update(p["id"], lambda p: p.update(script_slug=script_slug))
     p = pl.set_step(p["id"], "copy")
     pl.submit(p["id"], "full")
     return p
@@ -108,6 +115,28 @@ def chat_turn(pid: str, body: dict):
 @app.get("/api/styles")
 def styles():
     return [{"name": n, "knobs": pl.style_knobs(n)} for n in sorted(pl.style_sheets())]
+
+
+@app.post("/api/script")
+def script(body: dict):
+    topic = str(body.get("topic") or "").strip()
+    if not topic:
+        raise HTTPException(400, "topic required")
+    try:
+        seconds = max(10, min(600, int(body.get("seconds") or 60)))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "seconds must be a number")
+    return pl.coach(topic, str(body.get("draft") or "").strip(), seconds)
+
+
+@app.get("/api/script/rubric")
+def script_rubric():
+    return PlainTextResponse(chat.rubric(), media_type="text/markdown")
+
+
+@app.get("/api/scripts")
+def scripts():
+    return pl.list_scripts()
 
 
 @app.get("/api/music")
