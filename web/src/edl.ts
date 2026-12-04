@@ -103,3 +103,13 @@ export const REASONS: Record<string, string> = {
   silence: 'silence',
   user: 'cut by you',
 }
+
+/** premiere-style timecode, 00:00:12:04 at the given fps */
+export function fmtTC(t: number, fps = 30) {
+  if (!isFinite(t) || t < 0) t = 0
+  const f = Math.floor(t * fps + 1e-6)
+  const ff = f % fps
+  const s = Math.floor(f / fps)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}:${p(ff)}`
+}

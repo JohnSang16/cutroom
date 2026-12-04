@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp } from 'lucide-react'
+import { CornerDownLeft } from 'lucide-react'
 import type { Project } from './api'
 
 const EXAMPLES = ['music too loud at the start', 'cut the part where i ramble', 'captions 2 words at a time']
@@ -22,33 +22,34 @@ export default function Chat({ p, send }: { p: Project; send: (m: string) => Pro
     try { await send(m) } catch { setText(m) } finally { setWaiting(false); ta.current?.focus() }
   }
 
+  const suggestions = EXAMPLES.filter((e) => !p.chat.some((m) => m.text === e))
   return (
-    <aside className="chat" aria-label="notes for your editor">
+    <section className="notes" aria-label="notes for your editor">
       <div className="panel-head">
-        <h3>notes for your editor</h3>
+        <span className="panel-title">notes for your editor</span>
+        {p.chat.length > 0 && <span className="meta">{p.chat.filter((m) => m.role === 'user').length}</span>}
       </div>
-      <div className="chat-list" ref={list}>
-        {p.chat.length === 0 && !waiting && (
-          <div className="chat-empty">
-            <p>tell it what to change, like you would a human editor. it edits and re-renders.</p>
-          </div>
-        )}
+      <div className="note-list" ref={list}>
+        {p.chat.length === 0 && !waiting && <p className="note-empty">write what to change the way you would tell an editor. it edits the cut and renders a new version.</p>}
         {p.chat.map((m, i) => (
-          <div key={i} className={`msg msg-${m.role}`}>{m.text}</div>
+          <div key={i} className={`note note-${m.role}`}>
+            <span className="note-who">{m.role === 'user' ? 'you' : 'editor'}</span>
+            <p>{m.text}</p>
+          </div>
         ))}
-        {waiting && <div className="msg msg-assistant typing" aria-label="editor is typing"><i /><i /><i /></div>}
+        {waiting && <div className="note note-assistant"><span className="note-who">editor</span><p className="note-wait">working on it</p></div>}
       </div>
-      {p.chat.length < 4 && !waiting && (
-        <div className="chips chat-suggest">
-          {EXAMPLES.filter((e) => !p.chat.some((m) => m.text === e)).map((e) => <button key={e} className="chip" onClick={() => submit(e)}>{e}</button>)}
+      {p.chat.length < 4 && !waiting && suggestions.length > 0 && (
+        <div className="suggest">
+          {suggestions.slice(0, p.chat.length ? 2 : 3).map((e) => <button key={e} className="suggest-item" onClick={() => submit(e)}>{e}</button>)}
         </div>
       )}
       <form className="composer" onSubmit={(e) => { e.preventDefault(); submit() }}>
-        <textarea ref={ta} value={text} rows={1} placeholder="music too loud at 0:12…" aria-label="message"
-          onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(140, e.target.scrollHeight)}px` }}
+        <textarea ref={ta} value={text} rows={1} placeholder="music too loud at 0:12" aria-label="note"
+          onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(120, e.target.scrollHeight)}px` }}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }} />
-        <button type="submit" className="send" aria-label="send" disabled={!text.trim() || waiting}><ArrowUp size={15} strokeWidth={2.25} /></button>
+        <button type="submit" className="send" aria-label="send note" disabled={!text.trim() || waiting}><CornerDownLeft size={14} strokeWidth={1.75} /></button>
       </form>
-    </aside>
+    </section>
   )
 }

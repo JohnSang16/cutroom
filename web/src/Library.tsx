@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Film, Trash2, Upload, AlertCircle } from 'lucide-react'
+import { AlertCircle, Film, Trash2, Upload } from 'lucide-react'
 import { api, MOCK, toast, type ProjectSummary } from './api'
-import { fmtShort } from './edl'
+import { fmt } from './edl'
 
 function ago(iso: string) {
   const s = (Date.now() - new Date(iso).getTime()) / 1000
@@ -48,9 +48,12 @@ export default function Library() {
 
   return (
     <div className="library">
-      <header className="lib-head">
-        <div className="brand"><span className="brand-mark" aria-hidden />cutroom</div>
-        {MOCK && <span className="pill pill-mock">mock data</span>}
+      <header className="topbar">
+        <div className="topbar-left"><span className="wordmark">cutroom</span></div>
+        <div className="topbar-right">
+          {MOCK && <span className="meta">mock data</span>}
+          <span className="meta">local, port 8787</span>
+        </div>
       </header>
 
       <main className="lib-main">
@@ -60,34 +63,40 @@ export default function Library() {
           onDragOver={(e) => { e.preventDefault(); setDrag(true) }}
           onDragLeave={() => setDrag(false)}
           onDrop={(e) => { e.preventDefault(); setDrag(false); if (!upload) send(e.dataTransfer.files[0]) }}
-          aria-label="upload a video"
+          aria-label="upload a raw take"
         >
           {upload ? (
             <div className="drop-progress">
-              <div className="drop-file"><Film size={16} /> {upload.name.toLowerCase()}</div>
-              <div className="bar"><div className="bar-fill" style={{ width: `${upload.frac * 100}%` }} /></div>
-              <div className="muted tnum">{upload.frac < 1 ? `uploading ${Math.round(upload.frac * 100)}%` : 'starting the edit…'}</div>
+              <div className="drop-file"><Film size={16} strokeWidth={1.5} /> {upload.name.toLowerCase()}<span className="meta">{Math.round(upload.frac * 100)}%</span></div>
+              <div className="progress"><div style={{ transform: `scaleX(${upload.frac})` }} /></div>
+              <div className="meta">{upload.frac < 1 ? 'uploading the take' : 'starting the edit'}</div>
             </div>
           ) : (
-            <>
-              <div className="drop-icon"><Upload size={20} /></div>
-              <div className="drop-title">drop your raw take, retakes and all</div>
-              <div className="muted">or click to choose a file · mov, mp4, webm</div>
-            </>
+            <div className="drop-copy">
+              <Upload size={18} strokeWidth={1.5} className="drop-icon" />
+              <b>drop your raw take, retakes and all</b>
+              <span>cutroom cuts the fillers, silences and earlier takes, adds captions and music, and hands back a 9:16 reel</span>
+              <span className="meta">mov, mp4 or webm, or click to choose a file</span>
+            </div>
+          )}
+          {!upload && (
+            <ol className="drop-steps" aria-label="what happens to the take">
+              {['copy the take', 'listen for every word', 'pick the best takes', 'add captions', 'pick music by mood', 'add b-roll you drop in', 'make the cover', 'render 1080 × 1920'].map((s, i) => (
+                <li key={s}><span className="meta">{String(i + 1).padStart(2, '0')}</span>{s}</li>
+              ))}
+            </ol>
           )}
         </button>
         <input ref={input} type="file" accept="video/*" hidden onChange={(e) => send(e.target.files?.[0])} />
 
         <section className="lib-section">
           <div className="section-head">
-            <h2>projects</h2>
-            {items && <span className="muted tnum">{items.length}</span>}
+            <span className="panel-title">projects</span>
+            {items && <span className="meta">{items.length}</span>}
           </div>
-          {failed && !items && <div className="empty"><AlertCircle size={16} /> could not reach the server</div>}
-          {!items && !failed && (
-            <div className="grid">{[0, 1, 2, 3].map((i) => <div key={i} className="card skeleton" />)}</div>
-          )}
-          {items?.length === 0 && <div className="empty">no projects yet. your first reel starts above.</div>}
+          {failed && !items && <div className="empty"><AlertCircle size={16} strokeWidth={1.5} /> could not reach the server on port 8787</div>}
+          {!items && !failed && <div className="grid">{[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="card skeleton" />)}</div>}
+          {items?.length === 0 && <div className="empty">no projects yet, your first reel starts with a take above</div>}
           {items && items.length > 0 && (
             <div className="grid">
               {items.map((p) => (
@@ -96,18 +105,18 @@ export default function Library() {
                   onKeyDown={(e) => e.key === 'Enter' && (location.hash = `#/p/${p.id}`)}>
                   <div className="card-thumb">
                     {p.cover_url ? <img src={p.cover_url} alt="" /> : (
-                      <div className="thumb-empty">
-                        {p.status === 'processing' || p.status === 'rendering' ? <span className="thumb-state"><span className="pulse-dot" />editing…</span> : p.status === 'error' ? <span className="thumb-state"><AlertCircle size={18} className="err" />could not edit this one</span> : <Film size={18} />}
+                      <div className="thumb-state">
+                        {p.status === 'error' ? <AlertCircle size={16} strokeWidth={1.5} className="neg" /> : <Film size={16} strokeWidth={1.5} />}
+                        <span>{p.status === 'error' ? 'this edit stopped' : 'editing'}</span>
                       </div>
                     )}
-                    {p.duration != null && <span className="card-dur tnum">{fmtShort(p.duration)}</span>}
-                    <button className="icon-btn card-del" aria-label={`delete ${p.name}`} onClick={(e) => remove(e, p.id)}><Trash2 size={14} /></button>
+                    <button className="icon-btn sm card-del" aria-label={`delete ${p.name}`} onClick={(e) => remove(e, p.id)}><Trash2 size={14} strokeWidth={1.5} /></button>
                   </div>
                   <div className="card-meta">
                     <div className="card-name">{p.name}</div>
                     <div className="card-sub">
-                      <StatusPill status={p.status} />
-                      <span className="muted">{ago(p.created)}</span>
+                      <StatusText status={p.status} />
+                      <span className="meta">{p.duration != null ? fmt(p.duration) : ago(p.created)}</span>
                     </div>
                   </div>
                 </div>
@@ -120,12 +129,7 @@ export default function Library() {
   )
 }
 
-export function StatusPill({ status, version }: { status: string; version?: number }) {
-  const label = status === 'ready' ? 'ready' : status === 'processing' ? 'editing' : status === 'rendering' ? 'rendering' : status === 'error' ? 'error' : 'idle'
-  return (
-    <span className={`pill pill-${status}`}>
-      <span className="dot" aria-hidden />
-      {label}{version != null && status === 'ready' ? ` · v${version}` : ''}
-    </span>
-  )
+export function StatusText({ status }: { status: string }) {
+  const label = status === 'processing' ? 'editing' : status
+  return <span className={`status status-${status}`}><span className="dot" aria-hidden />{label}</span>
 }

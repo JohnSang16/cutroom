@@ -90,27 +90,27 @@ const TRACKS: Track[] = [
 ]
 
 const BROLL_FILES: [string, number][] = [
-  ['lifestyle/deadlift.mov', 18], ['lifestyle/coffee.jpg', 32], ['lifestyle/headphones.jpg', 200],
-  ['screen/editor-ui.png', 220], ['screen/terminal.mov', 150], ['screen/cover-grid.png', 280],
-  ['travel/tokyo-night.jpg', 330], ['travel/train.mov', 190],
+  ['lifestyle/deadlift.mov', 205], ['lifestyle/coffee.jpg', 28], ['lifestyle/headphones.jpg', 215],
+  ['screen/editor-ui.png', 222], ['screen/terminal.mov', 190], ['screen/cover-grid.png', 230],
+  ['travel/tokyo-night.jpg', 236], ['travel/train.mov', 200],
 ]
 
-function thumb(label: string, hue: number) {
+function thumb(hue: number) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="200" viewBox="0 0 160 200">
-<defs><radialGradient id="g" cx="35%" cy="30%" r="90%"><stop offset="0" stop-color="hsl(${hue},38%,34%)"/><stop offset="1" stop-color="hsl(${hue},30%,9%)"/></radialGradient></defs>
+<defs><radialGradient id="g" cx="35%" cy="30%" r="90%"><stop offset="0" stop-color="hsl(${hue},24%,30%)"/><stop offset="1" stop-color="hsl(${hue},26%,8%)"/></radialGradient></defs>
 <rect width="160" height="200" fill="url(#g)"/><circle cx="112" cy="58" r="26" fill="hsla(${hue},60%,75%,.18)"/>
 <path d="M0 160 L50 110 L90 140 L120 115 L160 150 L160 200 L0 200Z" fill="hsla(${hue},40%,4%,.55)"/>
-<text x="12" y="188" font-family="-apple-system,Helvetica" font-size="11" fill="rgba(255,255,255,.55)">${label}</text></svg>`
+</svg>`
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg)
 }
 
 const BROLL: BrollItem[] = BROLL_FILES.map(([file, hue]) => ({
   file, folder: file.split('/')[0], kind: /\.(mov|mp4)$/.test(file) ? 'video' : 'image',
-  url: thumb(file.split('/')[1].replace(/\.\w+$/, ''), hue),
+  url: thumb(hue),
 }))
 
 export function mockCover(title: string, id: string) {
-  const hue = [...id].reduce((a, c) => a + c.charCodeAt(0), 0) % 360
+  const hue = 196 + ([...id].reduce((a, c) => a + c.charCodeAt(0), 0) % 44)
   const lines = title.toUpperCase().split(' ').reduce<string[]>((acc, w) => {
     const last = acc[acc.length - 1]
     if (last && (last + ' ' + w).length <= 13) acc[acc.length - 1] = last + ' ' + w
@@ -119,10 +119,10 @@ export function mockCover(title: string, id: string) {
   }, [])
   const text = lines.map((l, i) => `<text x="90" y="${232 + i * 23}" text-anchor="middle" font-family="-apple-system,Helvetica" font-weight="800" font-size="19" fill="#fff" stroke="#000" stroke-width="4" paint-order="stroke">${l.replace(/&/g, '&amp;')}</text>`).join('')
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="320" viewBox="0 0 180 320">
-<defs><radialGradient id="g" cx="50%" cy="35%" r="75%"><stop offset="0" stop-color="hsl(${hue},28%,30%)"/><stop offset="1" stop-color="hsl(${hue},25%,7%)"/></radialGradient></defs>
+<defs><radialGradient id="g" cx="50%" cy="35%" r="75%"><stop offset="0" stop-color="hsl(${hue},26%,24%)"/><stop offset="1" stop-color="hsl(${hue},28%,6%)"/></radialGradient></defs>
 <rect width="180" height="320" fill="url(#g)"/>
-<ellipse cx="90" cy="120" rx="34" ry="42" fill="hsla(${hue},25%,62%,.35)"/>
-<path d="M20 320 C25 200 155 200 160 320Z" fill="hsla(${hue},20%,40%,.35)"/>${text}</svg>`
+<ellipse cx="90" cy="120" rx="34" ry="42" fill="#6e5a50" opacity=".75"/>
+<path d="M20 320 C25 200 155 200 160 320Z" fill="hsla(${hue},22%,16%,.9)"/>${text}</svg>`
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg)
 }
 
@@ -240,7 +240,7 @@ export async function mockHandle(method: string, path: string, body: unknown): P
       return {
         id: x.id, name: x.name, status: x.status, created: x.created, render: x.render,
         cover_url: x.render ? mockCover(x.cover.title || x.name, x.id) : null,
-        duration: x.render ? outSegments(x.segments).at(-1)?.oe : undefined,
+        duration: x.render ? (outSegments(x.segments).at(-1)?.oe ?? 0) * (x.id === 'demo' ? 1 : 0.55 + ([...x.id].reduce((a, c) => a + c.charCodeAt(0), 0) % 50) / 100) : undefined,
       }
     })
   }
