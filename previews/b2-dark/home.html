@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>cutroom</title>
+<style>
+@font-face{font-family:Geist;font-weight:300;src:url(../../web/node_modules/@fontsource/geist-sans/files/geist-sans-latin-300-normal.woff2) format("woff2")}
+@font-face{font-family:Geist;font-weight:400;src:url(../../web/node_modules/@fontsource/geist-sans/files/geist-sans-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Geist;font-weight:500;src:url(../../web/node_modules/@fontsource/geist-sans/files/geist-sans-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Geist Mono";font-weight:400;src:url(../../web/node_modules/@fontsource/geist-mono/files/geist-mono-latin-400-normal.woff2) format("woff2")}
+:root{
+  --page:#0a0a0a; --panel:#111111; --raised:#1b1b1b; --raised2:#262626;
+  --hair:rgba(255,255,255,.09); --hair2:rgba(255,255,255,.16);
+  --t1:#ededed; --t2:#9c9c9c; --t3:#767676;
+  --red:#ff3b30; --ink:#141414;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1440px;height:900px;overflow:hidden;background:var(--page);color:var(--t1);
+  font:400 12.5px/1.4 Geist,-apple-system,"Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+svg.i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.s{width:13px;height:13px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:default}
+.tc{font-family:"Geist Mono",ui-monospace,Menlo,monospace}
+.dot{width:6px;height:6px;border-radius:50%;display:block;flex:none}
+
+.side{position:absolute;left:6px;top:6px;bottom:6px;width:232px;background:var(--panel);border-radius:10px;box-shadow:inset 0 0 0 1px var(--hair);display:flex;flex-direction:column;padding:14px 12px 14px}
+.lights{display:flex;gap:8px;padding:2px 4px 0;height:24px}
+.lights i{width:12px;height:12px;border-radius:50%;display:block;background:#2b2b2b;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.08)}
+.brand{display:flex;align-items:center;gap:9px;padding:16px 6px 22px}
+.mark{width:24px;height:24px;border-radius:7px;background:#ececec;display:grid;place-items:center;color:var(--ink)}
+.mark svg{width:13px;height:13px}
+.brand b{font-size:16px;font-weight:500;letter-spacing:-.02em}
+.pill{height:32px;border-radius:999px;display:flex;align-items:center;gap:8px;padding:0 15px;font-weight:500;font-size:12.5px}
+.pill.primary{background:#ececec;color:var(--ink)}
+.pill.outline{box-shadow:inset 0 0 0 1px rgba(236,236,236,.7);color:var(--t1)}
+.side .pill{justify-content:center}
+.side .pill.outline{margin-top:8px}
+.nav{margin-top:22px;display:flex;flex-direction:column;gap:1px}
+.nav .h{font-size:11.5px;color:var(--t3);padding:0 10px 6px}
+.nav a{height:30px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:999px;color:var(--t2);font-size:12.5px}
+.nav a.on{background:var(--raised);color:var(--t1)}
+.nav a .n{margin-left:auto;font-size:11.5px;color:var(--t3)}
+.storage{margin-top:auto;padding:12px 10px 2px;border-top:1px solid var(--hair)}
+.storage .bar{height:2px;border-radius:2px;background:rgba(255,255,255,.14);margin:9px 0 8px;overflow:hidden}
+.storage .bar i{display:block;height:100%;width:34%;background:var(--t1)}
+.storage span{font-size:11.5px;color:var(--t3)}
+.storage span b{color:var(--t1);font-weight:400}
+
+.main{position:absolute;left:244px;top:0;right:0;bottom:0;padding:0 44px}
+.top{height:64px;display:flex;align-items:center;gap:10px}
+.top h1{font-size:13px;font-weight:500;color:var(--t1)}
+.search{margin-left:auto;width:240px;height:30px;border-radius:999px;background:var(--raised);display:flex;align-items:center;gap:8px;padding:0 13px;color:var(--t3)}
+.ib{width:30px;height:30px;border-radius:999px;display:grid;place-items:center;color:var(--t2)}
+
+.drop{margin-top:4px;height:272px;border-radius:14px;background:var(--panel);position:relative;display:flex;flex-direction:column;padding:40px 44px 0}
+.drop::before{content:"";position:absolute;inset:0;border-radius:14px;border:1px dashed rgba(255,255,255,.22);pointer-events:none}
+.drop .eyebrow{font-size:12.5px;color:var(--t1);display:flex;align-items:center;gap:8px;margin-bottom:22px}
+.drop .eyebrow svg{color:var(--t1)}
+.drop h2{font-size:46px;line-height:1.05;font-weight:400;letter-spacing:-.02em}
+.drop p{font-size:17px;line-height:1.45;margin-top:12px;letter-spacing:-.005em;color:var(--t1)}
+.drop p span{color:var(--t2)}
+.drop .acts{display:flex;gap:10px;margin-top:24px}
+.drop .acts .pill{height:36px;padding:0 18px;font-size:13px}
+.drop .fmt{position:absolute;right:44px;bottom:48px;font-size:11.5px;color:var(--t3);text-align:right;line-height:1.6}
+
+.sh{display:flex;align-items:center;margin:36px 0 16px;gap:10px}
+.sh h3{font-size:20px;font-weight:400;letter-spacing:-.02em}
+.sh .cnt{font-size:12.5px;color:var(--t3);margin-left:2px;align-self:flex-end;padding-bottom:3px}
+.seg{display:flex;border-radius:999px;padding:2px;gap:2px;margin-left:10px;box-shadow:inset 0 0 0 1px var(--hair)}
+.seg button{height:24px;width:30px;border-radius:999px;color:var(--t3);display:grid;place-items:center}
+.seg button.on{background:var(--raised2);color:var(--t1)}
+.sort{color:var(--t2);display:flex;align-items:center;gap:4px;font-size:12.5px;margin-left:auto}
+
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:20px}
+.card .th{aspect-ratio:9/14.2;border-radius:12px;overflow:hidden;position:relative;background:#000;box-shadow:inset 0 0 0 1px var(--hair)}
+.card .th img{width:100%;height:100%;object-fit:cover;display:block}
+.card.on .th{outline:1.5px solid #ececec;outline-offset:3px}
+.card .dur{position:absolute;right:9px;bottom:9px;font-size:10.5px;padding:2px 8px;border-radius:999px;background:rgba(0,0,0,.7);color:#fff}
+.card .st{position:absolute;left:9px;top:9px;height:24px;font-size:11.5px;font-weight:500;padding:0 10px 0 9px;border-radius:999px;background:rgba(0,0,0,.72);display:flex;align-items:center;gap:7px;color:#fff}
+.card .st.live{background:#ececec;color:var(--ink)}
+.card .prog{position:absolute;left:10px;right:10px;bottom:36px;height:2px;border-radius:2px;background:rgba(255,255,255,.25)}
+.card .prog i{display:block;height:100%;width:62%;border-radius:2px;background:#fff}
+.card .nm{font-size:13px;font-weight:500;margin-top:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.005em}
+.card .md{font-size:11.5px;color:var(--t3);margin-top:2px}
+.card.empty .th{background:transparent;box-shadow:inset 0 0 0 1px var(--hair2);display:grid;place-items:center;color:var(--t2)}
+.card.empty .th div{text-align:center;font-size:12.5px}
+.card.empty svg{width:20px;height:20px;margin:0 auto 8px;display:block}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+  <symbol id="scissors" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="upload" viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/></symbol>
+  <symbol id="grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+  <symbol id="bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol>
+</defs></svg>
+
+<aside class="side">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <div class="brand"><div class="mark"><svg class="i"><use href="#scissors"/></svg></div><b>cutroom</b></div>
+  <button class="pill primary"><svg class="i s"><use href="#plus"/></svg>New project</button>
+  <button class="pill outline"><svg class="i s"><use href="#folder"/></svg>Open project</button>
+  <nav class="nav">
+    <a class="on"><svg class="i"><use href="#home"/></svg>Home</a>
+    <a><svg class="i"><use href="#book"/></svg>Learn</a>
+    <a><svg class="i"><use href="#gear"/></svg>Settings</a>
+  </nav>
+  <nav class="nav">
+    <span class="h">Library</span>
+    <a><svg class="i"><use href="#clock"/></svg>Recent<span class="n">5</span></a>
+    <a><svg class="i"><use href="#star"/></svg>Favorites<span class="n">2</span></a>
+    <a><svg class="i"><use href="#trash"/></svg>Recently deleted</a>
+  </nav>
+  <div class="storage"><span>Local storage</span><div class="bar"><i></i></div><span><b>14.2 GB</b> of 42 GB used by renders</span></div>
+</aside>
+
+<main class="main">
+  <div class="top">
+    <h1>Home</h1>
+    <div class="search"><svg class="i s"><use href="#search"/></svg>Search projects</div>
+    <button class="ib"><svg class="i"><use href="#bell"/></svg></button>
+  </div>
+
+  <section class="drop">
+    <span class="eyebrow"><svg class="i s"><use href="#upload"/></svg>Drop your raw take here</span>
+    <h2>Drop a raw take. Get a cut reel.</h2>
+    <p>One unedited talking-head video, MP4 or MOV. <span>cutroom removes the retakes and fillers, then builds a 9:16 cut.</span></p>
+    <div class="acts">
+      <button class="pill primary">Choose a file</button>
+      <button class="pill outline">Import from Photos</button>
+    </div>
+    <div class="fmt">Runs on this Mac<br>Nothing is uploaded</div>
+  </section>
+
+  <div class="sh">
+    <h3>Recent</h3><span class="cnt">4 projects</span>
+    <span class="sort">Date modified<svg class="i s"><use href="#chev"/></svg></span>
+    <div class="seg"><button class="on"><svg class="i s"><use href="#grid"/></svg></button><button><svg class="i s"><use href="#list"/></svg></button></div>
+  </div>
+
+  <div class="grid">
+    <div class="card on">
+      <div class="th"><img src="../frame.jpg" alt=""><span class="st"><i class="dot" style="background:#ececec"></i>Ready</span><span class="dur tc">0:55</span></div>
+      <div class="nm">day 41 of solving leetcode</div><div class="md">Edited 2 minutes ago, v3</div>
+    </div>
+    <div class="card">
+      <div class="th"><img src="../thumb2.jpg" alt=""><span class="st live"><i class="dot" style="background:var(--red)"></i>Rendering 62%</span><div class="prog"><i></i></div><span class="dur tc">1:12</span></div>
+      <div class="nm">how i study for system design</div><div class="md">Today at 11:20 AM</div>
+    </div>
+    <div class="card">
+      <div class="th"><img src="../thumb3.jpg" alt=""><span class="st"><i class="dot" style="box-shadow:inset 0 0 0 1.5px #ececec"></i>Needs review</span><span class="dur tc">0:48</span></div>
+      <div class="nm">day 40 of solving leetcode</div><div class="md">Yesterday at 9:04 PM</div>
+    </div>
+    <div class="card">
+      <div class="th"><img src="../frame.jpg" alt="" style="object-position:30% 40%;filter:brightness(.9)"><span class="st"><i class="dot" style="background:#7a7a7a"></i>Exported</span><span class="dur tc">0:59</span></div>
+      <div class="nm">three things i wish i knew as a freshman</div><div class="md">Dec 1, 2026</div>
+    </div>
+    <div class="card empty">
+      <div class="th"><div><svg class="i"><use href="#plus"/></svg>New project</div></div>
+    </div>
+  </div>
+</main>
+</body>
+</html>
