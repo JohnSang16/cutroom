@@ -1,4 +1,5 @@
 """claude CLI helper + the prompts that use it (chat edits, script pass for takes/keywords/mood)."""
+import hashlib
 import json
 import os
 import re
@@ -10,6 +11,7 @@ import cuts
 
 TIMEOUT = 180
 HERE = Path(__file__).resolve().parent
+CACHE = HERE.parent / "data" / "cache"  # same prompt + model = same answer, never paid twice
 MOODS = ("chill", "hype", "upbeat", "sad", "cinematic", "funny",
          "inspiring", "educational", "energetic", "emotional", "challenge", "storytelling", "deep")
 
@@ -36,14 +38,23 @@ def enabled():
     return os.environ.get("CUTROOM_CLAUDE", "1") != "0" and shutil.which("claude") is not None
 
 
-def ask(prompt, timeout=TIMEOUT):
+# lean call: no tools, no mcp servers, no user settings/CLAUDE.md, a one line system prompt.
+# measured 2026-12-04: ~48.7k context tokens per call down to ~0.6k, same model, same answers.
+LEAN = ["--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence",
+        "--system-prompt", "You are the editing brain of a reel editor. Answer with exactly one JSON object and nothing else."]
+
+
+def ask(prompt, timeout=TIMEOUT, model=None):
     """Run `claude -p` and return the JSON object it answered with. Raises RuntimeError on any failure."""
+    key = CACHE / (hashlib.sha256(f"{model}\n{prompt}".encode()).hexdigest()[:32] + ".json")
+    if key.exists():
+        return json.loads(key.read_text())
     exe = shutil.which("claude")
     if not exe:
         raise RuntimeError("claude CLI not found on PATH")
     env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDECODE") and k != "CLAUDE_CODE_ENTRYPOINT"}
     try:
-        r = subprocess.run([exe, "-p", "--output-format", "json"], input=prompt, capture_output=True,
+        r = subprocess.run([exe, "-p", "--output-format", "json", *LEAN, *(["--model", model] if model else [])], input=prompt, capture_output=True,
                            text=True, timeout=timeout, env=env)
     except subprocess.TimeoutExpired:
         raise RuntimeError(f"claude timed out after {timeout}s")
@@ -55,7 +66,10 @@ def ask(prompt, timeout=TIMEOUT):
         raise RuntimeError("claude returned non-json: " + r.stdout[-300:])
     if outer.get("is_error"):
         raise RuntimeError("claude error: " + str(outer.get("result"))[-500:])
-    return extract_json(outer.get("result") or "")
+    out = extract_json(outer.get("result") or "")
+    CACHE.mkdir(parents=True, exist_ok=True)
+    key.write_text(json.dumps(out))
+    return out
 
 
 def extract_json(text):

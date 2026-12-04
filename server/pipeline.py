@@ -467,7 +467,7 @@ def add_track(title, src_file: Path, mood):
     mood = mood or ref.get("mood")
     if not mood and chat.enabled():
         try:
-            mood = chat.ask(f'Background music track titled "{title}". Answer ONLY JSON {{"mood": "<one of {", ".join(chat.MOODS)}>"}}', 60).get("mood")
+            mood = chat.ask(f'Background music track titled "{title}". Answer ONLY JSON {{"mood": "<one of {", ".join(chat.MOODS)}>"}}', 60, model="haiku")  # one word tag, smallest model.get("mood")
         except Exception as e:
             print("mood tag failed:", e)
     track = {**{k: v for k, v in ref.items() if k in ("artist", "ig_search", "list")},
