@@ -1,0 +1,105 @@
+import type { Keyword, Project, Segment, Word } from './api'
+
+export interface OutSeg extends Segment { os: number; oe: number }
+export interface OutWord extends Word { os: number; oe: number }
+export interface Cue { s: number; e: number; text: string }
+
+/** segments are source ranges in output order; lay them end to end */
+export function outSegments(segs: Segment[]): OutSeg[] {
+  let t = 0
+  return segs.map((g) => {
+    const os = t
+    t += Math.max(0, g.e - g.s)
+    return { ...g, os, oe: t }
+  })
+}
+
+export function srcToOut(t: number, segs: OutSeg[]): number | null {
+  for (const g of segs) if (t >= g.s && t <= g.e) return g.os + (t - g.s)
+  return null
+}
+
+export function outToSrc(t: number, segs: OutSeg[]): number {
+  for (const g of segs) if (t >= g.os && t <= g.oe) return g.s + (t - g.os)
+  return segs.length ? segs[segs.length - 1].e : t
+}
+
+/** kept words that land inside a segment, with output times */
+export function outWords(words: Word[], segs: OutSeg[]): OutWord[] {
+  const out: OutWord[] = []
+  for (const w of words) {
+    if (!w.kept) continue
+    const os = srcToOut(w.s, segs)
+    if (os == null) continue
+    out.push({ ...w, os, oe: os + (w.e - w.s) })
+  }
+  return out
+}
+
+export function buildCues(ow: OutWord[], maxWords: number): Cue[] {
+  const cues: Cue[] = []
+  for (let i = 0; i < ow.length; i += maxWords) {
+    const chunk = ow.slice(i, i + maxWords)
+    const next = ow[i + maxWords]
+    const end = chunk[chunk.length - 1].oe
+    cues.push({ s: chunk[0].os, e: next && next.os - end < 0.4 ? next.os : end, text: chunk.map((w) => w.w).join(' ') })
+  }
+  return cues
+}
+
+/**
+ * "best take" words: for every run of cut retake words, the next run of the
+ * same length of kept words is the take that survived.
+ */
+export function bestTakes(words: Word[]): Set<number> {
+  const best = new Set<number>()
+  for (let i = 0; i < words.length; i++) {
+    if (words[i].reason !== 'retake' || words[i - 1]?.reason === 'retake') continue
+    let n = 0
+    let j = i
+    while (j < words.length && words[j].reason === 'retake') { n++; j++ }
+    for (let k = j, got = 0; k < words.length && got < n; k++) {
+      if (words[k].kept) { best.add(words[k].i); got++ }
+      else if (got > 0) break
+    }
+  }
+  return best
+}
+
+/** map each keyword to the kept word index closest to its output time */
+export function keywordWords(kws: Keyword[] | undefined, ow: OutWord[]): Map<number, Keyword> {
+  const m = new Map<number, Keyword>()
+  if (!kws) return m
+  for (const k of kws) {
+    const target = k.word.toLowerCase().replace(/[^a-z0-9']/g, '')
+    let bestW: OutWord | null = null
+    for (const w of ow) {
+      if (w.w.toLowerCase().replace(/[^a-z0-9']/g, '') !== target) continue
+      if (!bestW || Math.abs(w.os - k.at) < Math.abs(bestW.os - k.at)) bestW = w
+    }
+    if (bestW) m.set(bestW.i, k)
+  }
+  return m
+}
+
+export function fmt(t: number) {
+  if (!isFinite(t) || t < 0) t = 0
+  const m = Math.floor(t / 60)
+  const s = t - m * 60
+  return `${String(m).padStart(2, '0')}:${s.toFixed(1).padStart(4, '0')}`
+}
+
+export function fmtShort(t: number) {
+  const m = Math.floor(t / 60)
+  return `${m}:${String(Math.floor(t % 60)).padStart(2, '0')}`
+}
+
+export const isBusy = (p: Project | null) => p?.status === 'processing' || p?.status === 'rendering'
+
+export const REASONS: Record<string, string> = {
+  filler: 'filler',
+  retake: 'retake',
+  false_start: 'false start',
+  silence: 'silence',
+  user: 'cut by you',
+}

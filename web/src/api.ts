@@ -1,0 +1,113 @@
+import { mockCover, mockHandle, mockUpload } from './mock'
+
+export type Status = 'idle' | 'processing' | 'rendering' | 'ready' | 'error'
+export type Reason = 'filler' | 'retake' | 'false_start' | 'silence' | 'user'
+export interface Step { key: string; label: string; state?: 'done' | 'active' | 'todo' }
+export interface Word { i: number; w: string; s: number; e: number; kept: boolean; reason: Reason | null }
+export interface Segment { s: number; e: number; zoom: number }
+export interface Captions { enabled: boolean; max_words: number; style: string; position: number }
+export interface Music { track: string | null; volume: number; duck: boolean }
+export interface BrollClip { file: string; at: number; dur: number }
+export interface Render { url: string; version: number; seconds: number }
+export interface ChatTurn { role: 'user' | 'assistant'; text: string }
+export interface Keyword { at: number; word: string; matched: boolean | string | null }
+export interface Project {
+  id: string
+  name: string
+  created: string
+  status: Status
+  error: string | null
+  steps: Step[]
+  source: { file: string; duration: number; width: number; height: number; fps: number } | null
+  words: Word[]
+  segments: Segment[]
+  captions: Captions
+  music: Music
+  broll: BrollClip[]
+  hook: string
+  cover: { title: string; at: number }
+  render: Render | null
+  chat: ChatTurn[]
+  keywords?: Keyword[]
+}
+export interface ProjectSummary {
+  id: string; name: string; status: Status; created: string
+  render: Render | null; cover_url: string | null
+  duration?: number // not in contract, shown when the backend sends it
+}
+export interface Track { slug: string; title: string; mood: string; file: string; url: string }
+export interface BrollItem { file: string; folder: string; kind: 'image' | 'video'; url: string }
+
+export let MOCK = new URLSearchParams(location.search).has('mock')
+
+/** falls back to mock data when the backend is not reachable */
+export async function init() {
+  if (MOCK) return
+  try {
+    const r = await fetch('/api/projects', { signal: AbortSignal.timeout(2000) })
+    if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) MOCK = true
+  } catch {
+    MOCK = true
+  }
+}
+
+async function errorText(r: Response) {
+  try {
+    const j = await r.json()
+    return typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail ?? j)
+  } catch {
+    return `${r.status} ${r.statusText}`.toLowerCase()
+  }
+}
+
+async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (MOCK) return mockHandle(method, path, body) as Promise<T>
+  const form = body instanceof FormData
+  const r = await fetch(path, {
+    method,
+    headers: body && !form ? { 'content-type': 'application/json' } : undefined,
+    body: form ? body : body ? JSON.stringify(body) : undefined,
+  })
+  if (!r.ok) throw new Error(await errorText(r))
+  return r.json()
+}
+
+export const api = {
+  list: () => req<ProjectSummary[]>('GET', '/api/projects'),
+  get: (id: string) => req<Project>('GET', `/api/projects/${id}`),
+  patch: (id: string, body: Partial<Project>) => req<Project>('PATCH', `/api/projects/${id}`, body),
+  remove: (id: string) => req<{ ok: boolean }>('DELETE', `/api/projects/${id}`),
+  chat: (id: string, message: string) => req<Project>('POST', `/api/projects/${id}/chat`, { message }),
+  render: (id: string) => req<Project>('POST', `/api/projects/${id}/render`),
+  music: () => req<Track[]>('GET', '/api/music'),
+  addMusic: (url: string) => req<Track>('POST', '/api/music', { url }),
+  broll: () => req<BrollItem[]>('GET', '/api/broll'),
+  addBroll: (file: File, folder: string) => {
+    const f = new FormData()
+    f.append('file', file)
+    f.append('folder', folder)
+    return req<BrollItem>('POST', '/api/broll', f)
+  },
+  upload(file: File, onProgress: (frac: number) => void): Promise<Project> {
+    if (MOCK) return mockUpload(file, onProgress)
+    return new Promise((resolve, reject) => {
+      const x = new XMLHttpRequest()
+      x.open('POST', '/api/projects')
+      x.responseType = 'json'
+      x.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total)
+      x.onload = () => (x.status < 300 ? resolve(x.response) : reject(new Error(x.response?.detail || `upload failed (${x.status})`)))
+      x.onerror = () => reject(new Error('upload failed, is the server running?'))
+      const f = new FormData()
+      f.append('file', file)
+      f.append('name', file.name.replace(/\.[^.]+$/, '').toLowerCase())
+      x.send(f)
+    })
+  },
+}
+
+export const coverUrl = (p: Project) =>
+  MOCK ? mockCover(p.cover.title || p.name, p.id) : `/media/${p.id}/cover.jpg?v=${p.render?.version ?? 0}`
+
+export function toast(msg: string) {
+  window.dispatchEvent(new CustomEvent('toast', { detail: msg }))
+}
