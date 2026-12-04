@@ -105,6 +105,11 @@ def chat_turn(pid: str, body: dict):
     return pl.request_render(pid) if flag["render"] else p
 
 
+@app.get("/api/styles")
+def styles():
+    return [{"name": n, "knobs": pl.style_knobs(n)} for n in sorted(pl.style_sheets())]
+
+
 @app.get("/api/music")
 def music():
     return pl.music_library()
