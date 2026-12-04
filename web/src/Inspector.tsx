@@ -39,6 +39,9 @@ export default function Inspector(props: Props) {
   const g = sel?.kind === 'segment' ? segs[sel.i] : null
   const b = sel?.kind === 'broll' ? p.broll[sel.i] : null
   const cue = sel?.kind === 'cue' ? cues[sel.i] : null
+  const fxs = p.sfx ?? []
+  const fx = sel?.kind === 'sfx' ? fxs[sel.i] : null
+  const moveFx = (d: number) => sel && patch({ sfx: fxs.map((x, i) => (i === sel.i ? { ...x, at: Math.max(0, +(x.at + d).toFixed(3)) } : x)) })
   const setZoom = (zoom: number) => sel && patch({ segments: p.segments.map((s, i) => (i === sel.i ? { ...s, zoom } : s)) })
 
   return (
@@ -106,6 +109,22 @@ export default function Inspector(props: Props) {
               <Slider value={p.music.volume} min={0} max={0.5} step={0.01} label="Music volume" format={(v) => `${Math.round(v * 100)}%`}
                 onCommit={(volume) => patch({ music: { ...p.music, volume } })} />
               <div className="sec-h" style={{ marginTop: 8 }}><span className="label">Duck under voice</span><Switch on={p.music.duck} onChange={(duck) => patch({ music: { ...p.music, duck } })} label="Duck under voice" /></div>
+            </div>
+          </>
+        )}
+
+        {!exporting && fx && sel && (
+          <>
+            <div className="sec">
+              <div className="clip-id"><div><b>{cap(fx.name)}</b><span>A3, sound effect at {fmt(fx.at)}, {fx.gain_db} dB</span></div></div>
+            </div>
+            <div className="sec">
+              <div className="sec-h"><span className="label">Move</span></div>
+              <div className="btn-row">
+                <button className="pill outline" onClick={() => moveFx(-0.25)}>0.25s earlier</button>
+                <button className="pill outline" onClick={() => moveFx(0.25)}>0.25s later</button>
+              </div>
+              <button className="pill outline block neg-text" onClick={() => { patch({ sfx: fxs.filter((_, i) => i !== sel.i) }); setSel(null) }}>Remove from reel</button>
             </div>
           </>
         )}

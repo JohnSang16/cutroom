@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowUp } from 'lucide-react'
-import { MOCK } from './api'
+import { MOCK, setSavedPlan } from './api'
 import { Side, useUpload } from './Library'
 
 type Script = Record<string, unknown>
@@ -22,7 +22,9 @@ export default function Plan() {
     try {
       const r = await fetch('/api/script', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ topic: t }) })
       if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) { setState(r.status >= 500 ? 'error' : 'off'); return }
-      setOut(await r.json())
+      const doc = await r.json()
+      setOut(doc)
+      if (doc.slug) setSavedPlan({ slug: doc.slug, topic: doc.topic || t })  // the next upload is linked to this plan
       setState('idle')
     } catch { setState('off') }
   }

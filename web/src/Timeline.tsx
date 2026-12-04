@@ -16,6 +16,7 @@ const TRACKS = [
   { id: 'c1', name: 'Captions', sw: '#4b5a82' },
   { id: 'a1', name: 'Voice', sw: '#6f9fd0', on: true },
   { id: 'a2', name: 'Music', sw: '#8e8fb8' },
+  { id: 'a3', name: 'SFX', sw: '#9a8f78' },
 ]
 const sm = { size: 13, strokeWidth: 1.5 }
 
@@ -40,6 +41,20 @@ export default function Timeline(props: Props) {
   const [zoom, setZoom] = useState(() => Math.min(12, Math.max(1, Number(new URLSearchParams(location.search).get('z')) || 1)))
   const [locked, setLocked] = useState<Record<string, boolean>>({})
   const lastVol = useRef(p.music.volume || 0.12)
+  const sfx = p.sfx ?? []
+
+  // Delete / Backspace removes the selected sfx chip
+  useEffect(() => {
+    if (sel?.kind !== 'sfx') return
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key !== 'Delete' && e.key !== 'Backspace') || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')) return
+      e.preventDefault()
+      select(null)
+      patch({ sfx: sfx.filter((_, j) => j !== sel.i) })
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [sel, sfx, patch, select])
 
   useEffect(() => {
     const el = scroller.current
@@ -205,6 +220,15 @@ export default function Timeline(props: Props) {
                       </svg>
                     </button>
                   )}
+                </div>
+
+                <div className={`lane h-a3 ${locked.a3 ? 'locked' : ''}`}>
+                  {sfx.map((f, i) => (
+                    <button key={i} className={`c sfxchip ${isSel('sfx', i) ? 'sel' : ''}`} style={{ left: x(f.at) }}
+                      onClick={pick('a3', { kind: 'sfx', i })} title={`${f.name} at ${f.at.toFixed(2)}s, ${f.gain_db} dB`}>
+                      {f.name}
+                    </button>
+                  ))}
                 </div>
 
                 <div className="ph" style={{ left: x(time) }} />

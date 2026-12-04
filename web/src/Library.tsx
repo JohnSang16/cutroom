@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertCircle, ChevronDown, ChevronUp, Hourglass, Home, LayoutGrid, List, NotebookPen, Plus, Search, Trash2, Upload } from 'lucide-react'
-import { api, MOCK, toast, type Project, type ProjectSummary } from './api'
+import { AlertCircle, ChevronDown, ChevronUp, Hourglass, Home, LayoutGrid, List, NotebookPen, Plus, Search, Trash2, Upload, X } from 'lucide-react'
+import { api, MOCK, savedPlan, setSavedPlan, toast, type Project, type ProjectSummary } from './api'
 import { fmtShort, outSegments } from './edl'
 import { MOCK_FRAME } from './mock'
 
@@ -70,6 +70,8 @@ export default function Library() {
   const seen = useRef<Record<string, string>>({})
   const recent = useRef<HTMLDivElement>(null)
   const { upload, send, pick, el } = useUpload()
+  const [plan, setPlan] = useState(savedPlan)
+  const clearPlan = () => { setSavedPlan(null); setPlan(null) }
 
   const load = () => api.list().then((x) => { setItems(x.sort((a, b) => b.created.localeCompare(a.created))); setFailed(false) }, () => setFailed(true))
   useEffect(() => {
@@ -136,6 +138,12 @@ export default function Library() {
               <div className="tip-body">
                 <h2>Drop a raw take. Get a cut reel.</h2>
                 <p>One unedited talking-head video, MP4 or MOV, retakes and all. <span>cutroom removes the retakes and fillers, then builds a 9:16 cut with captions and music.</span></p>
+                {plan && !upload && (
+                  <span className="chip plan-chip" title="This upload is checked against the script you planned">
+                    Using plan: {plan.topic}
+                    <button className="ib xs" aria-label="Stop using this plan" onClick={clearPlan}><X size={12} strokeWidth={1.75} /></button>
+                  </span>
+                )}
                 {upload ? (
                   <div className="drop-progress" role="status">
                     <div className="drop-file"><span>{upload.frac < 1 ? 'Uploading' : 'Starting the edit'}, {upload.name}</span><span>{Math.round(upload.frac * 100)}%</span></div>

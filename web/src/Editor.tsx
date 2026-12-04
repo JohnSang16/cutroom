@@ -10,12 +10,13 @@ import Inspector from './Inspector'
 import CaptionsPanel from './tools/CaptionsPanel'
 import MusicPanel from './tools/MusicPanel'
 import BrollPanel from './tools/BrollPanel'
+import SfxPanel from './tools/SfxPanel'
 
 export type PatchFn = (body: Partial<Project>) => Promise<void>
 export interface PanelProps { p: Project; patch: PatchFn; time: number; seek: (t: number) => void; segs: OutSeg[] }
-export type Selection = { kind: 'segment' | 'broll' | 'cue' | 'music'; i: number } | null
+export type Selection = { kind: 'segment' | 'broll' | 'cue' | 'music' | 'sfx'; i: number } | null
 
-const LEFT_TABS = ['transcript', 'captions', 'b-roll', 'music'] as const
+const LEFT_TABS = ['transcript', 'captions', 'b-roll', 'music', 'sfx'] as const
 type LeftTab = (typeof LEFT_TABS)[number]
 const WORKSPACES = [
   { key: 'edit', tab: 'transcript' },
@@ -180,7 +181,7 @@ export default function Editor({ id }: { id: string }) {
         <section className="panel left-panel" aria-label="Edit tools">
           <div className="ptabs" role="tablist">
             {LEFT_TABS.map((t) => (
-              <button key={t} role="tab" aria-selected={left === t} className={left === t ? 'on' : ''} onClick={() => { setLeft(t); setExporting(false) }}>{cap(t)}</button>
+              <button key={t} role="tab" aria-selected={left === t} className={left === t ? 'on' : ''} onClick={() => { setLeft(t); setExporting(false) }}>{t === 'sfx' ? 'SFX' : cap(t)}</button>
             ))}
           </div>
           <div className="panel-body" key={left}>
@@ -188,6 +189,7 @@ export default function Editor({ id }: { id: string }) {
             {left === 'captions' && <div className="scroll"><StyleList p={p} patch={patch} /><CaptionsPanel {...panelProps} /></div>}
             {left === 'b-roll' && <div className="scroll"><BrollPanel {...panelProps} /></div>}
             {left === 'music' && <div className="scroll"><MusicPanel {...panelProps} /></div>}
+            {left === 'sfx' && <div className="scroll"><SfxPanel {...panelProps} /></div>}
           </div>
         </section>
 

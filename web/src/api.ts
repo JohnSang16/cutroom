@@ -6,7 +6,9 @@ export interface Step { key: string; label: string; state?: 'done' | 'active' | 
 export interface Word { i: number; w: string; s: number; e: number; kept: boolean; reason: Reason | null }
 export interface Segment { s: number; e: number; zoom: number }
 export interface Captions { enabled: boolean; max_words: number; style: string; position: number }
-export interface Music { track: string | null; volume: number; duck: boolean }
+export interface Music { track: string | null; volume: number; duck: boolean; start?: number; reference?: Track | null }
+export interface SfxCue { at: number; name: string; gain_db: number }
+export interface SfxItem { name: string; category: string; file: string; url: string }
 export interface BrollClip { file: string; at: number; dur: number }
 export interface Render { url: string; version: number; seconds: number }
 export interface ChatTurn { role: 'user' | 'assistant'; text: string }
@@ -24,6 +26,7 @@ export interface Project {
   captions: Captions
   music: Music
   broll: BrollClip[]
+  sfx?: SfxCue[]
   hook: string
   cover: { title: string; at: number }
   render: Render | null
@@ -37,7 +40,7 @@ export interface ProjectSummary {
   duration?: number // not in contract, shown when the backend sends it
 }
 export interface StyleSheet { name: string; knobs: Pick<Captions, 'max_words' | 'style' | 'position'> }
-export interface Track { slug: string; title: string; mood: string; file: string; url: string }
+export interface Track { slug: string; title: string; mood: string; file?: string; url: string | null; artist?: string; ig_search?: string; source?: string }
 export interface BrollItem { file: string; folder: string; kind: 'image' | 'video'; url: string }
 
 export let MOCK = new URLSearchParams(location.search).has('mock')
@@ -84,6 +87,19 @@ export const api = {
   styles: () => req<StyleSheet[]>('GET', '/api/styles'),
   music: () => req<Track[]>('GET', '/api/music'),
   addMusic: (url: string) => req<Track>('POST', '/api/music', { url }),
+  attachMusic: (file: File, title: string) => {
+    const f = new FormData()
+    f.append('file', file)
+    f.append('title', title)
+    return req<Track>('POST', '/api/music', f)
+  },
+  sfx: () => req<SfxItem[]>('GET', '/api/sfx'),
+  addSfx: (file: File, category: string) => {
+    const f = new FormData()
+    f.append('file', file)
+    f.append('category', category)
+    return req<SfxItem>('POST', '/api/sfx', f)
+  },
   broll: () => req<BrollItem[]>('GET', '/api/broll'),
   addBroll: (file: File, folder: string) => {
     const f = new FormData()
@@ -103,10 +119,19 @@ export const api = {
       const f = new FormData()
       f.append('file', file)
       f.append('name', file.name.replace(/\.[^.]+$/, '').toLowerCase())
+      const plan = savedPlan()
+      if (plan) f.append('script_slug', plan.slug)
       x.send(f)
     })
   },
 }
+
+/** the script planned on the Plan page, sent with the next upload as script_slug */
+export type SavedPlan = { slug: string; topic: string }
+export function savedPlan(): SavedPlan | null {
+  try { const v = JSON.parse(localStorage.getItem('cutroom.plan') || 'null'); return v?.slug ? v : null } catch { return null }
+}
+export const setSavedPlan = (v: SavedPlan | null) => (v ? localStorage.setItem('cutroom.plan', JSON.stringify(v)) : localStorage.removeItem('cutroom.plan'))
 
 export const coverUrl = (p: Project) =>
   MOCK ? mockCover(p.cover.title || p.name, p.id) : `/media/${p.id}/cover.jpg?v=${p.render?.version ?? 0}`

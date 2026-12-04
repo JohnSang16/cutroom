@@ -21,6 +21,9 @@ export default function ExportPanel({ p, segs }: PanelProps) {
           <div><dt>Render</dt><dd>{r.seconds ? `${r.seconds.toFixed(1)}s` : 'Done'}</dd></div>
         </dl>
       </div>
+      {p.music.reference && (
+        <div className="sec"><p className="ig-note">Exported without music. Add “{p.music.reference.ig_search || p.music.reference.title}” in Instagram when you post.</p></div>
+      )}
       <div className="sec">
         <div className="label">Post caption</div>
         <div className="copy-box">{caption}</div>

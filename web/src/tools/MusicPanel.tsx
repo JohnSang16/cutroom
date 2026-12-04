@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Link2, Pause, Play } from 'lucide-react'
+import { Check, Link2, Pause, Paperclip, Play } from 'lucide-react'
 import { api, toast, type Track } from '../api'
 import type { PanelProps } from '../Editor'
 import { Switch } from './CaptionsPanel'
 import { Slider } from '../Inspector'
+import { fmtShort } from '../edl'
 
 export default function MusicPanel({ p, patch }: PanelProps) {
   const [tracks, setTracks] = useState<Track[] | null>(null)
@@ -12,12 +13,37 @@ export default function MusicPanel({ p, patch }: PanelProps) {
   const [link, setLink] = useState('')
   const [adding, setAdding] = useState(false)
   const audio = useRef<HTMLAudioElement | null>(null)
+  const attachInput = useRef<HTMLInputElement>(null)
+  const [attaching, setAttaching] = useState<Track | null>(null)
+  const [songDur, setSongDur] = useState(240)
 
   useEffect(() => { api.music().then(setTracks, (e) => { toast(e.message); setTracks([]) }) }, [])
   useEffect(() => () => audio.current?.pause(), [])
 
   const m = p.music
   const set = (part: Partial<typeof m>) => patch({ music: { ...m, ...part } })
+  const current = tracks?.find((t) => t.slug === m.track)
+
+  // song length for the start scrubber
+  useEffect(() => {
+    if (!current?.url) return
+    const a = new Audio(current.url)
+    a.preload = 'metadata'
+    a.onloadedmetadata = () => isFinite(a.duration) && setSongDur(Math.max(1, Math.floor(a.duration)))
+  }, [current?.url])
+
+  /** plays 10s of the picked track from music.start */
+  function previewSection() {
+    if (!current?.url) return
+    audio.current?.pause()
+    if (playingSlug === 'section') return setPlayingSlug(null)
+    const a = new Audio(current.url)
+    a.volume = 0.6
+    a.currentTime = m.start ?? 0
+    a.ontimeupdate = () => a.currentTime >= (m.start ?? 0) + 10 && (a.pause(), setPlayingSlug(null))
+    a.play().then(() => setPlayingSlug('section'), () => setPlayingSlug(null))
+    audio.current = a
+  }
 
   function preview(t: Track) {
     audio.current?.pause()
@@ -43,6 +69,17 @@ export default function MusicPanel({ p, patch }: PanelProps) {
     } catch (err) { toast((err as Error).message) } finally { setAdding(false) }
   }
 
+  async function attach(f?: File) {
+    const ref = attaching
+    if (!f || !ref) return
+    try {
+      const t = await api.attachMusic(f, ref.title)
+      setTracks((x) => (x ?? []).map((y) => (y.slug === ref.slug ? t : y)))
+      if (m.track === t.slug) set({ track: t.slug })  // re-render with the real file now
+      toast(`Attached ${t.title}`)
+    } catch (err) { toast((err as Error).message) } finally { setAttaching(null) }
+  }
+
   const moods = ['all', ...new Set((tracks ?? []).map((t) => t.mood))]
   const shown = (tracks ?? []).filter((t) => mood === 'all' || t.mood === mood)
 
@@ -62,11 +99,20 @@ export default function MusicPanel({ p, patch }: PanelProps) {
           {shown.map((t) => (
             <div key={t.slug} className={`row-item ${m.track === t.slug ? 'is-on' : ''}`} role="button" tabIndex={0} aria-pressed={m.track === t.slug}
               onClick={() => set({ track: t.slug })} onKeyDown={(e) => e.key === 'Enter' && set({ track: t.slug })}>
-              <button className={`row-icon play-mini ${playingSlug === t.slug ? 'is-playing' : ''}`} aria-label={`Preview ${t.title}`}
-                onClick={(e) => { e.stopPropagation(); preview(t) }}>
-                {playingSlug === t.slug ? <Pause size={12} strokeWidth={1.75} /> : <Play size={12} strokeWidth={1.75} />}
-              </button>
-              <span className="row-title">{t.title}</span>
+              {t.url ? (
+                <button className={`row-icon play-mini ${playingSlug === t.slug ? 'is-playing' : ''}`} aria-label={`Preview ${t.title}`}
+                  onClick={(e) => { e.stopPropagation(); preview(t) }}>
+                  {playingSlug === t.slug ? <Pause size={12} strokeWidth={1.75} /> : <Play size={12} strokeWidth={1.75} />}
+                </button>
+              ) : <span className="row-icon" />}
+              <span className="row-title">
+                {t.title}{t.artist && <span className="meta">, {t.artist}</span>}
+                {!t.file && <span className="ref-line"><span className="ref-tag">Add in Instagram</span>{t.ig_search}</span>}
+              </span>
+              {!t.file && (
+                <button className="ib xs" aria-label={`Attach an mp3 for ${t.title}`} title="Attach mp3"
+                  onClick={(e) => { e.stopPropagation(); setAttaching(t); attachInput.current?.click() }}><Paperclip size={13} strokeWidth={1.5} /></button>
+              )}
               <span className="meta">{t.mood[0].toUpperCase() + t.mood.slice(1)}</span>
               {m.track === t.slug && <Check size={14} strokeWidth={1.75} className="accent" />}
             </div>
@@ -79,12 +125,25 @@ export default function MusicPanel({ p, patch }: PanelProps) {
         <fieldset className={`fields ${m.track ? '' : 'is-off'}`} disabled={!m.track}>
           <div className="label">Volume</div>
           <Slider value={m.volume} min={0} max={0.5} step={0.01} label="Music volume" format={(v) => `${Math.round(v * 100)}%`} onCommit={(volume) => set({ volume })} />
+          {current?.url && (
+            <>
+              <div className="sec-h" style={{ marginTop: 8 }}>
+                <span className="label">Start at</span>
+                <button className={`pill ghost ${playingSlug === 'section' ? 'on' : ''}`} onClick={previewSection} aria-label="Preview 10 seconds from the start point">
+                  {playingSlug === 'section' ? <Pause size={12} strokeWidth={1.75} /> : <Play size={12} strokeWidth={1.75} />} 10s preview
+                </button>
+              </div>
+              <Slider value={Math.min(m.start ?? 0, songDur)} min={0} max={songDur} step={1} label="Song start" format={fmtShort} onCommit={(start) => set({ start })} />
+            </>
+          )}
           <label className="row-toggle">
             <span className="label-inline">Duck under voice</span>
             <Switch on={m.duck} onChange={(duck) => set({ duck })} label="Duck under voice" />
           </label>
         </fieldset>
       </div>
+
+      <input ref={attachInput} type="file" accept="audio/mpeg,.mp3" hidden onChange={(e) => { attach(e.target.files?.[0]); e.target.value = '' }} />
 
       <div className="sec">
         <div className="label">Add from a link</div>

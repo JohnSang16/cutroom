@@ -240,6 +240,7 @@ export async function mockHandle(method: string, path: string, body: unknown): P
   if (method === 'GET' && path === '/api/styles') return STYLE_SHEETS
   if (method === 'GET' && path === '/api/music') return TRACKS
   if (method === 'GET' && path === '/api/broll') return BROLL
+  if (method === 'GET' && path === '/api/sfx') return []
   if (method === 'POST' && path === '/api/music') {
     const url = (body as { url: string }).url
     const t: Track = { slug: 'from-link-' + TRACKS.length, title: 'track from link', mood: 'custom', file: 'link.mp3', url: '' }
