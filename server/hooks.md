@@ -1,6 +1,6 @@
 # hook patterns
 
-read by the script coach and chat. source: 11 creator reels, full notes and quotes in the vault (personal/personal-projects/content-playbook.md).
+read by the script coach and chat. source: 14 creator posts, full notes and quotes in the vault (personal/personal-projects/content-playbook.md).
 format: each numbered line is one spoken template, `[topic]` is the video topic, other `[brackets]` are filled from the draft. the template fallback (no claude) uses the first 3 numbered lines, so they only use `[topic]`. the line under each says the pattern name and when to use it.
 
 ## frame: the triple hook
@@ -36,11 +36,17 @@ line 2 is the superhook: credibility from a result, an effort number or a real s
    results first: build and demo reels
 14. [topic] won't work unless you do this one thing.
    won't work unless: tutorials, also a rehook
+15. Look at how hard my [tool] is working on [topic]. I'm not touching it, it's doing everything by itself.
+   watch it work: a build or automation shown live, first frame is the thing running
+16. [topic] like this is outperforming everything else. Here's the easiest framework for it.
+   outperforming everything: a framework reel about a format, examples on screen, only with real proof
 
 ## rehook lines (from the same reels)
 - "but here's the better way" / "but here's the best way"
 - "but this won't work unless you do this"
 - a contrast moment, a contrarian statement or a shocking stat: each one is the next peak
+- "Before I tell you how I do it, let me first show you what I actually do" (parks the how, proof first)
+- "Now that you understand what I do, how do I [do the thing]?" (cashes in the parked loop)
 
 ## never
 - topic held back past the first sentence (mystery opener)

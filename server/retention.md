@@ -24,10 +24,20 @@ same creator as the hourglass. source: instagram.com/p/Dewd5EDO-16, full notes i
 - "after 20 to 30 seconds of releasing that tension, boom, you go back up for another peak." (0:44) each rehook climbs to the next peak, this is the hourglass rule seen as a curve.
 - the hook can take 5s in his framing; ours wants line 1 done by about 3s and lets a second credibility line (the superhook) finish by 5s.
 
+## story reels
+source: instagram.com/p/DfUhxJqxLxP, full notes in the vault content-playbook.md section 4.
+- "pick a story type that actually works", then "a matching story structure", then a visual format.
+- types: hero's journey, personal learning/epiphany, about me, before and after, goal/dream journey, challenge, day in the life, personal update, lesson from others, win.
+- problem/solution structure: hook, character and problem, failed attempts, novel solution, why it worked, the result, optional cta.
+- dream journey: the dream, the first action, "Here's where I'm at: I've [progress]. Next I need to [next step]. The deadline is [date].", cta "Follow along and hold me accountable."
+- a day n reel is a dream journey progress update: say the progress, the next step and a real date.
+- ours, not his: character and problem fit in the hook line, failed attempts are the release, the solution is the next peak. never more than one beat before the first peak.
+
 ## visual pacing
 - the look changes every 3 to 6s: full talking head, then a split (graphic or b-roll on top, speaker card below)
 - a punch-in zoom on every cut
 - a bold section headline at the start of each section (red box, title case, 2 to 6 words)
+- cut to the proof (screen, result, receipt) every time a result is named
 
 ## scoring (0 to 10)
 hook
