@@ -26,6 +26,7 @@ reward = ding. money = register. wake = puff.
 - never over speech peaks: land on cuts, pauses and headline starts, not on top of the loudest word.
 - a creator's real review note: "This boom hits a little too hard under the hook", fixed with a 4 dB cut. keep hook sfx soft.
 - sit 12 to 15 dB under the voice (`gain_db` -14 is the default). music sits about 20 dB under. the final mix is normalized to -14 LUFS, -1 dBTP.
+- a before and after reveal is a real transition: land the impact (or the music's beat drop) exactly on the cut to the after state. creator template: "Sync the cut to a beat drop, trending sound, or snap/clap."
 - a riser ends exactly on its beat (a rehook start), so it starts its length earlier.
 - auto placement priority when two compete: impact > riser > register > whoosh.
 

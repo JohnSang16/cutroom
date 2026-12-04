@@ -12,7 +12,10 @@ hook, body, rehook, body, (rehook, body), cta.
 - hook: speech starts by 0.5s, face on the first frame, about 8 words by 3s (12 words takes ~4.8s). one idea, says who it's for or what they get.
 - body: one concrete point per beat, an example or a number beats an abstraction.
 - rehook: at each topic shift, and never more than ~25s without one. it opens a new loop before the old one closes. never a recap. (no public reel drop-off data backs the 25s; it is the creator's rule)
+- payoff line right before the cta: one sentence naming what they just got ("This is the secret to storytelling in the modern era.").
 - cta: last 3 to 5s, one ask. send-to-a-friend and follow are safest; instagram has said comment-a-word asks are not recommended for reach, so use a keyword only when it delivers something (a dm with the link).
+- cta forms that fit one ask: send it to yourself ("Send it to yourself so you actually do it."), follow framed as the next hook ("one thing you can do in the next two seconds... following"), follow with the value named ("I teach everything there for free").
+- a creator put the cta before the last list item (DaGtKEuuQG9). ours keeps it at the end: an up front "the last one is the best" promise holds people there anyway.
 - length: 45 to 60s is the sweet spot for talking-head education (socialinsider, 9.77M reels). flag anything over 90s, never over 180s.
 
 ## the modern story arc (principles)
@@ -31,13 +34,28 @@ source: instagram.com/p/DfUhxJqxLxP, full notes in the vault content-playbook.md
 - problem/solution structure: hook, character and problem, failed attempts, novel solution, why it worked, the result, optional cta.
 - dream journey: the dream, the first action, "Here's where I'm at: I've [progress]. Next I need to [next step]. The deadline is [date].", cta "Follow along and hold me accountable."
 - a day n reel is a dream journey progress update: say the progress, the next step and a real date.
+- other templates on screen (full text in the vault content-playbook-transcripts.md, section 13):
+  - hero's journey: intro (role and problem), lowest moment, failed attempts ("nothing worked"), the one thing that worked, before to after, optional cta.
+  - personal learning: result as proof, backstory (old state, old belief), the insight ("The mistake I was making was [x]. The fix was [y]."), three step breakdown, cta.
+  - about me: relatable identity, trigger event, epiphany, the action, purpose ("Now everything I do is about helping [who] achieve [what] without [pain].").
+  - before and after: tease the change, before state, a transition cut synced to a beat drop or snap, after state ("let the gap speak for itself"), optional context and cta.
+  - his "challenge" page repeats personal learning word for word, so there is no separate challenge template.
 - ours, not his: character and problem fit in the hook line, failed attempts are the release, the solution is the next peak. never more than one beat before the first peak.
+
+## body moves
+- old model, why it fails, the new one ("what we were all taught in school... no longer works... Instead"): a snapback stretched over the body.
+- a stakes line opens each list step (why it matters, then what it is), so each step is a rehook.
+- ask the viewer's objection out loud, then answer it.
+- one everyday analogy per reel (the meeting you can't stop thinking about, the fish on a hook). never an invented scenario about the viewer.
+- before vs after as two numbers, said back to back.
 
 ## visual pacing
 - the look changes every 3 to 6s: full talking head, then a split (graphic or b-roll on top, speaker card below)
 - a punch-in zoom on every cut
 - a bold section headline at the start of each section (red box, title case, 2 to 6 words)
 - cut to the proof (screen, result, receipt) every time a result is named
+- a view count on every example shown, so the example is proof
+- underline the contrast words in the hook title (the price, the place)
 
 ## scoring (0 to 10)
 hook

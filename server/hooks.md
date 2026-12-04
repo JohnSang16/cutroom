@@ -40,6 +40,14 @@ line 2 is the superhook: credibility from a result, an effort number or a real s
    watch it work: a build or automation shown live, first frame is the thing running
 16. [topic] like this is outperforming everything else. Here's the easiest framework for it.
    outperforming everything: a framework reel about a format, examples on screen, only with real proof
+17. The reason your [topic] isn't working is because you're using the wrong [approach].
+   the reason (diagnosis): a fix for a pain they already feel. also a rehook
+18. Teaching you [topic], but you don't understand complete sentences.
+   like you're five: a dense topic made dumb simple
+19. [N] things about [topic] in [short time], and the last one [got a real result].
+   best one last: lists. say it up front, deliver it last, the loop closes at the end
+20. (reply sticker: a real viewer comment about [topic]) Here's what actually worked for me with [topic].
+   comment reply: only with a real comment. the comment is the context slot
 
 ## rehook lines (from the same reels)
 - "but here's the better way" / "but here's the best way"
@@ -47,6 +55,15 @@ line 2 is the superhook: credibility from a result, an effort number or a real s
 - a contrast moment, a contrarian statement or a shocking stat: each one is the next peak
 - "Before I tell you how I do it, let me first show you what I actually do" (parks the how, proof first)
 - "Now that you understand what I do, how do I [do the thing]?" (cashes in the parked loop)
+- a stakes line on each list step: "Now, step two is where most people mess up." / "step three is really where the money's made. Like 1% of people know how to do this."
+- ask the objection out loud: "But won't people get sick of it?" then answer it
+- "The reason your [thing] is falling flat is because you're not [doing the fix]."
+
+## snapback example
+context: "Vegas Sphere = biggest screen ever". snapback: the screen is the "least impressive part". the context sets the lean, the snapback turns it.
+
+## credibility in text
+the superhook can also live in the first frame title: "How to master hooks in 42 seconds (+175k followers)". only with a real number.
 
 ## never
 - topic held back past the first sentence (mystery opener)
