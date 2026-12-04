@@ -236,7 +236,7 @@ def run_render(pid):
     p = set_step(pid, "captions", status="rendering", error=None)
     d = pdir(pid)
     for text, _, _ in cuts.cues(p["words"], p["segments"], int(p["captions"].get("max_words", 3))):
-        render.caption_png(text, DATA / "cache" / "captions")
+        render.caption_png(text, DATA / "cache" / "captions", p["captions"].get("style", "bold"))
     set_step(pid, "music")
     track = next((t for t in music_library() if t["slug"] == (p.get("music") or {}).get("track")), None)
     music_file = MUSIC / track["file"] if track and (MUSIC / track["file"]).exists() else None
@@ -284,6 +284,12 @@ def apply_patch(p, patch):
         else:
             p["segments"] = [{"s": float(g["s"]), "e": float(g["e"]), "zoom": float(g.get("zoom", 1.0))} for g in segs]
         render_needed = True
+    if isinstance(patch.get("style_sheet"), str) and patch["style_sheet"] != p.get("style_sheet"):
+        knobs = style_knobs(patch["style_sheet"])
+        if knobs is not None:
+            p["style_sheet"] = patch["style_sheet"]
+            p["captions"] = {**(p.get("captions") or {}), **knobs}
+            render_needed = True
     for k in ("captions", "music", "cover"):
         if isinstance(patch.get(k), dict) and patch[k]:
             p[k] = {**(p.get(k) or {}), **patch[k]}
@@ -295,6 +301,26 @@ def apply_patch(p, patch):
         if isinstance(patch.get(k), str):
             p[k] = patch[k]
     return render_needed
+
+
+# ---------- style sheets (styles/*.md, one per editing style) ----------
+
+STYLES = ROOT / "styles"
+KNOBS = re.compile(r"knobs:\s*max_words\s+(\d+),\s*style\s+(\w+),\s*position\s+([\d.]+)")
+
+
+def style_sheets():
+    """{name: markdown} for every sheet except the README."""
+    return {f.stem: f.read_text() for f in sorted(STYLES.glob("*.md")) if f.stem.lower() != "readme"}
+
+
+def style_knobs(name):
+    """Caption knobs from a sheet's `knobs:` line, or None if the sheet or the line is missing."""
+    m = KNOBS.search(style_sheets().get(name, ""))
+    if not m:
+        return None
+    style = m.group(2) if m.group(2) in render.CAPTION_STYLES else "bold"
+    return {"max_words": max(1, min(4, int(m.group(1)))), "style": style, "position": float(m.group(3))}
 
 
 # ---------- music + broll libraries ----------

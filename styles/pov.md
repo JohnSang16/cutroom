@@ -10,7 +10,8 @@ the cheapest format. one shot, one joke or one relatable moment, no editing beyo
 
 ## text
 - title stays on screen the whole video
-- subtitles: max_words 4, style regular, position 0.65 (bottom of the band)
+- subtitles sit at the bottom of the video band
+- knobs: max_words 4, style regular, position 0.65
 
 ## when to use
 days with no time to film or edit. bank mode friendly.

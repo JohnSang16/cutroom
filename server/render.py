@@ -22,25 +22,48 @@ def bin_(name):
 FFMPEG, FFPROBE = bin_("ffmpeg"), bin_("ffprobe")
 
 
-def font(size):
-    return ImageFont.truetype(FONT, size, index=1)
+FONTS = Path(__file__).resolve().parent / "fonts"
+# caption looks, picked by captions.style. file None = Helvetica Neue Bold. styles/*.md say which one each sheet uses.
+CAPTION_STYLES = {
+    "bold": {"file": None, "var": None, "size": 92, "stroke": 8, "shadow": False, "lower": False},
+    "gus": {"file": "Montserrat.ttf", "var": b"ExtraBold", "size": 96, "stroke": 0, "shadow": True, "lower": True},
+    "pixel": {"file": "PixelifySans.ttf", "var": b"Medium", "size": 64, "stroke": 0, "shadow": False, "lower": True},
+    "regular": {"file": None, "var": None, "size": 52, "stroke": 0, "shadow": True, "lower": True},
+}
 
 
-def caption_png(text, cache_dir: Path):
-    """Bold white uppercase text with black stroke, cropped to its box. Cached per text."""
-    path = cache_dir / (hashlib.md5(text.encode()).hexdigest()[:16] + ".png")
+def font(size, style=None):
+    st = CAPTION_STYLES.get(style) or CAPTION_STYLES["bold"]
+    if st["file"] and (FONTS / st["file"]).exists():
+        f = ImageFont.truetype(str(FONTS / st["file"]), size)
+        if st["var"]:
+            f.set_variation_by_name(st["var"])
+        return f
+    return ImageFont.truetype(FONT, size, index=0 if style == "regular" else 1)
+
+
+def caption_png(text, cache_dir: Path, style="bold"):
+    """White caption text in the given caption style, cropped to its box. Cached per (style, text)."""
+    st = CAPTION_STYLES.get(style) or CAPTION_STYLES["bold"]
+    text = text.lower() if st["lower"] else text
+    path = cache_dir / (hashlib.md5(f"{style}|{text}".encode()).hexdigest()[:16] + ".png")
     if path.exists():
         return path
     cache_dir.mkdir(parents=True, exist_ok=True)
-    size, stroke = 92, 8
+    size, stroke, pad = st["size"], st["stroke"], 24 if st["shadow"] else 4
     while True:
-        f = font(size)
+        f = font(size, style)
         l, t, r, b = f.getbbox(text, stroke_width=stroke)
         if r - l <= SAFE_W or size <= 40:
             break
         size -= 4
-    img = Image.new("RGBA", (r - l + 8, b - t + 8), (0, 0, 0, 0))
-    ImageDraw.Draw(img).text((4 - l, 4 - t), text, font=f, fill="white", stroke_width=stroke, stroke_fill="black")
+    box = (r - l + 2 * pad, b - t + 2 * pad)
+    img = Image.new("RGBA", box, (0, 0, 0, 0))
+    if st["shadow"]:
+        sh = Image.new("RGBA", box, (0, 0, 0, 0))
+        ImageDraw.Draw(sh).text((pad - l + 3, pad - t + 5), text, font=f, fill=(0, 0, 0, 170))
+        img = sh.filter(ImageFilter.GaussianBlur(8))
+    ImageDraw.Draw(img).text((pad - l, pad - t), text, font=f, fill="white", stroke_width=stroke, stroke_fill="black")
     img.save(path)
     return path
 
@@ -119,7 +142,7 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path):
     if cap.get("enabled", True):
         y_c = H * float(cap.get("position", 0.70))
         for k, (text, a, b) in enumerate(cuts.cues(p["words"], segs, int(cap.get("max_words", 3)))):
-            args += ["-i", str(caption_png(text, data / "cache" / "captions"))]
+            args += ["-i", str(caption_png(text, data / "cache" / "captions", cap.get("style", "bold")))]
             fc.append(f"[{v}][{idx}:v]overlay=x='max(20,{SAFE_CX}-w/2)':y={y_c:.0f}-h/2:enable='between(t,{a:.3f},{b:.3f})'[vt{k}]")
             v, idx = f"vt{k}", idx + 1
 

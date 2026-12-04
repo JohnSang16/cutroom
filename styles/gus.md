@@ -20,7 +20,7 @@ high energy, adventure, "come with me". the story is told over a montage, not to
 - captions: 1 word at a time, lowercase, white bold sans (try Montserrat ExtraBold), soft drop shadow, no box
 - caption sits dead center (position 0.52), right over the action
 - punch words go ALL CAPS and 2x size ("TWICE"), max one per 10s
-- knobs: max_words 1, style bold, position 0.52
+- knobs: max_words 1, style gus, position 0.52
 
 ## cards and overlays
 - photo collage: 2 stills stacked over a blurred copy of the clip when he mentions an event

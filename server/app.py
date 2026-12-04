@@ -92,7 +92,7 @@ def chat_turn(pid: str, body: dict):
     if not msg:
         raise HTTPException(400, "message required")
     try:
-        out = chat.ask(chat.chat_prompt(p, msg, pl.music_library(), pl.broll_items()))
+        out = chat.ask(chat.chat_prompt(p, msg, pl.music_library(), pl.broll_items(), pl.style_sheets()))
         reply, patch = str(out.get("reply") or "done"), out.get("patch") or {}
     except Exception as e:
         reply, patch = f"couldn't reach claude: {e}", {}

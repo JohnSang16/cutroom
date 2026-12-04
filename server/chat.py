@@ -54,15 +54,19 @@ def transcript_table(p):
     return "\n".join(rows)
 
 
-def chat_prompt(p, message, music, broll):
+def chat_prompt(p, message, music, broll, sheets=None):
     state = {k: v for k, v in p.items() if k not in ("chat", "words", "steps")}
     history = "\n".join(f"{t['role']}: {t['text']}" for t in p.get("chat", [])[-10:])
+    sheets = sheets or {}
+    active = sheets.get(p.get("style_sheet") or "")
+    sheet_block = ("Active style sheet, follow its rules for every edit (pacing, zooms, b-roll, cover title):\n" + active) if active else "No style sheet active."
     return f"""You are the editor inside cutroom, a reel editor. The user is nitpicking their 9:16 reel.
 Answer with ONLY a JSON object, no prose, no code fences: {{"reply": "<short friendly reply>", "patch": {{...}}}}
 
 The patch is a partial project.json. Allowed keys only:
 - "words": [{{"i": <index>, "kept": true|false}}]  (bring back or cut words by index)
-- "captions": {{"enabled": bool, "max_words": 1-3, "position": 0.1-0.9 (fraction of height)}}
+- "captions": {{"enabled": bool, "max_words": 1-4, "style": "bold"|"gus"|"pixel"|"regular", "position": 0.1-0.9 (fraction of height)}}
+- "style_sheet": "<name from style sheets>"  (switches the whole look: sets captions from the sheet; use when the user says "in X style")
 - "music": {{"track": "<slug from library or null>", "volume": 0-1 (default 0.12), "duck": bool}}
 - "broll": full replacement list [{{"file": "<path from broll list>", "at": <OUTPUT seconds>, "dur": <seconds>}}]
 - "cover": {{"title": "...", "at": <OUTPUT seconds>}}
@@ -75,6 +79,9 @@ Current project (words and chat omitted):
 
 Words (index|word|source time|output time or CUT):
 {transcript_table(p)}
+
+Style sheets available: {json.dumps(sorted(sheets))}
+{sheet_block}
 
 Music library: {json.dumps([{k: t[k] for k in ("slug", "title", "mood")} for t in music])}
 B-roll files: {json.dumps([b["file"] for b in broll])}
