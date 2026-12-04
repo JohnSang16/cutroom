@@ -11,6 +11,11 @@ REHOOK_LEAD = re.compile(r"\b(but|now|second|secondly)\b")      # must sit in th
 REHOOK_ANY = ("here's the thing", "the real reason")
 FULL_RUN = 6.0       # auto layout: at most ~6s of full frame before switching to split
 LEAD_SKIP = {"so", "and", "but", "now", "okay", "ok", "well", "then", "um", "uh"}
+SFX_GAIN = -14.0     # sfx sit about -14 dB under the voice (server/sfx.md)
+SFX_GAP, SFX_WINDOW, SFX_PER_WINDOW = 2.0, 30.0, 6   # at most 1 per 2s, 6 per 30s
+SFX_RANK = ("impact", "riser", "register", "ding", "puff", "whoosh")  # who wins when the cap has to drop one
+MEME_SFX = ("vine-boom", "bruh", "huh", "roblox-oof", "bonk", "taco-bell", "ahh", "core")  # claude/user only, never auto
+MONEY = re.compile(r"\$.*|\d+(\.\d+)?[km]|money|dollars?|paid|salary|salaries|revenue|income|cash|profits?|bucks|earn(ed|ing|s)?|rich")
 
 
 def sentences(words, segs):
@@ -231,6 +236,46 @@ def auto_layout(segs, sections, words, broll):
     return segs
 
 
+def auto_sfx(p, durs=None, hints=()):
+    """Deterministic sfx after layout: whoosh on zoom/layout changes, impact on headline starts, register on money
+    words, a riser ending on each rehook start, plus claude's ding/puff hints. Then the density cap."""
+    segs, total = p["segments"], cuts.out_duration(p["segments"])
+    cands, acc = [], 0.0
+    for k, g in enumerate(segs):
+        prev = segs[k - 1] if k else None
+        if prev and (g.get("zoom", 1.0) != prev.get("zoom", 1.0) or g.get("layout", "full") != prev.get("layout", "full")):
+            cands.append(("whoosh", acc))
+        if g.get("title"):
+            cands.append(("impact", acc))
+        acc += g["e"] - g["s"]
+    cands += [("impact", float(t["at"])) for t in p.get("titles") or []]
+    for w in p["words"]:
+        if w["kept"] and MONEY.fullmatch(re.sub(r"[^a-z0-9$.]", "", w["w"].lower()).strip(".")):
+            at = cuts.to_out(w["s"], segs)
+            cands += [("register", at)] if at is not None else []
+    rise = (durs or {}).get("riser", 2.0)
+    cands += [("riser", x["s"] - rise) for x in (p.get("structure") or {}).get("sections", []) if x["kind"] == "rehook"]
+    memes = [h for h in hints if h.get("name") in MEME_SFX][:2]  # sfx.md: at most 2 meme sounds per reel
+    cands += [(h["name"], float(h["at"])) for h in [h for h in hints if h.get("name") in ("ding", "puff")] + memes
+              if isinstance(h.get("at"), (int, float))]
+    return [{"at": round(t, 3), "name": n, "gain_db": SFX_GAIN} for n, t in cap_sfx(cands, total)]
+
+
+def cap_sfx(cands, total):
+    """Greedy by SFX_RANK then time: keep a candidate if it is 2s from every kept one and no 30s window holds over 6."""
+    rank = {n: k for k, n in enumerate(SFX_RANK)}
+    keep = []
+    for n, t in sorted(cands, key=lambda c: (rank.get(c[0], len(rank)), c[1])):
+        # 0.1s slack: a riser ends on the section's first word, which sits ~0.06s after the cut its impact lands on
+        if not 0 <= t < total - 0.2 or any(abs(t - u) < SFX_GAP - 0.1 for _, u in keep):
+            continue
+        ts = sorted([u for _, u in keep] + [t])
+        if any(ts[i + SFX_PER_WINDOW] - ts[i] < SFX_WINDOW for i in range(len(ts) - SFX_PER_WINDOW)):
+            continue
+        keep.append((n, t))
+    return sorted(keep, key=lambda c: c[1])
+
+
 def coach_fallback(topic, seconds, hooks_md):
     """No claude: fill hook patterns from hooks.md with the topic, rehooks every ~25s, generic outline."""
     pats = [m.group(1).strip() for m in re.finditer(r"^\s*\d+\.\s+(.*\[topic\].*)$", hooks_md or "", re.M)]
@@ -281,4 +326,21 @@ if __name__ == "__main__":
     plan = {"outline": [{"kind": "body", "line": "talk about deadlifts and squats"}, {"kind": "hook", "line": "you waste attention"}]}
     assert [b["line"] for b in missing_beats(plan, ws)] == ["talk about deadlifts and squats"]
     assert len(coach_fallback("rehooks", 60, "1. Nobody talks about [topic].")["rehooks"]) == 2
+    # sfx: riser ends on the rehook, impact beats a whoosh on the same cut, money word gets a register, density cap holds
+    ws[30]["w"] = "$500"
+    st = analyze(ws, segs)
+    auto_layout(segs, st["sections"], ws, [])
+    fx = auto_sfx({"segments": segs, "words": ws, "structure": st, "titles": []}, {"riser": 2.0})
+    re_s = next(x["s"] for x in st["sections"] if x["kind"] == "rehook")
+    assert any(f["name"] == "riser" and abs(f["at"] + 2.0 - re_s) < 1e-3 for f in fx), fx
+    assert any(f["name"] == "impact" and abs(f["at"] - re_s) < 0.1 for f in fx), fx
+    assert any(f["name"] == "register" for f in fx) and fx[0]["name"] == "impact", fx
+    ts = [f["at"] for f in fx]
+    assert all(b - a >= SFX_GAP - 0.1 for a, b in zip(ts, ts[1:])), ts
+    assert all(ts[i + 6] - ts[i] >= SFX_WINDOW for i in range(len(ts) - 6)), ts
+    assert not any(f["name"] in MEME_SFX for f in fx)  # memes are never auto placed
+    mh = [{"name": "bruh", "at": 12.0}, {"name": "huh", "at": 20.0}, {"name": "bonk", "at": 47.0}]
+    assert sum(f["name"] in MEME_SFX for f in auto_sfx({"segments": segs, "words": ws, "structure": st, "titles": []}, None, mh)) <= 2
+    dense = cap_sfx([("whoosh", k * 0.5) for k in range(200)], 100)
+    assert len(dense) <= 6 * 4 and [n for n, _ in cap_sfx([("whoosh", 1.0), ("impact", 1.5)], 10)] == ["impact"], dense
     print("structure ok")

@@ -14,6 +14,7 @@ data/
   projects/<id>/out.mp4         latest render
   projects/<id>/cover.jpg
   music/<slug>.mp3 + music/library.json
+  sfx/<category>/<name>.wav     sound effects (categories: transition, suspense, popup, meme, reward, money, wake)
   broll/<anything>              user drops files here
 ```
 
@@ -52,7 +53,8 @@ data/
     "missing_beats": [{"kind": "rehook", "line": "planned line that was never said"}]
   },
   "captions": {"enabled": true, "max_words": 3, "style": "bold", "position": 0.68},
-  "music": {"track": "graze-the-roof", "volume": 0.12, "duck": true},
+  "music": {"track": "graze-the-roof", "volume": 0.12, "duck": true, "start": 0, "reference": null},
+  "sfx": [{"at": 4.2, "name": "whoosh", "gain_db": -14}],
   "broll": [{"file": "lifestyle/deadlift.mov", "at": 12.3, "dur": 2.5}],
   "hook": "here's exactly how i edit every reel with ai.",
   "cover": {"title": "how i edit reels with ai", "at": 1.2},
@@ -68,6 +70,9 @@ data/
 - `segments[].layout`: `"full"` (default, talking head fills the frame) or `"split"`: 1080x1920 #0a0a0a dot grid, top card (40,250 1000x790) shows the b-roll active then or else `cover.jpg`, speaker in the bottom card (40,1160 1000x720), both 24px radius with a thin light border, captions centered between the cards. zoom (punch-in) works in both.
 - `segments[].title`: optional headline, bold white on a red (#d81f26) box at the top while that segment plays. split segments without a title carry the last title forward (the section headline).
 - `titles`: headlines in OUTPUT time independent of segments. while one shows it hides any segment headline under it.
+- `music.start`: seconds into the track where the song section starts (default 0). the render seeks the music input there (`-ss` before `-i`, still looped and ducked). PATCH `{"music": {"start": 65}}` or chat ("use the chorus, starting at 1:05").
+- `music.reference`: set by each render when the picked track is a reference entry (no file): the track object (`title`, `artist?`, `mood`, `ig_search`). the render mixes no music then; the ui shows a small hint to add it in the Instagram app (or attach a real file via upload or link). null otherwise.
+- `sfx`: sound effects in OUTPUT time, `name` from GET /api/sfx, `gain_db` applied to the file (default -14, sits under the voice). auto placed after layout (whoosh on zoom/layout changes, impact on headline starts, register on money words, a riser ending on each rehook start, ding/puff from the claude structure pass), then capped: 1 per 2s, 6 per 30s, priority impact > riser > register > ding > puff > whoosh. a words PATCH re-places them. rubric: `server/sfx.md`.
 - `script_slug`: the planned script (POST /api/script) this take was recorded from, set by the upload form.
 - `structure`: retention analysis in OUTPUT time, written by the structure step. `clock` is per second: seconds since the last hook/rehook. `gaps`: stretches over 25s without a hook or rehook (the video start counts as an anchor). `sections[].i0/i1` are word indexes, so a words PATCH recomputes section times, clock and gaps without claude. `missing_beats` is only filled when `script_slug` is set. rubric: `server/retention.md`.
 
@@ -79,18 +84,20 @@ data/
 | POST | /api/projects | multipart `file`, optional `name`, optional `script_slug` (400 if unknown) | project.json (status processing, pipeline auto starts) |
 | GET | /api/projects/{id} | | project.json |
 | DELETE | /api/projects/{id} | | `{ok:true}` |
-| PATCH | /api/projects/{id} | partial project.json (words kept flags, segments incl. `[{i, zoom?, layout?, title?}]` per index (title "" clears), titles (full list), captions, music, broll, cover, name) | project.json, triggers re-render unless only `name` changed |
+| PATCH | /api/projects/{id} | partial project.json (words kept flags, segments incl. `[{i, zoom?, layout?, title?}]` per index (title "" clears), titles (full list), captions, music, broll, sfx (full list), cover, name). remove or move one sfx by sending the edited full `sfx` list | project.json, triggers re-render unless only `name` changed |
 | POST | /api/projects/{id}/chat | `{"message": "music too loud there"}` | project.json with new chat turn appended, re-render started |
 | POST | /api/projects/{id}/render | | project.json (status rendering) |
 | GET | /api/styles | | `[{name, knobs}]` from styles/*.md |
 | POST | /api/script | `{"topic": str, "draft"?: str, "seconds"?: int (default 60, 10..600)}` | `{slug, topic, draft, seconds, source: "claude"\|"template", created, hook_options: [3], outline: [{kind, line}], rehooks: [{at_seconds, line}], cta, notes}`, saved to `data/scripts/<slug>.json` |
 | GET | /api/script/rubric | | `server/retention.md` as text/markdown |
 | GET | /api/scripts | | saved scripts, newest first |
-| GET | /api/music | | `[{slug,title,mood,file,url}]` |
-| POST | /api/music | `{"url": "https://youtube..."}` or multipart `file` + `mood` | track |
+| GET | /api/music | | `[{slug,title,mood,file,url,artist?,ig_search?,source?}]`: library.json tracks, then `server/music_refs.json` reference entries (`source: "reference"`, no `file`, `url` null) not yet attached |
+| POST | /api/music | `{"url": "https://youtube..."}` or multipart `file` + optional `mood`, `title` | track. a title matching a reference entry attaches the mp3 to it |
+| GET | /api/sfx | | `[{name,category,file,url}]` |
+| POST | /api/sfx | multipart `file` (wav/mp3/m4a/aac/ogg) + `category` | item |
 | GET | /api/broll | | `[{file,folder,kind:"image|video",url}]` |
 | POST | /api/broll | multipart `file`, `folder` | item |
-| GET | /media/... | | static files from `data/` (`/media/<id>/out.mp4`, `/media/music/x.mp3`, `/media/broll/...`) |
+| GET | /media/... | | static files from `data/` (`/media/<id>/out.mp4`, `/media/music/x.mp3`, `/media/broll/...`, `/media/sfx/<category>/<name>.wav`) |
 
 frontend polls GET /api/projects/{id} every 1s while status is processing or rendering.
 
@@ -101,11 +108,12 @@ frontend polls GET /api/projects/{id} every 1s while status is processing or ren
 3. takes: cut fillers (um, uh, like-as-filler is out of scope), silences > 0.35s trimmed to 0.12s, and retakes: when a phrase of 3+ words repeats within ~15s, keep the later take and mark the earlier one `retake`. false starts: a short fragment (≤4 words) followed by a pause and a restart that shares its first word.
 3b. structure: claude labels the kept lines (OUTPUT times) as hook/body/rehook/cta against `server/retention.md`, names a headline per section, writes rewrite suggestions and a score, and compares against the linked script if any. without claude (or on failure, or `CUTROOM_CLAUDE=0`): first line = hook, last line = cta if it says follow/comment/save/link/subscribe, lines with but/now/second in the first 3 words or "here's the thing"/"the real reason" = rehook. gaps and clock are always computed from the sections. then auto layout: each section start segment gets `split` + its headline, segments under b-roll get `split`, and no full run lasts over ~6s, so the look changes every 3 to 6s.
 4. captions: 2 to 3 words per cue from kept words, uppercase, white with black stroke, rendered as png overlays with pillow (this ffmpeg build has NO libass and NO drawtext).
-5. music: pick a track from the library by mood (claude if available, else first track), volume 0.12, ducked under voice.
+5. music: pick a track from the library by mood (claude if available, else first track; tracks with a file first, then reference list A on ties), volume 0.12, ducked under voice. moods: chill, hype, upbeat, sad, cinematic, funny, inspiring, educational, energetic, emotional, challenge, storytelling, deep. music library = `data/music/library.json` merged with `server/music_refs.json` (commercial songs as references only, never downloaded).
+5b. sfx: auto placement after layout (see `sfx` above). starter sounds are synthesized by `server/sfx_seed.py` (ffmpeg lavfi) on startup when `data/sfx` is empty.
 6. broll: optional, only if chat or user adds it.
 7. cover: frame at `cover.at`, title text burned with pillow → cover.jpg.
-8. render: ffmpeg trim/concat kept segments, punch-in zoom every ~3s alternating 1.0/1.12 on segments, overlay caption pngs, overlay broll, mix music. output 1080x1920 h264 (h264_videotoolbox) aac.
+8. render: ffmpeg trim/concat kept segments, punch-in zoom every ~3s alternating 1.0/1.12 on segments, overlay caption pngs, overlay broll, mix music, then mix sfx (adelay + amix, after the music duck). output 1080x1920 h264 (h264_videotoolbox) aac.
 
 ## chat
 
-POST chat runs `claude -p --output-format json` (the user's existing claude plan, nothing else) with: the current project.json minus chat, the kept transcript with output timestamps, the music library and broll list, and the user message. the segments table (index, output range, zoom, layout, title) and the retention rubric. claude must return json `{"reply": "...", "patch": {...partial project.json...}}`, which may set `segments[{i, layout, title}]` and `titles`. backend applies patch, appends both turns to chat, re-renders. if claude is missing or fails, reply with the error text, no patch.
+POST chat runs `claude -p --output-format json` (the user's existing claude plan, nothing else) with: the current project.json minus chat, the kept transcript with output timestamps, the music library and broll list, and the user message. the segments table (index, output range, zoom, layout, title) and the retention rubric. claude must return json `{"reply": "...", "patch": {...partial project.json...}}`, which may set `segments[{i, layout, title}]`, `titles` and `sfx` (the prompt includes `server/sfx.md` and the sfx list). backend applies patch, appends both turns to chat, re-renders. if claude is missing or fails, reply with the error text, no patch.

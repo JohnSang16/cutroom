@@ -11,11 +11,17 @@ from fastapi.staticfiles import StaticFiles
 
 import chat
 import pipeline as pl
+import sfx_seed
 
 app = FastAPI(title="cutroom")
 app.add_middleware(CORSMiddleware, allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
                    allow_methods=["*"], allow_headers=["*"])
 DIST = pl.ROOT / "web" / "dist"
+if not pl.sfx_items():  # empty sfx folder: synthesize the license-free starter set
+    try:
+        sfx_seed.seed()
+    except Exception as e:
+        print("sfx seed failed:", e)
 
 
 def get(pid):
@@ -99,7 +105,7 @@ def chat_turn(pid: str, body: dict):
     if not msg:
         raise HTTPException(400, "message required")
     try:
-        out = chat.ask(chat.chat_prompt(p, msg, pl.music_library(), pl.broll_items(), pl.style_sheets()))
+        out = chat.ask(chat.chat_prompt(p, msg, pl.music_library(), pl.broll_items(), pl.style_sheets(), pl.sfx_items()))
         reply, patch = str(out.get("reply") or "done"), out.get("patch") or {}
     except Exception as e:
         reply, patch = f"couldn't reach claude: {e}", {}
@@ -161,7 +167,8 @@ async def add_music(request: Request):
     tmp = Path(tempfile.mkstemp(suffix=".mp3", dir=pl.MUSIC)[1])
     with open(tmp, "wb") as f:
         shutil.copyfileobj(up.file, f)
-    return pl.add_track(Path(safe_name(up.filename)).stem, tmp, form.get("mood"))
+    title = str(form.get("title") or "").strip() or Path(safe_name(up.filename)).stem  # title = a reference entry's title attaches to it
+    return pl.add_track(title, tmp, form.get("mood"))
 
 
 @app.get("/api/broll")
@@ -180,6 +187,26 @@ def add_broll(file: UploadFile = File(...), folder: str = Form("")):
     return next(b for b in pl.broll_items() if b["file"] == rel)
 
 
+@app.get("/api/sfx")
+def sfx():
+    return pl.sfx_items()
+
+
+@app.post("/api/sfx")
+def add_sfx(file: UploadFile = File(...), category: str = Form(...)):
+    if category not in pl.SFX_CATS:
+        raise HTTPException(400, f"category must be one of {', '.join(pl.SFX_CATS)}")
+    name = safe_name(file.filename)
+    if Path(name).suffix.lower() not in pl.AUDIO_EXT:
+        raise HTTPException(400, "audio files only (wav, mp3, m4a, aac, ogg)")
+    dest = pl.SFX / category / name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with open(dest, "wb") as f:
+        shutil.copyfileobj(file.file, f)
+    return next(x for x in pl.sfx_items() if x["file"] == f"{category}/{name}")
+
+
+app.mount("/media/sfx", StaticFiles(directory=pl.SFX), name="sfx")
 app.mount("/media/music", StaticFiles(directory=pl.MUSIC), name="music")
 app.mount("/media/broll", StaticFiles(directory=pl.BROLL), name="broll")
 app.mount("/media", StaticFiles(directory=pl.PROJECTS), name="media")

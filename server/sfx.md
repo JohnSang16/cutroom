@@ -1,0 +1,45 @@
+# sound effects rubric
+
+loaded by chat (and the structure pass for ding/puff). edit freely, it is read fresh on every call.
+files live in `data/sfx/<category>/<name>.wav`. names below are the starter set from `server/sfx_seed.py`.
+
+## from a creator reel (verbatim)
+- "Use whoosh to zoom in or out."
+- "Use riser to build tension."
+- "Use click and an impact for pop-ups."
+- "Use ding for correct answer."
+- "Use register when talking about money."
+- "Use camera shutter for transitions."
+- "Use puff to wake up the audience."
+
+## categories (from another creator reel)
+- meme: vine boom, bruh, huh. user drop-ins only, put them in `data/sfx/meme/`.
+- transition: riser swoosh, whoosh cinematic, glitch, flashback, camera shutter, camera flash.
+- suspense: whoosh bright, riser hit, riser hole, riser impact, cinematic riser, metallic riser.
+
+starter names per category: transition = whoosh, shutter. suspense = riser. popup = click, impact.
+reward = ding. money = register. wake = puff.
+
+## density (ours)
+- at most 1 sfx per 2s, and about 6 per 30s. fewer is better than more.
+- never over speech peaks: land on cuts, pauses and headline starts, not on top of the loudest word.
+- sit about -14 dB relative to the voice (`gain_db` -14 is the default).
+- a riser ends exactly on its beat (a rehook start), so it starts its length earlier.
+- auto placement priority when two compete: impact > riser > register > whoosh.
+
+## meme sounds (ours)
+drop real clips into `data/sfx/meme/<name>.wav`. the seed never writes there and never overwrites a file.
+- vine-boom: right after a punchline or a bold or shocking line, landing on the pause. pair it with a punch-in zoom.
+- bruh: after an obvious fail or dumb mistake.
+- huh: confusion, or a weird or surprising fact.
+- roblox-oof: a small failure, or a self-own.
+- bonk: a self-correction or "stop it" moment.
+- taco-bell: an absurd dramatic reveal (the same job as vine-boom, sillier).
+- ahh: panic or shock.
+- core: unknown, so only use it when the user asks.
+
+rules:
+- at most 2 meme sounds per reel.
+- only when the tone is casual or funny. never with emotional, deep or storytelling music moods.
+- place it in the 0.1s gap after the line, never over speech.
+- never auto placed by the deterministic pass. only claude (structure pass or chat) or the user adds them.

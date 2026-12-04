@@ -10,11 +10,19 @@ import cuts
 
 TIMEOUT = 180
 HERE = Path(__file__).resolve().parent
+MOODS = ("chill", "hype", "upbeat", "sad", "cinematic", "funny",
+         "inspiring", "educational", "energetic", "emotional", "challenge", "storytelling", "deep")
 
 
 def rubric():
     """server/retention.md, the retention rubric the user can edit."""
     f = HERE / "retention.md"
+    return f.read_text() if f.exists() else ""
+
+
+def sfx_rubric():
+    """server/sfx.md, when to use which sound effect. read fresh like retention.md."""
+    f = HERE / "sfx.md"
     return f.read_text() if f.exists() else ""
 
 
@@ -78,7 +86,7 @@ def segment_table(p):
     return "\n".join(rows)
 
 
-def chat_prompt(p, message, music, broll, sheets=None):
+def chat_prompt(p, message, music, broll, sheets=None, sfx=None):
     state = {k: v for k, v in p.items() if k not in ("chat", "words", "steps")}
     if isinstance(state.get("structure"), dict):
         state["structure"] = {k: v for k, v in state["structure"].items() if k != "clock"}
@@ -93,7 +101,8 @@ The patch is a partial project.json. Allowed keys only:
 - "words": [{{"i": <index>, "kept": true|false}}]  (bring back or cut words by index)
 - "captions": {{"enabled": bool, "max_words": 1-4, "style": "bold"|"gus"|"pixel"|"regular", "position": 0.1-0.9 (fraction of height)}}
 - "style_sheet": "<name from style sheets>"  (switches the whole look: sets captions from the sheet; use when the user says "in X style")
-- "music": {{"track": "<slug from library or null>", "volume": 0-1 (default 0.12), "duck": bool}}
+- "music": {{"track": "<slug from library or null>", "volume": 0-1 (default 0.12), "duck": bool, "start": <seconds into the song, default 0>}}
+  "start" picks the song section, e.g. "use the chorus, starting at 1:05" -> "start": 65
 - "broll": full replacement list [{{"file": "<path from broll list>", "at": <OUTPUT seconds>, "dur": <seconds>}}]
 - "cover": {{"title": "...", "at": <OUTPUT seconds>}}
 - "segments": [{{"i": <segment index>, "zoom": 1.0-1.3, "layout": "full"|"split", "title": "<headline, \"\" clears it>"}}]
@@ -102,6 +111,8 @@ The patch is a partial project.json. Allowed keys only:
   To make "the part about X" split, find X in the words, then every segment whose output range covers it (Segments table).
 - "titles": full replacement list [{{"at": <OUTPUT seconds>, "dur": <seconds, default 3>, "text": "<Title Case headline>"}}]
   headlines independent of segments, e.g. "add a rehook headline at 0:24". Keep existing ones unless asked to remove them.
+- "sfx": full replacement list [{{"at": <OUTPUT seconds>, "name": "<name from sfx list>", "gain_db": <default -14>}}]
+  keep the existing ones unless asked to change them. a riser should END on its beat, so at = beat - its length. follow the sfx rubric.
 - "hook", "name": strings
 Times the user mentions are OUTPUT times (the cut reel). Use [] / {{}} for no change. Only change what was asked.
 
@@ -116,6 +127,11 @@ Segments (index|output time range|zoom|layout|title):
 
 Retention rubric (use it when the user asks about hooks, rehooks, pacing or structure; "structure" in the project holds the analysis):
 {rubric()}
+
+Sound effects rubric:
+{sfx_rubric()}
+
+Sfx available (name|category, riser is 2s): {json.dumps([f"{x['name']}|{x['category']}" for x in sfx or []])}
 
 Style sheets available: {json.dumps(sorted(sheets))}
 {sheet_block}
@@ -140,7 +156,7 @@ Answer with ONLY a JSON object, no prose, no code fences:
 
 {take}2. "keywords": for each kept spoken line, at most one concrete visual keyword (a noun a b-roll clip could show),
    as {{"i": <index of that word>, "word": "<keyword, lowercase>"}}. Skip lines with nothing visual.
-3. "mood": one of chill, hype, upbeat, sad, cinematic, funny for background music.
+3. "mood": one of {", ".join(MOODS)} for background music.
 
 Words (index|word|source time|output time or CUT):
 {transcript_table(p)}"""
@@ -155,7 +171,8 @@ Answer with ONLY a JSON object, no prose, no code fences:
 {{"sections": [{{"kind": "hook"|"body"|"rehook"|"cta", "from": <first line #>, "to": <last line #>, "headline": "<2-6 word Title Case headline from this section's content>"}}],
  "suggestions": [{{"at": <OUTPUT seconds>, "kind": "rehook"|"hook"|"cta", "text": "<the exact line to record or insert>", "why": "<one short reason>"}}],
  "score": {{"hook": 0-10, "retention": 0-10, "notes": "<one or two sentences>"}},
- "missing_beats": [{{"kind": "...", "line": "<planned line that was never said>"}}]}}
+ "missing_beats": [{{"kind": "...", "line": "<planned line that was never said>"}}],
+ "sfx": [{{"at": <OUTPUT seconds>, "name": "ding"|"puff"|"<meme sound from the rubric>"}}]}}
 
 Rules:
 - sections cover every line in order, no overlaps. The first line is usually the hook, a closing ask is the cta.
@@ -163,6 +180,12 @@ Rules:
   without a hook or rehook needs a rehook suggestion placed a few seconds before the 25s mark, written from what the
   speaker actually says next (their words and topic, not a generic template).
 - suggest a sharper hook if the hook scores under 8, and a cta if there is none. Score with the rubric.
+- sfx: only "ding" on a correct answer or reveal and "puff" where attention dips (at most 2, often none), plus meme
+  sounds per the sfx rubric (at most 2, casual or funny tone only, in the gap right after the line).
+  whooshes, risers, impacts and registers are placed automatically, don't list them.
+
+Sfx rubric:
+{sfx_rubric()}
 
 Rubric:
 {rubric()}

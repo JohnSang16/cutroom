@@ -219,8 +219,9 @@ def make_cover(src: Path, src_t: float, title: str, out: Path):
     img.save(out, quality=92)
 
 
-def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path):
-    """One ffmpeg pass: per-segment seeked inputs -> scale/crop/zoom -> concat -> broll -> captions -> music."""
+def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, sfx_files: dict | None = None):
+    """One ffmpeg pass: per-segment seeked inputs -> scale/crop/zoom -> concat -> broll -> captions -> music -> sfx.
+    sfx_files: {name: path} for p.sfx."""
     src = pdir / p["source"]["file"]
     segs = p["segments"]
     if not segs:
@@ -318,7 +319,7 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path):
     a = "ac"
     m = p.get("music") or {}
     if music_file:
-        args += ["-stream_loop", "-1", "-i", str(music_file)]
+        args += ["-stream_loop", "-1", "-ss", f"{max(0.0, float(m.get('start') or 0)):.3f}", "-i", str(music_file)]  # music.start = song section
         fc.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,volume={float(m.get('volume', 0.12)):.3f}[mv]")
         if m.get("duck", True):
             fc.append("[ac]asplit=2[voice][side]")
@@ -326,7 +327,19 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path):
             fc.append("[voice][md]amix=inputs=2:duration=first:normalize=0[am]")
         else:
             fc.append("[ac][mv]amix=inputs=2:duration=first:normalize=0[am]")
-        a = "am"
+        a, idx = "am", idx + 1
+
+    # sfx go on after the music duck, so they never pump the music. each one delayed to its output time.
+    fx = [(x, (sfx_files or {}).get(x.get("name"))) for x in p.get("sfx") or []]
+    fx = [(x, f) for x, f in fx if f and f.exists() and 0 <= float(x["at"]) < total]
+    for k, (x, f) in enumerate(fx):
+        ms = round(float(x["at"]) * 1000)
+        args += ["-i", str(f)]
+        fc.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,volume={float(x.get('gain_db', -14)):.1f}dB,adelay={ms}:all=1[sx{k}]")
+        idx += 1
+    if fx:
+        fc.append(f"[{a}]" + "".join(f"[sx{k}]" for k in range(len(fx))) + f"amix=inputs={len(fx) + 1}:duration=first:normalize=0[asx]")
+        a = "asx"
 
     args += ["-filter_complex", ";".join(fc), "-map", f"[{v}]", "-map", f"[{a}]", "-t", f"{total:.3f}",
              "-c:v", "h264_videotoolbox", "-b:v", "8M", "-pix_fmt", "yuv420p", "-r", str(FPS),

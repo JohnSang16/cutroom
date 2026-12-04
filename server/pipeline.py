@@ -7,6 +7,7 @@ import threading
 import time
 import traceback
 import uuid
+import wave
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -19,8 +20,8 @@ import structure
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
-PROJECTS, MUSIC, BROLL, SCRIPTS = DATA / "projects", DATA / "music", DATA / "broll", DATA / "scripts"
-for d in (PROJECTS, MUSIC, BROLL, SCRIPTS):
+PROJECTS, MUSIC, BROLL, SCRIPTS, SFX = DATA / "projects", DATA / "music", DATA / "broll", DATA / "scripts", DATA / "sfx"
+for d in (PROJECTS, MUSIC, BROLL, SCRIPTS, SFX):
     d.mkdir(parents=True, exist_ok=True)
 
 STEPS = [("copy", "copying your video"), ("listen", "listening to your video"), ("takes", "picking your best takes"),
@@ -29,6 +30,8 @@ STEPS = [("copy", "copying your video"), ("listen", "listening to your video"), 
          ("cover", "making your cover"), ("render", "putting it all together")]
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 BROLL_GAP, BROLL_DUR = 2.5, 2.0
+SFX_CATS = ("transition", "suspense", "popup", "meme", "reward", "money", "wake")
+AUDIO_EXT = {".wav", ".mp3", ".m4a", ".aac", ".ogg"}
 
 # ---------- storage ----------
 
@@ -74,8 +77,8 @@ def new_project(name, ext):
         "steps": [{"key": k, "label": l, "state": "todo"} for k, l in STEPS],
         "source": {"file": f"raw{ext}"}, "words": [], "segments": [],
         "captions": {"enabled": True, "max_words": 3, "style": "bold", "position": 0.70},
-        "music": {"track": None, "volume": 0.12, "duck": True},
-        "broll": [], "titles": [], "keywords": [], "hook": "", "cover": {"title": "", "at": 1.2},
+        "music": {"track": None, "volume": 0.12, "duck": True, "start": 0},
+        "broll": [], "sfx": [], "titles": [], "keywords": [], "hook": "", "cover": {"title": "", "at": 1.2},
         "render": {"url": None, "version": 0, "seconds": None}, "chat": [],
     }
     save(p)
@@ -214,6 +217,7 @@ def run_full(pid):
         mood = plan.get("mood") or "chill"
         lib = music_library()
         if lib and not p["music"].get("track"):
+            lib.sort(key=lambda t: (not t.get("file"), t.get("list") != "A"))  # playable first, then source A on ties
             pick = next((t for t in lib if t.get("mood") == mood), lib[0])
             p["music"]["track"] = pick["slug"]
         kws = plan.get("keywords") or heuristic_keywords(words)
@@ -221,10 +225,12 @@ def run_full(pid):
     p = update(pid, fn)
     set_step(pid, "structure")
     st = structure_pass(p)
+    hints = st.pop("sfx_hints", [])
 
     def fn2(p):
         p["structure"] = st
         structure.auto_layout(p["segments"], st["sections"], p["words"], p["broll"])
+        p["sfx"] = structure.auto_sfx(p, sfx_durs(), hints)
     update(pid, fn2)
     run_render(pid)
 
@@ -244,7 +250,10 @@ def structure_pass(p):
             llm = chat.ask(chat.structure_prompt(sents, plan))
         except Exception as e:
             print("structure pass failed, heuristics only:", e)
-    return structure.analyze(p["words"], p["segments"], llm, plan)
+    st = structure.analyze(p["words"], p["segments"], llm, plan)
+    have = {x["name"] for x in sfx_items()}  # only sounds that exist on disk (meme clips are user drop-ins)
+    st["sfx_hints"] = [x for x in (llm or {}).get("sfx") or [] if isinstance(x, dict) and x.get("name") in have]
+    return st
 
 
 def script_pass(p):
@@ -268,7 +277,7 @@ def run_render(pid):
         render.caption_png(text, DATA / "cache" / "captions", p["captions"].get("style", "bold"))
     set_step(pid, "music")
     track = next((t for t in music_library() if t["slug"] == (p.get("music") or {}).get("track")), None)
-    music_file = MUSIC / track["file"] if track and (MUSIC / track["file"]).exists() else None
+    music_file = MUSIC / track["file"] if track and track.get("file") and (MUSIC / track["file"]).exists() else None
     set_step(pid, "broll")
     set_step(pid, "cover")
     src_t = cuts.to_src(float(p["cover"].get("at", 1.2)), p["segments"])
@@ -276,7 +285,7 @@ def run_render(pid):
     set_step(pid, "render")
     t0 = time.time()
     tmp = d / "out.tmp.mp4"
-    render.render(p, d, DATA, music_file, tmp)
+    render.render(p, d, DATA, music_file, tmp, {x["name"]: SFX / x["file"] for x in reversed(sfx_items())})
     os.replace(tmp, d / "out.mp4")
     secs = round(time.time() - t0, 1)
 
@@ -284,6 +293,7 @@ def run_render(pid):
         v = (p.get("render") or {}).get("version", 0) + 1
         p["render"] = {"url": f"/media/{pid}/out.mp4?v={v}", "version": v, "seconds": secs}
         p["status"], p["error"] = "ready", None
+        p["music"]["reference"] = {k: v for k, v in track.items() if k != "url"} if track and not track.get("file") else None
         for s in p["steps"]:
             s["state"] = "done"
     update(pid, fn)
@@ -331,6 +341,10 @@ def apply_patch(p, patch):
         if isinstance(patch.get(k), dict) and patch[k]:
             p[k] = {**(p.get(k) or {}), **patch[k]}
             render_needed = True
+    if isinstance(patch.get("sfx"), list):
+        p["sfx"] = [{"at": round(float(x["at"]), 3), "name": str(x["name"]), "gain_db": float(x.get("gain_db", structure.SFX_GAIN))}
+                    for x in patch["sfx"] if isinstance(x, dict) and x.get("name") and "at" in x]
+        render_needed = True
     if isinstance(patch.get("broll"), list):
         p["broll"] = [b for b in patch["broll"] if isinstance(b, dict) and b.get("file")]
         render_needed = True
@@ -340,6 +354,7 @@ def apply_patch(p, patch):
     if recut and render_needed and isinstance(p.get("structure"), dict):  # keep sections and auto layout in step with the new cut
         structure.finish(p["structure"], p["words"], p["segments"])
         structure.auto_layout(p["segments"], p["structure"]["sections"], p["words"], p.get("broll"))
+        p["sfx"] = structure.auto_sfx(p, sfx_durs())  # ponytail: a recut re-places sfx, hand edits to sfx are lost
     return render_needed
 
 
@@ -413,23 +428,47 @@ def style_knobs(name):
 
 # ---------- music + broll libraries ----------
 
+REFS = Path(__file__).resolve().parent / "music_refs.json"
+
+
+def slugify(title):
+    return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:60]
+
+
+def music_refs():
+    """server/music_refs.json: commercial songs as references (no file), added in the instagram app when posting."""
+    try:
+        refs = json.loads(REFS.read_text()) if REFS.exists() else []
+    except json.JSONDecodeError as e:
+        print("music_refs.json is not valid json, skipped:", e)
+        return []
+    return [{**t, "slug": slugify(t["title"]), "source": "reference"} for t in refs if isinstance(t, dict) and t.get("title")]
+
+
 def music_library():
+    """library.json tracks, then reference entries not yet attached to a file (read fresh, so hand edits apply)."""
     f = MUSIC / "library.json"
     lib = json.loads(f.read_text()) if f.exists() else []
-    return [{**t, "url": f"/media/music/{t['file']}"} for t in lib]
+    have = {t["slug"] for t in lib}
+    out = [{**t, "url": f"/media/music/{t['file']}"} for t in lib]
+    return out + [{**t, "url": None} for t in music_refs() if t["slug"] not in have]
 
 
 def add_track(title, src_file: Path, mood):
-    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:60] or uuid.uuid4().hex[:6]
-    lib = [{k: t[k] for k in ("slug", "title", "mood", "file")} for t in music_library() if t["slug"] != slug]
+    """Save an mp3 into the library. Same title as a reference entry attaches to it (keeps its mood/artist/ig_search)."""
+    slug = slugify(title) or uuid.uuid4().hex[:6]
+    ref = next((t for t in music_refs() if t["slug"] == slug), {})
+    lib = [{k: v for k, v in t.items() if k != "url"} for t in music_library() if t["slug"] != slug and t.get("file")]
     os.replace(src_file, MUSIC / f"{slug}.mp3")
+    mood = mood or ref.get("mood")
     if not mood and chat.enabled():
         try:
-            mood = chat.ask(f'Background music track titled "{title}". Answer ONLY JSON {{"mood": "<one of chill, hype, upbeat, sad, cinematic, funny>"}}', 60).get("mood")
+            mood = chat.ask(f'Background music track titled "{title}". Answer ONLY JSON {{"mood": "<one of {", ".join(chat.MOODS)}>"}}', 60).get("mood")
         except Exception as e:
             print("mood tag failed:", e)
-    track = {"slug": slug, "title": title, "mood": (mood or "chill").lower(), "file": f"{slug}.mp3"}
-    (MUSIC / "library.json").write_text(json.dumps(lib + [track], indent=1))
+    track = {**{k: v for k, v in ref.items() if k in ("artist", "ig_search", "list")},
+             "slug": slug, "title": ref.get("title") or title, "mood": (mood or "chill").lower(), "file": f"{slug}.mp3"}
+    (MUSIC / "library.json").write_text(json.dumps(lib + [track], indent=1, ensure_ascii=False))
     return {**track, "url": f"/media/music/{track['file']}"}
 
 
@@ -443,6 +482,28 @@ def download_track(url, mood):
         raise RuntimeError("yt-dlp failed: " + r.stderr.strip()[-500:])
     title = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else tmp
     return add_track(title, MUSIC / f"{tmp}.mp3", mood)
+
+
+def sfx_items():
+    """data/sfx/<category>/<name>.<ext>, sorted by category then name."""
+    out = []
+    for cat in SFX_CATS:
+        for f in sorted((SFX / cat).glob("*")):
+            if f.is_file() and f.suffix.lower() in AUDIO_EXT and not f.name.startswith("."):
+                out.append({"name": f.stem, "category": cat, "file": f"{cat}/{f.name}", "url": f"/media/sfx/{cat}/{f.name}"})
+    return out
+
+
+def sfx_durs():
+    """{name: seconds} for wav sfx (stdlib wave), auto placement uses it to end a riser on its beat."""
+    out = {}
+    for x in sfx_items():
+        try:
+            with wave.open(str(SFX / x["file"])) as w:
+                out.setdefault(x["name"], w.getnframes() / w.getframerate())
+        except (wave.Error, EOFError):
+            pass
+    return out
 
 
 def broll_items():

@@ -1,0 +1,207 @@
+[
+ {
+  "title": "A Good Man",
+  "mood": "inspiring",
+  "list": "A",
+  "source": "reference",
+  "ig_search": "A Good Man"
+ },
+ {
+  "title": "Dragonfly",
+  "mood": "inspiring",
+  "list": "A",
+  "source": "reference",
+  "ig_search": "Dragonfly"
+ },
+ {
+  "title": "Freedom",
+  "mood": "inspiring",
+  "list": "A",
+  "source": "reference",
+  "artist": "Pharrell Williams",
+  "ig_search": "Freedom Pharrell Williams"
+ },
+ {
+  "title": "Pink + White",
+  "mood": "inspiring",
+  "list": "A",
+  "source": "reference",
+  "artist": "Frank Ocean",
+  "ig_search": "Pink + White Frank Ocean"
+ },
+ {
+  "title": "Runaway",
+  "mood": "inspiring",
+  "list": "A",
+  "source": "reference",
+  "artist": "Kanye West",
+  "ig_search": "Runaway Kanye West"
+ },
+ {
+  "title": "Not Like Us",
+  "mood": "educational",
+  "list": "A",
+  "source": "reference",
+  "artist": "Kendrick Lamar",
+  "ig_search": "Not Like Us Kendrick Lamar"
+ },
+ {
+  "title": "Monëy So Big",
+  "mood": "educational",
+  "list": "A",
+  "source": "reference",
+  "artist": "Yeat",
+  "ig_search": "Monëy So Big Yeat"
+ },
+ {
+  "title": "20 Min",
+  "mood": "educational",
+  "list": "A",
+  "source": "reference",
+  "artist": "Lil Uzi Vert",
+  "ig_search": "20 Min Lil Uzi Vert"
+ },
+ {
+  "title": "I Like The Way You Kiss Me",
+  "mood": "educational",
+  "list": "A",
+  "source": "reference",
+  "artist": "Artemas",
+  "ig_search": "I Like The Way You Kiss Me Artemas"
+ },
+ {
+  "title": "Timeless",
+  "mood": "educational",
+  "list": "A",
+  "source": "reference",
+  "artist": "The Weeknd, Playboi Carti",
+  "ig_search": "Timeless The Weeknd, Playboi Carti"
+ },
+ {
+  "title": "Vampire Heart",
+  "mood": "energetic",
+  "list": "A",
+  "source": "reference",
+  "ig_search": "Vampire Heart"
+ },
+ {
+  "title": "Tell Em",
+  "mood": "energetic",
+  "list": "A",
+  "source": "reference",
+  "artist": "Cochise",
+  "ig_search": "Tell Em Cochise"
+ },
+ {
+  "title": "Sprinter",
+  "mood": "energetic",
+  "list": "A",
+  "source": "reference",
+  "artist": "Dave, Central Cee",
+  "ig_search": "Sprinter Dave, Central Cee"
+ },
+ {
+  "title": "Million Dollar Baby",
+  "mood": "energetic",
+  "list": "A",
+  "source": "reference",
+  "artist": "Tommy Richman",
+  "ig_search": "Million Dollar Baby Tommy Richman"
+ },
+ {
+  "title": "Like That",
+  "mood": "energetic",
+  "list": "A",
+  "source": "reference",
+  "artist": "Future, Metro Boomin, Kendrick Lamar",
+  "ig_search": "Like That Future, Metro Boomin, Kendrick Lamar"
+ },
+ {
+  "title": "See You Again",
+  "mood": "emotional",
+  "list": "A",
+  "source": "reference",
+  "artist": "Tyler, The Creator",
+  "ig_search": "See You Again Tyler, The Creator"
+ },
+ {
+  "title": "Dark Red",
+  "mood": "emotional",
+  "list": "A",
+  "source": "reference",
+  "artist": "Steve Lacy",
+  "ig_search": "Dark Red Steve Lacy"
+ },
+ {
+  "title": "Feeling Blue",
+  "mood": "emotional",
+  "list": "A",
+  "source": "reference",
+  "ig_search": "Feeling Blue"
+ },
+ {
+  "title": "I Was Only Temporary",
+  "mood": "emotional",
+  "list": "A",
+  "source": "reference",
+  "ig_search": "I Was Only Temporary"
+ },
+ {
+  "title": "EchoSax End",
+  "mood": "emotional",
+  "list": "A",
+  "source": "reference",
+  "ig_search": "EchoSax End"
+ },
+ {
+  "title": "Karen 3",
+  "mood": "emotional",
+  "list": "B",
+  "source": "reference",
+  "ig_search": "Karen 3"
+ },
+ {
+  "title": "Ylang Ylang",
+  "mood": "emotional",
+  "list": "B",
+  "source": "reference",
+  "artist": "FKJ",
+  "ig_search": "Ylang Ylang FKJ"
+ },
+ {
+  "title": "CYHTM",
+  "mood": "challenge",
+  "list": "B",
+  "source": "reference",
+  "ig_search": "CYHTM"
+ },
+ {
+  "title": "Summer",
+  "mood": "challenge",
+  "list": "B",
+  "source": "reference",
+  "artist": "Vivaldi, The Four Seasons",
+  "ig_search": "Summer Vivaldi, The Four Seasons"
+ },
+ {
+  "title": "Deep Space Samurai",
+  "mood": "challenge",
+  "list": "B",
+  "source": "reference",
+  "ig_search": "Deep Space Samurai"
+ },
+ {
+  "title": "Missing Textures",
+  "mood": "storytelling",
+  "list": "B",
+  "source": "reference",
+  "ig_search": "Missing Textures"
+ },
+ {
+  "title": "Peer Pressure",
+  "mood": "deep",
+  "list": "B",
+  "source": "reference",
+  "ig_search": "Peer Pressure"
+ }
+]
