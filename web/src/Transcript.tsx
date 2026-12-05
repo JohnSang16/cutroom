@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { Search, X } from 'lucide-react'
-import type { Keyword, Project, Word } from './api'
+import { Copy, Search, X } from 'lucide-react'
+import { toast, type Keyword, type Project, type Word } from './api'
 import { REASONS, fmtShort, type OutWord } from './edl'
 import type { PatchFn } from './Editor'
 
@@ -79,6 +79,10 @@ export default function Transcript({ p, ow, best, kw, time, playing, duration, p
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search transcript" aria-label="Search transcript" />
           {q && <button className="ib xs" aria-label="Clear search" onClick={() => setQ('')}><X size={12} strokeWidth={1.5} /></button>}
         </label>
+        <button className="pill ghost" title="Copy the kept words (shift: the whole take)" onClick={(e) => {
+          const text = p.words.filter((w) => e.shiftKey || w.kept).map((w) => w.w).join(' ')
+          navigator.clipboard.writeText(text).then(() => toast('Transcript copied'), () => toast('Could not copy'))
+        }}><Copy size={13} strokeWidth={1.5} />Copy</button>
       </div>
       <div className="legend">
         <span><b>{cut}</b>cuts</span>

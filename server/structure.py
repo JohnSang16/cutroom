@@ -213,8 +213,9 @@ def analyze(words, segs, llm=None, plan=None):
 
 
 def auto_layout(segs, sections, words, broll):
-    """Section starts get a headline, segments under b-roll get split (b-roll on top), and no static full run lasts over
-    ~6s: a long run gets a punch in instead. Split is never used without b-roll, or the top card repeats the speaker."""
+    """Section starts get a headline and no static full run lasts over ~6s: a long run gets a punch in instead.
+    Everything stays full: b-roll cuts away full screen over it (render.py). Split is only for a graphic on top,
+    picked by hand, never automatic (reference reels Dewd5EDO-16, DZZ-Lj6uwM5)."""
     by_i = {w["i"]: w for w in words}
     for g in segs:
         g["layout"] = "full"
@@ -229,7 +230,7 @@ def auto_layout(segs, sections, words, broll):
         a, b = acc, acc + g["e"] - g["s"]
         acc = b
         if any(min(b, float(r["at"]) + float(r.get("dur", 2))) - max(a, float(r["at"])) > 0.3 for r in broll or []):
-            g["layout"], run = "split", 0.0
+            run = 0.0  # the b-roll cutaway is the change
         elif run + (b - a) > FULL_RUN and b - a >= 1.5:
             if g.get("zoom", 1.0) <= 1.0:
                 g["zoom"] = 1.12
