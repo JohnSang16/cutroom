@@ -631,6 +631,12 @@ def seg_look(cur, g):
                 cur.pop(k, None)
             else:
                 cur[k] = v
+    if "speed" in g:
+        sp = cuts.speed(g)
+        if sp == 1.0:
+            cur.pop("speed", None)
+        else:
+            cur["speed"] = round(sp, 3)
     if isinstance(g.get("title"), str):
         if g["title"].strip():
             cur["title"] = g["title"].strip()

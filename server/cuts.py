@@ -163,8 +163,32 @@ def assign_zoom(segs):
         if acc >= SEG_MAX:
             beat, acc = beat + 1, 0.0
         g["zoom"] = ZOOMS[beat % 2]
-        acc += g["e"] - g["s"]
+        acc += seg_dur(g)
     return out
+
+
+def speed(g):
+    """Segment playback speed, 0.25..4 (default 1)."""
+    try:
+        return min(4.0, max(0.25, float(g.get("speed", 1.0) or 1.0)))
+    except (TypeError, ValueError):
+        return 1.0
+
+
+def seg_dur(g):
+    """Output seconds of one segment: source length / speed."""
+    return max(0.0, g["e"] - g["s"]) / speed(g)
+
+
+def atempo(sp):
+    """ffmpeg atempo filter chain for speed sp (each atempo is limited to 0.5..2)."""
+    fs = []
+    while sp > 2.0:
+        fs.append(2.0); sp /= 2.0
+    while sp < 0.5:
+        fs.append(0.5); sp /= 0.5
+    fs.append(sp)
+    return ",".join(f"atempo={f:.6f}" for f in fs)
 
 
 def to_out(t, segs):
@@ -172,8 +196,8 @@ def to_out(t, segs):
     acc = 0.0
     for g in segs:
         if g["s"] <= t <= g["e"]:
-            return round(acc + t - g["s"], 3)
-        acc += g["e"] - g["s"]
+            return round(acc + (t - g["s"]) / speed(g), 3)
+        acc += seg_dur(g)
     return None
 
 
@@ -181,15 +205,15 @@ def to_src(t, segs):
     """Output time -> source time (clamped to the end)."""
     acc = 0.0
     for g in segs:
-        d = g["e"] - g["s"]
+        d = seg_dur(g)
         if t <= acc + d:
-            return g["s"] + t - acc
+            return g["s"] + (t - acc) * speed(g)
         acc += d
     return segs[-1]["e"] if segs else 0.0
 
 
 def out_duration(segs):
-    return sum(g["e"] - g["s"] for g in segs)
+    return sum(seg_dur(g) for g in segs)
 
 
 def cues(words, segs, max_words=3):
@@ -288,4 +312,9 @@ if __name__ == "__main__":
     ws = mark_cuts(mk("so um this"))
     assert build_segments(ws)[0]["e"] <= ws[1]["s"]  # no tail leaks into the cut filler
 
+    # speed: output time shrinks, mapping round-trips, atempo chains stay in 0.5..2
+    sg = [{"s": 0.0, "e": 2.0, "speed": 2}, {"s": 5.0, "e": 6.0, "speed": 0.5}]
+    assert out_duration(sg) == 3.0 and to_out(1.0, sg) == 0.5 and to_out(5.5, sg) == 2.0
+    assert abs(to_src(2.0, sg) - 5.5) < 1e-9 and speed({"speed": 99}) == 4.0
+    assert atempo(4) == "atempo=2.000000,atempo=2.000000" and atempo(0.25).count("atempo") == 2
     print("cuts ok")

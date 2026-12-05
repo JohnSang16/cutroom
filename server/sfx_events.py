@@ -43,7 +43,7 @@ def edl_events(p):
                 out.append((acc, "zoom", f"punch-in {prev.get('zoom')} -> {g.get('zoom')} (seg {k})"))
         if g.get("title") and (prev is None or prev.get("title") != g.get("title")):
             out.append((acc, "impact", f"headline {g['title']!r}"))
-        acc += g["e"] - g["s"]
+        acc += cuts.seg_dur(g)
         prev = g
     for t in p.get("titles") or []:
         text, at = str(t.get("text") or "").strip(), float(t.get("at") or 0)

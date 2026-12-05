@@ -336,8 +336,8 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, 
     args, fc = [FFMPEG, "-y", "-v", "error"], []
     spans, acc = [], 0.0  # (out start, out end, is split) per segment
     for g in segs:
-        spans.append((acc, acc + g["e"] - g["s"], g.get("layout") == "split"))
-        acc += g["e"] - g["s"]
+        spans.append((acc, acc + cuts.seg_dur(g), g.get("layout") == "split"))
+        acc += cuts.seg_dur(g)
     n = len(segs)
     frame = split_frame(pdir / "cover.jpg", pdir / "split_frame.png") if any(sp[2] for sp in spans) else None
     frames, nf = [], 0  # one looped split-frame input per split segment, appended after the segment inputs
@@ -350,36 +350,45 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, 
     for k, g in enumerate(segs):
         args += ["-ss", f"{g['s']:.3f}", "-t", f"{g['e'] - g['s']:.3f}", "-i", str(src)]
         vk = f"pre{k}" if k in behind else f"v{k}"
+        sp, od = cuts.speed(g), cuts.seg_dur(g)  # od: output seconds after speed
+        iv = f"{k}:v"
+        if sp != 1:
+            fc.append(f"[{k}:v]setpts=(PTS-STARTPTS)/{sp:.6f}[sv{k}]")
+            iv = f"sv{k}"
         if spans[k][2]:
             cw, ch = BOT_CARD[2], BOT_CARD[3]
             fi, nf = n + nf, nf + 1
-            frames += ["-loop", "1", "-framerate", str(FPS), "-t", f"{g['e'] - g['s']:.3f}", "-i", str(frame)]
+            frames += ["-loop", "1", "-framerate", str(FPS), "-t", f"{od:.3f}", "-i", str(frame)]
             x, y, w, h = face_.crop_for(face, sw, sh, cw / ch, FACE_BIAS, g["zoom"])
             if has_xform(g):  # transform the speaker inside the bottom card
-                fc.append(f"[{k}:v]crop={w}:{h}:{x}:{y}[cr{k}]")
-                fc += place(f"cr{k}", g, w, h, cw, ch, 1.0, g["e"] - g["s"], f"pl{k}")
+                fc.append(f"[{iv}]crop={w}:{h}:{x}:{y}[cr{k}]")
+                fc += place(f"cr{k}", g, w, h, cw, ch, 1.0, od, f"pl{k}")
                 fc.append(f"[pl{k}]pad={W}:{H}:{BOT_CARD[0]}:{BOT_CARD[1]}:black[sp{k}]")
             else:
-                fc.append(f"[{k}:v]crop={w}:{h}:{x}:{y},scale={cw}:{ch}:flags=lanczos,"
+                fc.append(f"[{iv}]crop={w}:{h}:{x}:{y},scale={cw}:{ch}:flags=lanczos,"
                           f"setsar=1,fps={FPS},pad={W}:{H}:{BOT_CARD[0]}:{BOT_CARD[1]}:black[sp{k}]")
             fc.append(f"[sp{k}][{fi}:v]overlay=0:0:shortest=1,setsar=1,format=yuv420p[v{k}]")
         elif has_xform(g):
-            fc += place(f"{k}:v", g, sw, sh, W, H, g["zoom"], g["e"] - g["s"], vk)
+            fc += place(iv, g, sw, sh, W, H, g["zoom"], od, vk)
         else:
             zw, zh = round(W * g["zoom"] / 2) * 2, round(H * g["zoom"] / 2) * 2
-            fc.append(f"[{k}:v]scale={zw}:{zh}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps={FPS},format=yuv420p[{vk}]")
+            fc.append(f"[{iv}]scale={zw}:{zh}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps={FPS},format=yuv420p[{vk}]")
         if k in behind:  # giant word between the background and the person cut out by the matte (same geometry chain)
             matte, png, lo, hi = behind[k]
             mi, ti, nf = n + nf, n + nf + 1, nf + 2
-            frames += ["-i", str(matte), "-loop", "1", "-framerate", str(FPS), "-t", f"{g['e'] - g['s']:.3f}", "-i", str(png)]
+            frames += ["-i", str(matte), "-loop", "1", "-framerate", str(FPS), "-t", f"{od:.3f}", "-i", str(png)]
+            mv = f"{mi}:v"
+            if sp != 1:
+                fc.append(f"[{mi}:v]setpts=(PTS-STARTPTS)/{sp:.6f}[smv{k}]")
+                mv = f"smv{k}"
             if has_xform(g):
-                fc += place(f"{mi}:v", g, sw, sh, W, H, g["zoom"], g["e"] - g["s"], f"m{k}", matte=True)
+                fc += place(mv, g, sw, sh, W, H, g["zoom"], od, f"m{k}", matte=True)
             else:
-                fc.append(f"[{mi}:v]scale={zw}:{zh}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps={FPS},format=gray[m{k}]")
+                fc.append(f"[{mv}]scale={zw}:{zh}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps={FPS},format=gray[m{k}]")
             en = f"between(t,{lo:.3f},{hi:.3f})"
             fc += [f"[pre{k}]split[bg{k}][fg{k}]", f"[bg{k}][{ti}:v]overlay=0:0:enable='{en}'[bt{k}]",
                    f"[fg{k}][m{k}]alphamerge[fa{k}]", f"[bt{k}][fa{k}]overlay=0:0:enable='{en}',format=yuv420p[v{k}]"]
-        fc.append(f"[{k}:a]aresample=48000,aformat=channel_layouts=stereo[a{k}]")
+        fc.append(f"[{k}:a]aresample=48000,aformat=channel_layouts=stereo{',' + cuts.atempo(sp) if sp != 1 else ''}[a{k}]")
     args += frames
     fc.append("".join(f"[v{k}][a{k}]" for k in range(n)) + f"concat=n={n}:v=1:a=1[vc][ac]")
     v, idx = "vc", n + nf

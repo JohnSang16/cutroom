@@ -47,6 +47,7 @@ print("offset ok")
 # segment clip transform: defaults keep the old chain, a transform goes through place(), PATCH stores only non defaults
 assert not render.has_xform({"s": 0, "e": 1, "zoom": 1.0}) and render.has_xform({"scale": 1.2})
 cur = pl.seg_look({"s": 0, "e": 1, "zoom": 1.0}, {"scale": "1.5", "x": 0, "fit": "fit", "opacity": 3})
+assert pl.seg_look({"s": 0, "e": 1, "speed": 2}, {"speed": 1}) == {"s": 0, "e": 1} and pl.seg_look({}, {"speed": 9}) == {"speed": 4.0}
 assert cur == {"s": 0, "e": 1, "zoom": 1.0, "scale": 1.5, "fit": "fit"}, cur  # opacity 3 clamps to 1 = default
 assert "rotate" not in pl.seg_look(cur, {"scale": 1.0}) and "scale" not in cur
 fl = render.place("0:v", {"fit": "fit", "rotation": 90, "opacity": 0.5, "x": 10}, 1920, 1080, 1080, 1920, 1.0, 2.0, "v0")

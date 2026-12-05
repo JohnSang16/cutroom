@@ -258,7 +258,7 @@ def patch_for(p, rec, cat=None, voice=None, library=()):
         if rate and k and acc - last >= 1 / rate:
             cur, last = (z if cur == 1.0 else 1.0), acc
         segs.append({"i": k, "zoom": cur if rate else 1.0})
-        acc += g["e"] - g["s"]
+        acc += cuts.seg_dur(g)
     patch["segments"] = segs
     cap = clean_captions(rec.get("captions"))
     if cap:
