@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, Copy, Eye, EyeOff, Lock, LockOpen, MousePointer2, Pencil, Scissors, Trash2, ZoomIn, ZoomOut } from 'lucide-react'
 import { api, brollUrl, coverUrl, type Note, type NoteTrack, type Project } from './api'
-import { cap, fmtShort, fmtTC, seqName, type Cue, type OutWord } from './edl'
+import { cap, fmtShort, fmtTC, seqName, splitAt, type Cue, type OutWord } from './edl'
 import type { InOut, PanelProps, Selection } from './Editor'
 import CoverPanel from './tools/CoverPanel'
 import { openSeqSettings } from './SeqSettings'
@@ -87,11 +87,8 @@ export default function Timeline(props: Props) {
   const blade = (i: number) => (e: React.MouseEvent) => {
     e.stopPropagation()
     if (locked.v1) return
-    const g = segs[i], r = lanesRef.current!.getBoundingClientRect()
-    const src = g.s + (Math.min(g.oe, Math.max(g.os, (e.clientX - r.left) / pps)) - g.os) * (g.speed ?? 1)
-    if (src - g.s < 0.1 || g.e - src < 0.1) return
-    const at = +src.toFixed(3)
-    patch({ segments: p.segments.flatMap((s, j) => (j === i ? [{ ...s, e: at }, { ...s, s: at, title: undefined }] : [s])) })
+    const next = splitAt(p.segments, segs, i, (e.clientX - lanesRef.current!.getBoundingClientRect().left) / pps)
+    if (next) patch({ segments: next })
   }
 
   // Delete / Backspace removes the selected sfx chip

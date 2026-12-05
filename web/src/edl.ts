@@ -129,3 +129,13 @@ export const SEQ_DEFAULT: Required<SeqSettings> = { w: 1080, h: 1920, fps: 30, s
 export const seqSettings = (p: Project): Required<SeqSettings> => ({ ...SEQ_DEFAULT, ...(p.sequence_settings ?? {}) })
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a)
 export const aspect = (w: number, h: number) => { const g = gcd(w, h) || 1; return `${w / g}:${h / g}` }
+
+/** clips with clip i cut in two at output time t (same look, second half loses the headline), or null if t is within 0.1 s of an edge */
+export function splitAt(segments: Segment[], segs: OutSeg[], i: number, t: number): Segment[] | null {
+  const g = segs[i]
+  if (!g) return null
+  const src = g.s + (Math.min(g.oe, Math.max(g.os, t)) - g.os) * speedOf(g)
+  if (src - g.s < 0.1 || g.e - src < 0.1) return null
+  const at = +src.toFixed(3)
+  return segments.flatMap((s, j) => (j === i ? [{ ...s, e: at }, { ...s, s: at, title: undefined }] : [s]))
+}

@@ -1,5 +1,5 @@
 """cutroom desktop window: runs the api in a thread and shows the built ui (web/dist) in a native window."""
-import socket, threading, time
+import json, socket, threading, time
 from pathlib import Path
 
 import uvicorn
@@ -66,4 +66,46 @@ def reload_dead(self, wv):
 objc.classAddMethods(BrowserView.BrowserDelegate, [objc.selector(
     reload_dead, selector=b"webViewWebContentProcessDidTerminate:", signature=b"v@:@")])
 
-webview.start(dock_icon)
+# native menu bar from web/src/menus.json (the browser gets the same menus in MenuBar.tsx). each item sends the
+# page a cutroom:cmd event. no key equivalents on purpose: the page's own keydown handlers own the shortcuts
+from webview.menu import Menu, MenuAction, MenuSeparator
+
+ORDER = ["File", "Edit", "Clip", "Sequence", "View", "Window", "Help"]
+
+
+def send(name):
+    return lambda: win.evaluate_js(f"dispatchEvent(new CustomEvent('cutroom:cmd', {{detail: {json.dumps(name)}}}))")
+
+
+def menus():
+    spec = json.loads((ROOT / "web" / "src" / "menus.json").read_text())["menus"]
+    return [Menu(title, [MenuSeparator() if it == "-" else MenuAction(it[0], send(it[1])) for it in items]) for title, items in spec]
+
+
+_add_custom = BrowserView._add_custom_menu
+
+
+def merged_menus(self, main, user):
+    """pywebview's default Edit (copy, paste) and View (full screen) stay; ours merge into them instead of doubling up"""
+    from AppKit import NSMenuItem
+    rest = []
+    for m in user or []:
+        i = main.indexOfItemWithTitle_(m.title)
+        if i >= 0:
+            sub = main.itemAtIndex_(i).submenu()
+            sub.addItem_(NSMenuItem.separatorItem())
+            self._process_menu_items(m.items, sub)
+        else:
+            rest.append(m)
+    _add_custom(self, main, rest)
+    for k, title in enumerate(ORDER, 1):  # after the app menu, in Premiere's order
+        i = main.indexOfItemWithTitle_(title)
+        if i >= 0:
+            item = main.itemAtIndex_(i)
+            main.removeItemAtIndex_(i)
+            main.insertItem_atIndex_(item, min(k, main.numberOfItems()))
+    print("cutroom: native menu", [main.itemAtIndex_(i).title() for i in range(main.numberOfItems())], flush=True)
+
+
+BrowserView._add_custom_menu = merged_menus
+webview.start(dock_icon, menu=menus())

@@ -962,3 +962,10 @@ button.aclip { text-align: left; }
 .autoedit-b { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px; }
 .autoedit-b .chip { background: var(--raised); box-shadow: none; }
 .autoedit-b .pill { height: 24px; font-size: 11.5px; }
+
+/* in-page menu bar (browser only; the desktop app uses the native macos one) */
+.menubar { display: flex; align-items: center; gap: 0; margin-right: 8px; }
+.menubar > .menu-wrap > button { height: 28px; padding: 0 8px; border-radius: 6px; color: var(--t2); font-size: 13px; }
+.menubar > .menu-wrap > button:hover, .menubar > .menu-wrap > button.on { color: var(--t1); background: var(--raised); }
+.menu.left { left: 0; right: auto; top: 32px; }
+.menu-kbd { margin-left: auto; padding-left: 18px; font: 11px var(--mono, ui-monospace, monospace); color: var(--t3); background: none; }

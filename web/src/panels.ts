@@ -14,6 +14,12 @@ function setZoom(z: number) {
 }
 addEventListener('pywebviewready', () => setZoom(zoom))
 setZoom(zoom)
+addEventListener('cutroom:cmd', (e) => {  // View menu (MenuBar.tsx, native menu)
+  const c = (e as CustomEvent<string>).detail
+  if (c === 'zoom-in') setZoom(zoom + 0.1)
+  if (c === 'zoom-out') setZoom(zoom - 0.1)
+  if (c === 'zoom-reset') setZoom(1)
+})
 
 function focus(el: Element | null) {
   const p = el?.closest('.panel')

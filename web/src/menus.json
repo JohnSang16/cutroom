@@ -1,0 +1,12 @@
+{
+  "_": "the menu bar, shared by the in-page MenuBar.tsx and the native macos menu in server/desktop.py. [label, command, keys]; \"-\" is a separator. a command reaches Editor as the cutroom:cmd event",
+  "menus": [
+    ["File", [["New project", "new-project"], ["Import", "import"], ["Export", "export"], "-", ["All projects", "home"]]],
+    ["Edit", [["Undo", "undo", "⌘Z"], ["Redo", "redo", "⇧⌘Z"], "-", ["Keyboard shortcuts", "shortcuts", "?"]]],
+    ["Clip", [["Add edit at playhead", "add-edit", "⇧⌘K"], ["Add marker", "marker", "M"], ["Add title", "tab-text"], "-", ["Effects", "tab-effects"], ["Mark in", "mark-in", "I"], ["Mark out", "mark-out", "O"]]],
+    ["Sequence", [["Sequence settings…", "seq-settings", "⇧⌘9"], ["New sequence (duplicate)", "seq-new"], ["Render", "render"], "-", ["Add edit at playhead", "add-edit", "⇧⌘K"], ["Punch ins on or off", "punch-ins"]]],
+    ["View", [["Safe margins", "safe", "G"], ["Fullscreen", "fullscreen", "⇧⌘F"], "-", ["Zoom in", "zoom-in", "⌘="], ["Zoom out", "zoom-out", "⌘-"], ["Actual size", "zoom-reset", "⌘0"]]],
+    ["Window", [["Tools panel", "toggle-tools"], ["Properties", "toggle-props"], ["Timeline", "toggle-timeline"], "-", ["Swap side panels", "swap"], ["Reset layout", "reset-layout"], "-", ["Assistant", "tab-assistant"], ["Media", "tab-media"], ["Text", "tab-text"], ["Markers", "tab-markers"]]],
+    ["Help", [["Keyboard shortcuts", "shortcuts", "?"]]]
+  ]
+}

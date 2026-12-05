@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { AlertCircle, ArrowLeftRight, BookOpen, Check, ChevronDown, Film, Image, Maximize2, MessageSquare, Music, PanelsTopLeft, Redo2, RotateCcw, Share, Shapes, Smartphone, Sparkles, Type, Undo2, Volume2, VolumeX, X } from 'lucide-react'
 import { api, EDIT_TYPES, MOCK, toast, type EditType, type Project } from './api'
-import { bestTakes, buildCues, isBusy, keywordWords, outSegments, outWords, type OutSeg } from './edl'
+import { bestTakes, buildCues, isBusy, keywordWords, outSegments, outWords, seqSettings, splitAt, type OutSeg } from './edl'
 import { StyleList } from './tools/StylePicker'
 import Player, { type Media } from './Player'
 import Timeline from './Timeline'
@@ -57,6 +57,8 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
   const [inOut, setInOut] = useState<InOut>({ i: null, o: null })
   const [lay, setLay, resetLay] = useLayout()
   const media = useRef<Media | null>(null)
+  const onCmd = useRef<(c: string) => void>(() => {})
+  useEffect(() => { const f = (e: Event) => onCmd.current((e as CustomEvent<string>).detail); addEventListener('cutroom:cmd', f); return () => removeEventListener('cutroom:cmd', f) }, [])
   const inflight = useRef(0)
   const pRef = useRef(p)
   pRef.current = p
@@ -164,6 +166,7 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
       const k = e.key.toLowerCase()
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && k === 'f') { e.preventDefault(); return fullscreen() }
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.code === 'Digit9') { e.preventDefault(); return openSeqSettings() }
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && k === 'k') { e.preventDefault(); return onCmd.current('add-edit') }
       if ((e.metaKey || e.ctrlKey) && !e.altKey && k === 'z') { e.preventDefault(); return e.shiftKey ? redo() : undo() }
       if (e.metaKey || e.ctrlKey || e.altKey || page === 'import') return
       if (e.key === '?') return setHelp((h) => !h)
@@ -201,6 +204,25 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
     if (s?.kind === 'sfx') { setLeft('audio'); setAudioTab('sfx') }
     if (s?.kind === 'title') setLeft('graphics')
     if (s?.kind === 'broll') setLeft('broll')
+  }
+  /** menu bar commands (MenuBar.tsx in a browser, the native menu in the desktop app, both from menus.json) */
+  onCmd.current = (c) => {
+    const m = media.current
+    const tab = c.startsWith('tab-') && LEFT_TABS.find((t) => t === c.slice(4))
+    if (tab) { setLeft(tab); setLay('hideL', false); if (page !== 'edit') go('edit'); return }
+    const ss = seqSettings(p)
+    const acts: Record<string, () => unknown> = {
+      'new-project': () => { location.hash = '#/import' }, import: () => go('import'), export: () => p.render?.url && go('export'), home: () => { location.hash = '#/' },
+      undo, redo, shortcuts: () => setHelp(true),
+      'add-edit': () => { const i = segs.findIndex((g) => time >= g.os && time < g.oe); const next = splitAt(p.segments, segs, i, time); if (next) patch({ segments: next }); else toast('Move the playhead inside a clip, away from its edges') },
+      'mark-in': () => m && setInOut((x) => ({ ...x, i: m.currentTime })), 'mark-out': () => m && setInOut((x) => ({ ...x, o: m.currentTime })),
+      'seq-settings': () => setSeqOpen(true), 'seq-new': () => run(() => api.seqNew(id)), render: () => run(() => api.render(id)),
+      'punch-ins': () => patch({ sequence_settings: { ...ss, punch_ins: !ss.punch_ins } }),
+      safe: () => setSafe((x) => !x), fullscreen,
+      'toggle-tools': () => setLay('hideL', !lay.hideL), 'toggle-props': () => setLay('hideR', !lay.hideR), 'toggle-timeline': () => setLay('hideT', !lay.hideT),
+      swap: () => setLay('swap', !lay.swap), 'reset-layout': resetLay,
+    }
+    acts[c]?.()
   }
   const openNotes = (p.notes ?? []).filter((n) => n.status === 'open').length
 
@@ -241,7 +263,7 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
 
   return (
     <div className="editor">
-      <TopBar page={page} go={go} canEdit center={(
+      <TopBar page={page} go={go} canEdit menu center={(
         <>
           <NameField value={p.name} onCommit={(name) => patch({ name })} />
           <span className="title-st">
