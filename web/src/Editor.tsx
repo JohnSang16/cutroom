@@ -27,7 +27,7 @@ export interface PanelProps { p: Project; patch: PatchFn; run: RunFn; time: numb
 export type Selection = { kind: 'segment' | 'broll' | 'cue' | 'music' | 'sfx' | 'title' | 'voice'; i: number } | null
 export type InOut = { i: number | null; o: number | null }
 
-const LEFT_TABS = ['transcript', 'captions', 'graphics', 'audio', 'shorts', 'study'] as const
+const LEFT_TABS = ['transcript', 'captions', 'graphics', 'broll', 'audio', 'shorts', 'study'] as const
 type LeftTab = (typeof LEFT_TABS)[number]
 type AudioTab = 'voice' | 'music' | 'sfx'
 const ic = { size: 16, strokeWidth: 1.5 }
@@ -187,6 +187,7 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
     if (s?.kind === 'music') { setLeft('audio'); setAudioTab('music') }
     if (s?.kind === 'sfx') { setLeft('audio'); setAudioTab('sfx') }
     if (s?.kind === 'title') setLeft('graphics')
+    if (s?.kind === 'broll') setLeft('broll')
   }
   const openNotes = (p.notes ?? []).filter((n) => n.status === 'open').length
 
@@ -227,13 +228,14 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
           <section className="panel left-panel" aria-label="Edit tools" hidden={lay.hideL}>
             <div className="ptabs" role="tablist">
               {LEFT_TABS.map((t) => (
-                <button key={t} role="tab" aria-selected={left === t} className={left === t ? 'on' : ''} onClick={() => setLeft(t)}>{cap(t)}</button>
+                <button key={t} role="tab" aria-selected={left === t} className={left === t ? 'on' : ''} onClick={() => setLeft(t)}>{t === 'broll' ? 'B-roll' : cap(t)}</button>
               ))}
             </div>
             <div className="panel-body" key={left}>
               {left === 'transcript' && <Transcript p={p} ow={ow} best={best} kw={kw} time={time} playing={playing} patch={patch} seek={seek} duration={duration} />}
               {left === 'captions' && <div className="scroll"><StyleList p={p} patch={patch} /><CaptionsPanel {...panelProps} /></div>}
-              {left === 'graphics' && <div className="scroll"><TitlesPanel {...panelProps} select={select} /><BrollPanel {...panelProps} /></div>}
+              {left === 'graphics' && <div className="scroll"><TitlesPanel {...panelProps} select={select} /></div>}
+              {left === 'broll' && <div className="scroll"><BrollPanel {...panelProps} /></div>}
               {left === 'audio' && (
                 <div className="scroll">
                   <div className="sec subtabs"><Seg value={audioTab} options={['music', 'sfx', 'voice'] as AudioTab[]} format={(v) => (v === 'sfx' ? 'Sound effects' : cap(v))} label="Audio" onChange={setAudioTab} /></div>
