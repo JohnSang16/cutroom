@@ -36,6 +36,7 @@ const RAIL: Record<(typeof LEFT_TABS)[number], [string, typeof Film]> = {
 type LeftTab = (typeof LEFT_TABS)[number]
 type AudioTab = 'voice' | 'music' | 'sfx'
 const ic = { size: 16, strokeWidth: 1.5 }
+const FILLERS = new Set(['um', 'uh', 'umm', 'uhh', 'er', 'erm', 'ah', 'hmm', 'mm'])  // same list as server/caption_track.py
 
 export default function Editor({ id, page }: { id: string; page: Page }) {
   const q = new URLSearchParams(location.search)
@@ -111,7 +112,9 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
 
   const segs = useMemo(() => outSegments(p?.segments ?? []), [p?.segments])
   const ow = useMemo(() => outWords(p?.words ?? [], segs), [p?.words, segs])
-  const cues = useMemo(() => buildCues(ow, p?.captions.max_words ?? 3), [ow, p?.captions.max_words])
+  const dropF = !!p?.captions.drop_fillers
+  const cues = useMemo(() => buildCues(dropF ? ow.filter((w) => !FILLERS.has(w.w.toLowerCase().replace(/[^a-z]/g, ''))) : ow, p?.captions.max_words ?? 3),
+    [ow, p?.captions.max_words, dropF])
   const best = useMemo(() => bestTakes(p?.words ?? []), [p?.words])
   const kw = useMemo(() => keywordWords(p?.keywords, ow), [p?.keywords, ow])
   const duration = segs.length ? segs[segs.length - 1].oe : 0

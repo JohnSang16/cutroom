@@ -1,4 +1,6 @@
 import { Slider } from '../Inspector'
+import { coverUrl } from '../api'
+import { MOCK_FRAME } from '../mock'
 import type { PanelProps } from '../Editor'
 
 const STYLES = ['bold', 'gus', 'pixel', 'regular']
@@ -22,7 +24,7 @@ export default function CaptionsPanel({ p, patch }: PanelProps) {
         <Slider value={c.position} min={0.1} max={0.9} step={0.01} label="Caption position" format={(v) => `${Math.round(v * 100)}%`} onCommit={(position) => set({ position })} />
 
         <label className="row-toggle">
-          <span className="label-inline">Active word</span>
+          <span className="label-inline">Highlight each word</span>
           <Switch on={!!c.active_word} onChange={(active_word) => set({ active_word })} label="Highlight the word being said" />
         </label>
         {c.active_word && (
@@ -34,11 +36,20 @@ export default function CaptionsPanel({ p, patch }: PanelProps) {
           </div>
         )}
 
+        <label className="row-toggle">
+          <span className="label-inline">Remove filler words (um, uh)</span>
+          <Switch on={!!c.drop_fillers} onChange={(drop_fillers) => set({ drop_fillers })} label="Remove filler words from captions" />
+        </label>
+        <span className="meta-s">Filler cleanup changes caption text only. Your audio stays the same.</span>
+
         <div className="label">Style</div>
+        {/* thumbnail cards over the cover frame, after openreel-video (MIT, Augani) */}
         <div className="style-grid">
           {STYLES.map((s) => (
             <button key={s} className={`style-card ${c.style === s ? 'is-on' : ''}`} onClick={() => set({ style: s })} aria-pressed={c.style === s}>
-              <span className={`style-sample cap-${s}`}>{s === 'bold' ? 'NO RETAKES' : 'no retakes'}</span>
+              <span className="style-thumb" style={{ backgroundImage: `url("${p.render ? coverUrl(p) : MOCK_FRAME}")` }}>
+                <span className={`style-sample cap-${s}`}>{s === 'bold' ? 'WORDS THAT STICK' : 'words that stick'}</span>
+              </span>
               <span className="style-name">{s[0].toUpperCase() + s.slice(1)}</span>
             </button>
           ))}
