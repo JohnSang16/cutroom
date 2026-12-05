@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { AlertCircle, ArrowLeftToLine, ArrowRightToLine, Camera, Check, ChevronDown, Frame, Menu, Pause, Play, RotateCw, StepBack, StepForward } from 'lucide-react'
 import { api, MOCK, toast, type Project } from './api'
-import { cap, fmtTC, outToSrc, seqName, seqSettings, type Cue, type OutSeg } from './edl'
+import { cap, FX_CSS, fmtTC, outToSrc, seqName, seqSettings, type Cue, type OutSeg } from './edl'
 import { clearLive, liveStyle, useLive } from './live'
 import { RenderBar, type InOut, type PatchFn, type RunFn } from './Editor'
 import { MOCK_FRAME } from './mock'
@@ -92,7 +92,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
   // mock only: the real video is already rendered with the transform baked in
   const mseg = seg && live && segs[live.i] === seg ? { ...seg, ...live.cur } : seg
   const look = mseg && { transform: `translate(${(((mseg.x ?? 0) + ss.x) / ss.w) * 100}%, ${(((mseg.y ?? 0) + ss.y) / ss.h) * 100}%) scale(${(ss.punch_ins ? mseg.zoom ?? 1 : 1) * (mseg.scale ?? 1) * ss.scale}) rotate(${mseg.rotation ?? 0}deg)`,
-    opacity: mseg.opacity ?? 1, filter: `saturate(${mseg.saturation ?? 1}) sepia(${Math.max(0, mseg.temperature ?? 0) / 300})`, objectFit: mseg.fit === 'fit' ? 'contain' as const : 'cover' as const }
+    opacity: mseg.opacity ?? 1, filter: `saturate(${mseg.saturation ?? 1}) sepia(${Math.max(0, mseg.temperature ?? 0) / 300}) ${(mseg.effects ?? []).map((e) => FX_CSS[e]).join(' ')}`, objectFit: mseg.fit === 'fit' ? 'contain' as const : 'cover' as const }
   const stop = (e: React.MouseEvent) => e.preventDefault()
   const stage = useRef<HTMLDivElement>(null)
   // ctrl/cmd + wheel (and trackpad pinch) zooms the monitor, like premiere; plain wheel pans when zoomed in

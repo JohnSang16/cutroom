@@ -7,7 +7,9 @@ export interface Word { i: number; w: string; s: number; e: number; kept: boolea
 export type ClipFit = 'fill' | 'fit'
 /** clip transform (v3): x/y px offset from center, scale 1 = fill, rotation deg, opacity 0..1 */
 export interface SeqSettings { w: number; h: number; fps: number; sample_rate: number; scale?: number; x?: number; y?: number; punch_ins?: boolean }
-export interface Segment { s: number; e: number; zoom: number; layout?: 'full' | 'split'; title?: string; x?: number; y?: number; scale?: number; rotation?: number; opacity?: number; fit?: ClipFit; speed?: number; saturation?: number; temperature?: number }
+export interface Segment { s: number; e: number; zoom: number; layout?: 'full' | 'split'; title?: string; x?: number; y?: number; scale?: number; rotation?: number; opacity?: number; fit?: ClipFit; speed?: number; saturation?: number; temperature?: number; effects?: Effect[] }
+export const EFFECTS = ['blur', 'vignette', 'sharpen', 'bw', 'warm', 'cool', 'film'] as const
+export type Effect = typeof EFFECTS[number]
 export type CaptionAnim = 'none' | 'pop' | 'bounce' | 'fade' | 'karaoke' | 'typewriter' | 'squeeze' | 'stretch' | 'flicker' | 'rise' | 'blur'
 export interface Title { at: number; dur: number; text: string; behind?: boolean; x?: number; y?: number; animation?: CaptionAnim }
 export interface Captions { enabled: boolean; max_words: number; style: string; position: number; active_word?: boolean; highlight?: string; animation?: CaptionAnim; drop_fillers?: boolean }

@@ -738,6 +738,9 @@ def seg_look(cur, g):
                 cur.pop(k, None)
             else:
                 cur[k] = round(v, 3)
+    if "effects" in g:  # [] or only unknown names drops the field
+        fx = render.effects(g)
+        cur.update(effects=fx) if fx else cur.pop("effects", None)
     if "speed" in g:
         sp = cuts.speed(g)
         if sp == 1.0:

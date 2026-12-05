@@ -1,4 +1,4 @@
-import type { Keyword, Project, SeqSettings, Segment, Word } from './api'
+import type { Effect, Keyword, Project, SeqSettings, Segment, Word } from './api'
 
 export interface OutSeg extends Segment { os: number; oe: number }
 export interface OutWord extends Word { os: number; oe: number }
@@ -138,4 +138,10 @@ export function splitAt(segments: Segment[], segs: OutSeg[], i: number, t: numbe
   if (src - g.s < 0.1 || g.e - src < 0.1) return null
   const at = +src.toFixed(3)
   return segments.flatMap((s, j) => (j === i ? [{ ...s, e: at }, { ...s, s: at, title: undefined }] : [s]))
+}
+
+/** rough css preview of segments[].effects (mock and live preview only; the render uses render.py EFFECTS) */
+export const FX_CSS: Record<Effect, string> = {
+  blur: 'blur(6px)', vignette: 'brightness(0.95)', sharpen: 'contrast(1.08)', bw: 'grayscale(1)',
+  warm: 'sepia(0.25) saturate(1.1)', cool: 'hue-rotate(-12deg) saturate(0.9)', film: 'sepia(0.2) contrast(1.06) saturate(0.85)',
 }

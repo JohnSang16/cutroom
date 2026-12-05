@@ -628,13 +628,33 @@ def color(g):
     return {"saturation": min(max(s, 0.0), 2.0), "temperature": min(max(t, -100.0), 100.0)}
 
 
+# per clip effects (segments[].effects, names in order), after openreel-video's effects list (MIT, Augani):
+# Gaussian blur, Vignette, Sharpen, Black & white, LUT warm, plus cool and film looks
+EFFECTS = {
+    "blur": "gblur=sigma=14",
+    "vignette": "vignette=angle=PI/4",
+    "sharpen": "unsharp=5:5:0.9",
+    "bw": "hue=s=0",
+    "warm": "colorbalance=rs=0.08:gs=0.02:bs=-0.08:rm=0.05:bm=-0.05",
+    "cool": "colorbalance=rs=-0.07:bs=0.08:rm=-0.04:bm=0.06",
+    "film": "curves=preset=vintage,eq=contrast=1.06:saturation=0.85,noise=alls=7:allf=t",
+}
+
+
+def effects(g):
+    """g's known effect names, deduped, in order."""
+    v = g.get("effects")
+    return list(dict.fromkeys(e for e in v if e in EFFECTS)) if isinstance(v, list) else []
+
+
 def color_chain(g):
-    """ffmpeg filters for g's color correction, "" at defaults. temperature +100 = 3000 K (warm), -100 = 10000 K."""
+    """ffmpeg filters for g's color correction then its effects, "" at defaults. temperature +100 = 3000 K (warm), -100 = 10000 K."""
     c, f = color(g), []
     if c["saturation"] != 1.0:
         f.append(f"eq=saturation={c['saturation']:.3f}")
     if c["temperature"]:
         f.append(f"colortemperature=temperature={6500 - c['temperature'] * 35:.0f}")
+    f += [EFFECTS[e] for e in effects(g)]
     return ",".join(f)
 
 

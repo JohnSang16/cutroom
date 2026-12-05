@@ -518,6 +518,7 @@ export async function mockHandle(method: string, path: string, body: unknown): P
     if (sheet) { p.style_sheet = sheet.name; p.captions = { ...p.captions, ...sheet.knobs } }
     Object.assign(p, b)
     if (b.words) { p.segments = segmentsFrom(p.words); p.keywords = keywordsFor(p) }
+    if (b.segments) p.segments = p.segments.map(({ effects, ...g }) => (effects?.length ? { ...g, effects } : g))
     if (b.sequence_settings?.punch_ins === false) p.segments = p.segments.map((g) => ({ ...g, zoom: 1 }))
     if (sheet || Object.keys(b).some((k) => k !== 'name' && k !== 'notes')) startRender(p)
     return clone(p)

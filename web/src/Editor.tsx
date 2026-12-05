@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { AlertCircle, ArrowLeftRight, BookOpen, Check, ChevronDown, Film, Image, Maximize2, MessageSquare, Music, PanelsTopLeft, Redo2, RotateCcw, Share, Shapes, Smartphone, Sparkles, Type, Undo2, Volume2, VolumeX, X } from 'lucide-react'
+import { AlertCircle, ArrowLeftRight, BookOpen, Check, ChevronDown, Film, Image, Maximize2, MessageSquare, Music, PanelsTopLeft, Redo2, RotateCcw, Share, Shapes, Smartphone, Sparkles, Type, Undo2, Wand2, Volume2, VolumeX, X } from 'lucide-react'
 import { api, EDIT_TYPES, MOCK, toast, type EditType, type Project } from './api'
 import { bestTakes, buildCues, isBusy, keywordWords, outSegments, outWords, seqSettings, splitAt, type OutSeg } from './edl'
 import { StyleList } from './tools/StylePicker'
@@ -21,6 +21,7 @@ import ShortsPanel from './tools/ShortsPanel'
 import TitlesPanel from './tools/TitlesPanel'
 import StudyPanel from './tools/StudyPanel'
 import { CleanVoicePanel } from './tools/EditPanel'
+import EffectsPanel from './tools/EffectsPanel'
 
 export type PatchFn = (body: Partial<Project>) => Promise<void>
 export type RunFn = (f: () => Promise<Project>) => Promise<void>
@@ -29,11 +30,11 @@ export interface PanelProps { p: Project; patch: PatchFn; run: RunFn; time: numb
 export type Selection = { kind: 'segment' | 'broll' | 'cue' | 'music' | 'sfx' | 'title' | 'voice'; i: number; many?: number[] } | null
 export type InOut = { i: number | null; o: number | null }
 
-const LEFT_TABS = ['assistant', 'transcript', 'audio', 'captions', 'graphics', 'broll', 'shorts', 'study'] as const
+const LEFT_TABS = ['assistant', 'transcript', 'audio', 'captions', 'graphics', 'effects', 'broll', 'shorts', 'study'] as const
 // vertical icon rail, after openreel-video (MIT, Augani)
 const RAIL: Record<(typeof LEFT_TABS)[number], [string, typeof Film]> = {
   assistant: ['Assistant', MessageSquare], transcript: ['Media and transcript', Film], audio: ['Audio', Music], captions: ['Text and captions', Type],
-  graphics: ['Graphics and titles', Shapes], broll: ['B-roll', Image], shorts: ['Shorts', Smartphone], study: ['Study', BookOpen],
+  graphics: ['Graphics and titles', Shapes], effects: ['Effects', Wand2], broll: ['B-roll', Image], shorts: ['Shorts', Smartphone], study: ['Study', BookOpen],
 }
 type LeftTab = (typeof LEFT_TABS)[number]
 type AudioTab = 'voice' | 'music' | 'sfx'
@@ -294,6 +295,7 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
               {left === 'transcript' && <Transcript p={p} ow={ow} best={best} kw={kw} time={time} playing={playing} patch={patch} seek={seek} duration={duration} />}
               {left === 'captions' && <div className="scroll"><StyleList p={p} patch={patch} /><CaptionsPanel {...panelProps} /></div>}
               {left === 'graphics' && <div className="scroll"><TitlesPanel {...panelProps} select={select} /></div>}
+              {left === 'effects' && <div className="scroll"><EffectsPanel {...panelProps} sel={sel} /></div>}
               {left === 'broll' && <div className="scroll"><BrollPanel {...panelProps} /></div>}
               {left === 'audio' && (
                 <div className="scroll">
