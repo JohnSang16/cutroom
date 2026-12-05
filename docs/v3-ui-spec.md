@@ -36,3 +36,12 @@ John's ask: make cutroom as straightforward and native as Premiere Pro. Referenc
 ## Server side for v3
 - Export location: `POST /exports` accepts `dir`; files are copied/written there and `reveal` opens it.
 - Clip properties: segments get `x`, `y`, `scale`, `rotation`, `opacity`, `fit: fill|fit` and render.py applies them (scale/rotation/position in the per segment filter chain). Captions/titles get `x`, `y`, `animation`.
+
+## Round 2 features (from docs/oss-review.md round 2), shared contract
+- `captions.animation`: `"none" | "pop" | "bounce" | "fade" | "karaoke"` (default `"pop"`), rendered per frame in `server/caption_track.py` (closed-form damped spring for pop/bounce, 200ms fade, active word ~112% for karaoke).
+- `titles[].behind: bool`: a giant word drawn behind the speaker (person matte via macOS Vision person segmentation through pyobjc or the swift helper route `face.py` uses). At most one at a time.
+- Segment clip transform: `segments[].x`, `y` (px offset from center), `scale` (1.0 = fill), `rotation` (deg), `opacity` (0..1), `fit: "fill" | "fit"`.
+- Study v2: `POST /api/study/{sid}/recipe` measures the reference (cut times, punch-ins, sfx hits with role + level under voice, music bpm and level, caption style) and returns `recipe` saved in `data/study/<sid>/recipe.json`. `POST /api/projects/{id}/apply-recipe` body `{"study": sid}` applies it to the EDL as one undo step labelled "recipe".
+- SFX catalog: `GET /api/sfx` items gain `role` (whoosh|impact|riser|ui|reward|meme) and `lufs`; placement follows the measured rules (levels under voice: ui 14 dB, whoosh 12, impact 8, meme 3; land one frame after the picture event; 0.4 to 0.9 audible hits per 10s; rotate variants).
+- Import: `GET /api/fs/list?path=`, `GET /api/fs/thumb?path=`, `GET /api/fs/places` (sidebar roots), `POST /api/projects` accepts `{"path": "<local file>"}`; all paths must be inside the home dir.
+- Export: `POST /exports` accepts `dir` (default `~/Movies/cutroom`).
