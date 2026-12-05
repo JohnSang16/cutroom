@@ -46,6 +46,7 @@ export default function Timeline(props: Props) {
   const [zoom, setZoom] = useState(() => Math.min(12, Math.max(1, Number(new URLSearchParams(location.search).get('z')) || 1)))
   const [locked, setLocked] = useState<Record<string, boolean>>({})
   const [tool, setTool] = useState<'select' | 'blade'>('select')
+  const [marq, setMarq] = useState<{ a: number; b: number } | null>(null)  // shift-drag range, in seconds
   const lastVol = useRef(p.music.volume || 0.12)
   const sfx = p.sfx ?? []
   const notes = p.notes ?? []
@@ -71,14 +72,16 @@ export default function Timeline(props: Props) {
   // V selection tool, B blade tool (after openreel-video, MIT, Augani)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')) return
+      if (e.altKey || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')) return
       const k = e.key.toLowerCase()
+      if ((e.metaKey || e.ctrlKey) && k !== 'a') return
       if (k === 'v') setTool('select')
       if (k === 'b') setTool('blade')
+      if (k === 'a' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); selectClips(segs.map((_, i) => i)) }
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [])
+  })
 
   /** blade: split clip i at the clicked output time into two clips with the same look */
   const blade = (i: number) => (e: React.MouseEvent) => {
@@ -155,6 +158,7 @@ export default function Timeline(props: Props) {
         openDraft({ at: Math.max(0, Math.min(duration, (e.clientX - r.left) / pps)), track: lane.dataset.track as NoteTrack })
         return
       }
+      if (e.shiftKey && !el.closest('.vclip')) { e.currentTarget.setPointerCapture(e.pointerId); const t = tAt(e); setMarq({ a: t, b: t }); return }
       if (el.closest('.c')) return
       e.currentTarget.setPointerCapture(e.pointerId)
       select(null)
@@ -163,12 +167,27 @@ export default function Timeline(props: Props) {
     onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
       const t = (e.target as HTMLElement).closest<HTMLElement>('[data-track]')?.dataset.track
       if (t) hover.current = t as NoteTrack
-      if (e.buttons && e.currentTarget.hasPointerCapture(e.pointerId)) seekAt(e)
+      if (e.buttons && e.currentTarget.hasPointerCapture(e.pointerId)) { if (marq) setMarq({ ...marq, b: tAt(e) }); else seekAt(e) }
+    },
+    onPointerUp: () => {
+      if (!marq) return
+      const [a, b] = [Math.min(marq.a, marq.b), Math.max(marq.a, marq.b)]
+      setMarq(null)
+      selectClips(segs.flatMap((g, i) => (g.oe > a && g.os < b ? [i] : [])))
     },
   }
+  const tAt = (e: React.PointerEvent<HTMLDivElement>) => Math.max(0, Math.min(duration, (e.clientX - e.currentTarget.getBoundingClientRect().left) / pps))
+  /** multi-select clips: Cmd+A, shift-click, shift-drag across the lanes */
+  const selectClips = (is: number[]) => { if (is.length && !locked.v1) select({ kind: 'segment', i: is[0], many: is.length > 1 ? is : undefined }) }
+  const many = new Set(sel?.kind === 'segment' ? sel.many ?? [sel.i] : [])
   const pick = (track: string, s: Selection) => (e: React.MouseEvent) => {
     e.stopPropagation()
-    if (!locked[track] && !e.altKey) select(s)
+    if (locked[track] || e.altKey) return
+    if (e.shiftKey && s?.kind === 'segment' && sel?.kind === 'segment') {
+      const next = many.has(s.i) ? [...many].filter((x) => x !== s.i) : [...many, s.i].sort((a, b) => a - b)
+      return next.length ? select({ kind: 'segment', i: next.includes(sel.i) ? sel.i : next[0], many: next.length > 1 ? next : undefined }) : select(null)
+    }
+    select(s)
   }
   const isSel = (kind: string, i: number) => sel?.kind === kind && sel.i === i
   const activeCue = cues.findIndex((c) => time >= c.s && time < c.e)
@@ -271,7 +290,7 @@ export default function Timeline(props: Props) {
                   {segs.map((g, i) => {
                     const w = Math.max(3, (g.oe - g.os) * pps - 2)
                     return (
-                      <button key={i} className={`c vclip ${isSel('segment', i) ? 'sel' : ''}`} style={{ left: x(g.os) + 1, width: w }}
+                      <button key={i} className={`c vclip ${many.has(i) ? 'sel' : ''}`} style={{ left: x(g.os) + 1, width: w }}
                         onClick={tool === 'blade' ? blade(i) : pick('v1', { kind: 'segment', i })} title={`Clip ${i + 1}, ${Math.round(g.zoom * 100)}%`}>
                         <div className="lb">{w > 30 && <>Clip {i + 1}</>}{w > 80 && <span className="zb">{Math.round(g.zoom * 100)}%</span>}</div>
                         <div className="strip" style={{ backgroundImage: strip }} />
@@ -320,6 +339,7 @@ export default function Timeline(props: Props) {
                   onSave={(n) => saveNotes(notes.some((o) => o.id === n.id) ? notes.map((o) => (o.id === n.id ? n : o)) : [...notes, n])}
                   onDelete={(id) => saveNotes(notes.filter((o) => o.id !== id))} />}
                 {(inOut.i != null || inOut.o != null) && <div className="tl-inout" style={{ left: x(inOut.i ?? 0), width: x((inOut.o ?? duration) - (inOut.i ?? 0)) }} />}
+                {marq && <div className="tl-marq" style={{ left: x(Math.min(marq.a, marq.b)), width: Math.abs(x(marq.b) - x(marq.a)) }} />}
                 <div className="ph" style={{ left: x(time) }} />
               </div>
             </div>

@@ -96,7 +96,7 @@ export const KEYS: [string, [string, string[]][]][] = [
     ['Step one frame', ['←', '→']], ['Step one second', ['⇧', '← →']], ['Safe zones', ['G']]]],
   ['Edit', [['Undo', ['⌘', 'Z']], ['Redo', ['⇧', '⌘', 'Z']], ['Cut or keep a word', ['Click']], ['Cut a range of words', ['⇧', 'Click']],
     ['Seek to a word', ['⌘', 'Click']], ['Remove selected sound effect', ['Delete']], ['Clear selection', ['Esc']]]],
-  ['Timeline', [['Selection tool', ['V']], ['Blade tool', ['B']], ['Mark in', ['I']], ['Mark out', ['O']], ['Fullscreen', ['⇧', '⌘', 'F']], ['Sequence settings', ['⇧', '⌘', '9']], ['Maximize panel', ['`']], ['Pin a note at the playhead', ['N']], ['Pin a note on a track', ['⌥', 'Click']], ['Zoom', ['⌘', 'Scroll']]]],
+  ['Timeline', [['Select all clips', ['⌘', 'A']], ['Add a clip to the selection', ['⇧', 'Click']], ['Select clips in a range', ['⇧', 'Drag']], ['Selection tool', ['V']], ['Blade tool', ['B']], ['Mark in', ['I']], ['Mark out', ['O']], ['Fullscreen', ['⇧', '⌘', 'F']], ['Sequence settings', ['⇧', '⌘', '9']], ['Maximize panel', ['`']], ['Pin a note at the playhead', ['N']], ['Pin a note on a track', ['⌥', 'Click']], ['Zoom', ['⌘', 'Scroll']]]],
   ['Help', [['Show shortcuts', ['?']]]],
 ]
 const SHOWN = ['Play or pause', 'Pause', 'Back 5 seconds', 'Step one frame', 'Mark in', 'Mark out', 'Selection tool', 'Blade tool', 'Undo', 'Clear selection', 'Pin a note at the playhead', 'Fullscreen']
@@ -165,7 +165,8 @@ export default function Inspector(props: Props) {
   const moveFx = (d: number) => sel && patch({ sfx: fxs.map((x, i) => (i === sel.i ? { ...x, at: Math.max(0, +(x.at + d).toFixed(3)) } : x)) })
   // dragging a clip number previews it on the monitor right away (see live.ts), the render follows on release
   const live = (key: LiveKey, def: number) => (v: number) => g && sel && setLive(sel.i, key, (g[key] as number | undefined) ?? def, v)
-  const setSeg = (part: Partial<Segment>) => sel && patch({ segments: p.segments.map((s, i) => (i === sel.i ? { ...s, ...part } : s)) })
+  const picked = new Set(sel?.many ?? (sel ? [sel.i] : []))
+  const setSeg = (part: Partial<Segment>) => sel && patch({ segments: p.segments.map((s, i) => (picked.has(i) ? { ...s, ...part } : s)) })
   const setTitle = (part: Partial<Title>) => sel && patch({
     titles: titles.map((t, i) => (i === sel.i ? { ...t, ...part } : part.behind ? { ...t, behind: false } : t)),  // one behind-speaker word at a time
   })
@@ -185,7 +186,7 @@ export default function Inspector(props: Props) {
             </div>
             <div className="phead">
               <div className="th wide" style={{ backgroundImage: p.render ? `url("${coverUrl(p)}")` : undefined }} />
-              <div><b>{p.source?.file?.split('/').pop() ?? `Clip ${sel.i + 1}`}</b><span className="tc">V1 · {fmtTC(g.s)} → {fmtTC(g.e)}</span></div>
+              <div><b>{picked.size > 1 ? `${picked.size} clips selected` : p.source?.file?.split('/').pop() ?? `Clip ${sel.i + 1}`}</b><span className="tc">V1 · {fmtTC(g.s)} → {fmtTC(g.e)}</span></div>
               <button className="ib" aria-label="Reset clip" title="Reset transform, color and speed"
                 onClick={() => setSeg({ x: 0, y: 0, scale: 1, rotation: 0, opacity: 1, fit: 'fill', saturation: 1, temperature: 0, speed: 1 })}><RotateCcw {...ic} /></button>
             </div>

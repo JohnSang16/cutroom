@@ -953,3 +953,4 @@ button.aclip { text-align: left; }
 .seqs-foot { justify-content: flex-end; margin-top: 14px; display: flex; gap: 8px; }
 .seq-set { display: flex; justify-content: space-between; align-items: center; width: 100%; height: 30px; padding: 0 10px; border-radius: 6px; color: var(--t1); }
 .seq-set:hover { background: var(--raised); }
+.tl-marq { position: absolute; top: 28px; bottom: 0; background: rgba(110, 168, 255, .12); box-shadow: inset 0 0 0 1px var(--acc); pointer-events: none; z-index: 4; }

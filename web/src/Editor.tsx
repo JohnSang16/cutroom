@@ -25,7 +25,8 @@ import { CleanVoicePanel } from './tools/EditPanel'
 export type PatchFn = (body: Partial<Project>) => Promise<void>
 export type RunFn = (f: () => Promise<Project>) => Promise<void>
 export interface PanelProps { p: Project; patch: PatchFn; run: RunFn; time: number; seek: (t: number) => void; segs: OutSeg[] }
-export type Selection = { kind: 'segment' | 'broll' | 'cue' | 'music' | 'sfx' | 'title' | 'voice'; i: number } | null
+/** many: every selected clip index (segments only, includes i); Properties edits apply to all of them */
+export type Selection = { kind: 'segment' | 'broll' | 'cue' | 'music' | 'sfx' | 'title' | 'voice'; i: number; many?: number[] } | null
 export type InOut = { i: number | null; o: number | null }
 
 const LEFT_TABS = ['assistant', 'transcript', 'audio', 'captions', 'graphics', 'broll', 'shorts', 'study'] as const

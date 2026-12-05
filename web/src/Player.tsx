@@ -138,7 +138,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
           )}
           {busy && <Progress p={p} firstRun={firstRun} run={run} />}
           {seg && !preview && sel?.kind === 'segment' && segs[sel.i] === seg && (
-            <Transform size={size} g={seg} i={sel.i} frame={frame} onCommit={(part) => patch({ segments: p.segments.map((s, j) => (j === sel.i ? { ...s, ...part } : s)) })} />
+            <Transform size={size} g={seg} i={sel.i} frame={frame} onCommit={(part) => patch({ segments: p.segments.map((s, j) => ((sel.many ?? [sel.i]).includes(j) ? { ...s, ...part } : s)) })} />
           )}
           {p.status === 'error' && (
             <div className="frame-overlay" role="alert">
