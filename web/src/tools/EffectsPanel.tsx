@@ -28,10 +28,10 @@ export default function EffectsPanel({ p, patch, time, segs, sel }: PanelProps &
       <span className="meta-s">{sel?.kind === 'segment' ? 'Applies to the selected clips.' : 'Applies to the clip under the playhead. Select clips on the timeline to pick others.'}</span>
       <div className="list">
         {EFFECTS.map((e) => (
-          <button key={e} className={`row-item ${on(e) ? 'is-matched' : ''}`} aria-pressed={on(e)} disabled={!picked.length} onClick={() => toggle(e)}>
+          <button key={e} className={`row-item ${on(e) ? 'is-matched' : ''}`} aria-pressed={on(e)} disabled={!picked.length} onClick={() => toggle(e)} title={INFO[e][1]}>
             <span className="row-icon"><Sparkles size={14} strokeWidth={1.5} /></span>
             <span className="row-title">{INFO[e][0]}</span>
-            <span className="meta">{on(e) ? 'On' : INFO[e][1]}</span>
+            <span className="meta">{on(e) ? 'On' : ''}</span>
           </button>
         ))}
       </div>
