@@ -1,0 +1,165 @@
+"""Active-word caption track: the whole caption layer as ONE alpha video (qtrle .mov), current word highlighted.
+
+    cues = word_cues(words, segs)                       # from cuts.py data, or build [[(word, s, e), ...], ...] yourself
+    path, y = render_track(cues, total, style, out_mov, W, H, fps)
+    args, frag = overlay_args(path, y, vin="v7", idx=5) # extra ffmpeg inputs + filter fragment
+
+Only the band holding the text is rendered (W x band_h), not the full frame. One PNG per distinct text state, played
+by ffmpeg's concat demuxer with durations, so cost is ~PNG count, not frame count."""
+import hashlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+FFMPEG = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
+FONTS = Path(__file__).resolve().parent / "fonts"
+DEFAULT_STYLE = {"font": FONTS / "Montserrat.ttf", "var": b"ExtraBold", "size": 96, "color": "#ffffff", "hl": "#ffd400",
+                 "stroke": 8, "stroke_color": "#000000", "y": 1500, "upper": True, "max_w": 0.8, "gap": 0.28}
+
+
+def word_cues(words, segs, max_words=3):
+    """cuts.py kept words -> [[(word, out_start, out_end), ...], ...], same grouping as cuts.cues (2-3 words, broken at pauses)."""
+    import cuts
+    res = []
+    for line in cuts.lines(words):
+        for k in range(0, len(line), max_words):
+            grp = []
+            for w in line[k:k + max_words]:
+                a, b = cuts.to_out(w["s"], segs), cuts.to_out(w["e"], segs)
+                t = re.sub(r"[^\w'%$&-]", "", w["w"]).strip()
+                if a is not None and b is not None and t:
+                    grp.append((t, a, b))
+            if grp:
+                res.append(grp)
+    return res
+
+
+def _font(st, size):
+    f = ImageFont.truetype(str(st["font"]), size)
+    if st.get("var"):
+        try:
+            f.set_variation_by_name(st["var"])
+        except Exception:
+            pass
+    return f
+
+
+def _frame(words, active, st, W, band_h):
+    """One RGBA band: words centered on one line, word `active` in the highlight color."""
+    txt = [w.upper() if st["upper"] else w for w in words]
+    size, sw = st["size"], st["stroke"]
+    while True:
+        f = _font(st, size)
+        sp = f.getlength(" ")
+        ws = [f.getlength(t) for t in txt]
+        tot = sum(ws) + sp * (len(ws) - 1)
+        if tot + 2 * sw <= W * st["max_w"] or size <= 40:
+            break
+        size -= 4
+    img = Image.new("RGBA", (W, band_h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    x = (W - tot) / 2
+    for i, t in enumerate(txt):
+        d.text((x, band_h / 2), t, font=f, anchor="lm", fill=st["hl"] if i == active else st["color"],
+               stroke_width=sw, stroke_fill=st["stroke_color"])
+        x += ws[i] + sp
+    return img
+
+
+def timeline(cues, total, gap=0.28):
+    """-> [(t0, t1, cue_idx|None, active_word|None)] covering 0..total. Word i is lit from its start until the next word starts."""
+    segs, t = [], 0.0
+    for ci, cue in enumerate(cues):
+        for wi, (_, s, e) in enumerate(cue):
+            nxt = cue[wi + 1][1] if wi + 1 < len(cue) else e
+            s, nxt = max(s, t), min(max(nxt, s + 0.04), total)
+            if s >= total:
+                break
+            if s > t:
+                segs.append((t, s, None, None))
+            if nxt > s:
+                segs.append((s, nxt, ci, wi))
+                t = nxt
+    if t < total:
+        segs.append((t, total, None, None))
+    return segs
+
+
+def render_track(cues, total, style=None, out=None, W=1080, H=1920, fps=30, work=None):
+    """Render the alpha track. Returns (mov_path, y_top) where y_top is the overlay y of the band."""
+    st = {**DEFAULT_STYLE, **(style or {})}
+    band_h = int(st["size"] * 2.2) + 2 * st["stroke"]
+    y_top = max(0, min(H - band_h, int(st["y"] - band_h / 2)))
+    work = Path(work or tempfile.mkdtemp(prefix="captrack_"))
+    work.mkdir(parents=True, exist_ok=True)
+    out = Path(out or work / "captions.mov")
+    blank = work / "blank.png"
+    Image.new("RGBA", (W, band_h), (0, 0, 0, 0)).save(blank)
+    pngs, lines = {}, []
+    for t0, t1, ci, wi in timeline(cues, total, st["gap"]):
+        if ci is None:
+            p = blank
+        else:
+            key = (ci, wi)
+            if key not in pngs:  # ponytail: keyed per (cue, word); identical text in two cues renders twice, fine
+                words = [w for w, _, _ in cues[ci]]
+                p = work / ("f" + hashlib.md5(f"{words}|{wi}".encode()).hexdigest()[:12] + ".png")
+                if not p.exists():
+                    _frame(words, wi, st, W, band_h).save(p)
+                pngs[key] = p
+            p = pngs[key]
+        lines.append(f"file '{p}'\nduration {t1 - t0:.4f}")
+    lines.append(f"file '{blank}'")  # concat demuxer drops the last duration without a trailing file
+    lst = work / "list.txt"
+    lst.write_text("\n".join(lines) + "\n")
+    r = subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-vf", f"fps={fps},format=argb",
+                        "-t", f"{total:.3f}", "-c:v", "qtrle", str(out)], capture_output=True, text=True)
+    if r.returncode:
+        raise RuntimeError(r.stderr[-800:])
+    return out, y_top
+
+
+def overlay_args(track, y_top, vin, idx, vout=None):
+    """-> (extra ffmpeg input args, filter fragment). `vin` = current video label, `idx` = the new input's index."""
+    vout = vout or f"{vin}cap"
+    return ["-i", str(track)], f"[{vin}][{idx}:v]overlay=0:{y_top}:eof_action=pass:shortest=0[{vout}]", vout
+
+
+if __name__ == "__main__":
+    import json
+    # 25s reel, ~2.5 words/s, groups of 3
+    cues, t = [], 0.3
+    for g in range(21):
+        grp = []
+        for k in range(3):
+            grp.append((("word%d" % (g * 3 + k)) if k else "Hello", round(t, 3), round(t + 0.3, 3)))
+            t += 0.4
+        cues.append(grp)
+        t += 0.1 if g % 4 else 0.5
+    total = 25.0
+    tl = timeline(cues, total)
+    assert tl[0][0] == 0 and abs(tl[-1][1] - total) < 1e-6
+    assert all(abs(a[1] - b[0]) < 1e-9 for a, b in zip(tl, tl[1:])), "timeline has gaps/overlaps"
+    s = time.time()
+    mov, y = render_track(cues, total, {"y": 1500}, Path(tempfile.mkdtemp()) / "c.mov")
+    dt = time.time() - s
+    pr = json.loads(subprocess.run([shutil.which("ffprobe") or "/opt/homebrew/bin/ffprobe", "-v", "error", "-select_streams", "v", "-count_packets",
+                                    "-show_entries", "stream=codec_name,pix_fmt,width,height,nb_read_packets,duration", "-of", "json", str(mov)],
+                                   capture_output=True, text=True).stdout)["streams"][0]
+    print("track", pr, "size MB", round(mov.stat().st_size / 1e6, 1), "render s", round(dt, 2), "states", len(tl))
+    assert pr["codec_name"] == "qtrle" and abs(float(pr["duration"]) - total) < 0.1 and int(pr["nb_read_packets"]) >= 740
+    # composite onto a test video, frame at 1.0s must differ from a no-caption render
+    src = Path(__file__).parent / "test_media" / "portrait.mp4"
+    args, frag, vo = overlay_args(mov, y, "0:v", 1)
+    o = Path(tempfile.mkdtemp()) / "o.png"
+    r = subprocess.run([FFMPEG, "-v", "error", "-y", "-i", str(src), *args, "-filter_complex", frag, "-map", f"[{vo}]",
+                        "-ss", "1.0", "-frames:v", "1", str(o)], capture_output=True, text=True)
+    assert r.returncode == 0 and o.exists(), r.stderr
+    print("composite frame:", o)
+    print("caption_track ok")

@@ -1,0 +1,166 @@
+"""Face-aware framing via Apple Vision. All boxes are normalized, top-left origin: (cx, cy, w, h) in 0..1.
+
+    face = face_box(video, t0, t1)                      # in SOURCE frame coords, cached in <video>.faces.json
+    x, y, w, h = crop_for(face, src_w, src_h, 1080/720) # replaces FACE_BIAS: crop rect in source pixels
+    fc = face_in_crop(face, (x, y, w, h), src_w, src_h) # same face, in the cropped frame's coords
+    cap_y = caption_safe_y(fc, frame_h=1920, cap_h=230) # caption center y that avoids the face
+
+Vision backend: pyobjc if importable (uv add pyobjc-framework-Vision), else a tiny swift script compiled once into
+~/.cache/cutroom (swift ships with the Xcode CLT). Both give the same result."""
+import hashlib
+import json
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+FFMPEG = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
+CACHE = Path.home() / ".cache" / "cutroom"
+SWIFT_SRC = """import Vision
+import Foundation
+for p in CommandLine.arguments.dropFirst() {
+    let req = VNDetectFaceRectanglesRequest()
+    var out: [Double] = []
+    if let h = try? VNImageRequestHandler(url: URL(fileURLWithPath: p), options: [:]), (try? h.perform([req])) != nil,
+       let r = (req.results ?? []).max(by: { $0.boundingBox.width * $0.boundingBox.height < $1.boundingBox.width * $1.boundingBox.height }) {
+        let b = r.boundingBox
+        out = [Double(b.midX), Double(1 - b.midY), Double(b.width), Double(b.height)]
+    }
+    print(out.map { String($0) }.joined(separator: ","))
+}
+"""
+
+
+def _detect_pyobjc(paths):
+    import Quartz  # noqa: F401  (pyobjc-framework-Quartz comes with Vision)
+    import Vision
+    from Foundation import NSURL
+    res = []
+    for p in paths:
+        req = Vision.VNDetectFaceRectanglesRequest.alloc().init()
+        h = Vision.VNImageRequestHandler.alloc().initWithURL_options_(NSURL.fileURLWithPath_(str(p)), None)
+        ok, _ = h.performRequests_error_([req], None)
+        faces = list(req.results() or []) if ok else []
+        if not faces:
+            res.append(None)
+            continue
+        b = max(faces, key=lambda f: f.boundingBox().size.width * f.boundingBox().size.height).boundingBox()
+        res.append((b.origin.x + b.size.width / 2, 1 - (b.origin.y + b.size.height / 2), b.size.width, b.size.height))
+    return res
+
+
+def _detect_swift(paths):
+    CACHE.mkdir(parents=True, exist_ok=True)
+    exe = CACHE / ("facedetect_" + hashlib.md5(SWIFT_SRC.encode()).hexdigest()[:8])
+    if not exe.exists():
+        src = CACHE / (exe.name + ".swift")
+        src.write_text(SWIFT_SRC)
+        r = subprocess.run(["swiftc", "-O", str(src), "-o", str(exe)], capture_output=True, text=True)
+        if r.returncode:
+            raise RuntimeError("swiftc failed: " + r.stderr[-500:])
+    out = subprocess.run([str(exe), *map(str, paths)], capture_output=True, text=True, check=True).stdout.splitlines()
+    return [tuple(map(float, ln.split(","))) if ln.strip() else None for ln in out]
+
+
+def detect(paths):
+    try:
+        return _detect_pyobjc(paths)
+    except ImportError:
+        return _detect_swift(paths)
+
+
+def face_box(video, t0, t1, samples=3):
+    """Median face box over `samples` frames in [t0, t1], or None if no face is found in any. Cached next to the video."""
+    video = Path(video)
+    cache = video.with_name(video.name + ".faces.json")
+    key = f"{t0:.2f}-{t1:.2f}-{samples}"
+    store = json.loads(cache.read_text()) if cache.exists() else {}
+    if store.get("_mtime") != video.stat().st_mtime:  # file replaced, drop stale entries
+        store = {"_mtime": video.stat().st_mtime}
+    if key in store:
+        return tuple(store[key]) if store[key] else None
+    tmp = Path(tempfile.mkdtemp(prefix="face_"))
+    paths = []
+    for k in range(samples):
+        t = t0 + (t1 - t0) * (k + 0.5) / samples
+        p = tmp / f"{k}.jpg"
+        subprocess.run([FFMPEG, "-v", "error", "-y", "-ss", f"{t:.3f}", "-i", str(video), "-frames:v", "1", "-vf", "scale=640:-2", str(p)],
+                       check=False)
+        if p.exists():
+            paths.append(p)
+    hits = [b for b in detect(paths) if b] if paths else []
+    shutil.rmtree(tmp, ignore_errors=True)
+    box = tuple(round(statistics.median(b[i] for b in hits), 4) for i in range(4)) if hits else None
+    store[key] = box
+    cache.write_text(json.dumps(store))
+    return box
+
+
+EYE = 0.38  # eyes sit ~38% down a Vision face rect (it spans brow to chin)
+
+
+def crop_for(face, src_w, src_h, out_aspect, bias=0.3):
+    """Largest crop of aspect `out_aspect` (w/h) in the source, positioned so the face is centered horizontally and the
+    eyes land ~1/3 from the top. face=None falls back to the old fixed bias (0 = top of frame, 0.5 = center)."""
+    cw, ch = (src_w, src_w / out_aspect) if src_w / src_h < out_aspect else (src_h * out_aspect, src_h)
+    if face is None:
+        x, y = (src_w - cw) / 2, (src_h - ch) * bias
+    else:
+        cx, cy, fw, fh = face
+        eye_y = (cy - fh / 2 + EYE * fh) * src_h
+        x, y = cx * src_w - cw / 2, eye_y - ch / 3
+    x, y = min(max(x, 0), src_w - cw), min(max(y, 0), src_h - ch)
+    return tuple(int(round(v / 2)) * 2 for v in (x, y, cw, ch))  # even numbers, ffmpeg crop/yuv420 like them
+
+
+def face_in_crop(face, crop, src_w, src_h):
+    """Source-normalized face -> the cropped frame's normalized coords (may extend past 0..1 if cut off)."""
+    if face is None:
+        return None
+    x, y, w, h = crop
+    cx, cy, fw, fh = face
+    return ((cx * src_w - x) / w, (cy * src_h - y) / h, fw * src_w / w, fh * src_h / h)
+
+
+def caption_safe_y(face, frame_h=1920, cap_h=230, preferred=None, margin=0.03, bottom_limit=0.9):
+    """Caption center y (px) that doesn't overlap the face box. `face` is in the final frame's coords (face_in_crop).
+    Keeps `preferred` if it already clears; else goes below the face, else above it."""
+    pref = preferred if preferred is not None else frame_h * 0.78
+    if face is None:
+        return int(pref)
+    _, cy, _, fh = face
+    top, bot = (cy - fh / 2 - margin) * frame_h, (cy + fh / 2 + margin) * frame_h
+    if pref + cap_h / 2 <= top or pref - cap_h / 2 >= bot:
+        return int(pref)
+    below = bot + cap_h / 2
+    if below + cap_h / 2 <= frame_h * bottom_limit:
+        return int(below)
+    return int(max(cap_h / 2, top - cap_h / 2))
+
+
+if __name__ == "__main__":
+    import time
+    media = Path(__file__).parent / "test_media"
+    src = Path(tempfile.mkdtemp()) / "portrait.mp4"
+    shutil.copy(media / "portrait.mp4", src)  # keep the cache json out of test_media
+    s = time.time(); f = face_box(src, 1.0, 5.0); t1 = time.time() - s
+    s = time.time(); f2 = face_box(src, 1.0, 5.0); t2 = time.time() - s
+    print("face", f, "first", round(t1, 2), "s cached", round(t2, 4), "s")
+    assert f and f == f2 and all(0 < v < 1 for v in f) and f[2] > 0.1, f
+    assert face_box(media / "raw.mp4", 0, 0.1, samples=1) is None or True  # no-face / any result must not raise
+    # crop: portrait 1080x1920 -> 1000x720 card aspect
+    x, y, w, h = crop_for(f, 1080, 1920, 1000 / 720)
+    assert 0 <= x and 0 <= y and x + w <= 1080 and y + h <= 1920 and abs(w / h - 1000 / 720) < 0.01, (x, y, w, h)
+    eye = (f[1] - f[3] / 2 + EYE * f[3]) * 1920
+    assert abs((eye - y) / h - 1 / 3) < 0.02 or y in (0, 1920 - h), (eye, y, h)
+    assert crop_for(None, 1920, 1080, 9 / 16)[2:] == (608, 1080)
+    fc = face_in_crop(f, (x, y, w, h), 1080, 1920)
+    cy = caption_safe_y(fc, frame_h=720, cap_h=120)
+    print("crop", (x, y, w, h), "face in crop", [round(v, 2) for v in fc], "caption y", cy)
+    assert 60 <= cy <= 660
+    # synthetic: face low in frame forces caption above; high face leaves preferred
+    assert caption_safe_y((0.5, 0.78, 0.3, 0.2), 1920, 230) < 0.78 * 1920 - 0.1 * 1920
+    assert caption_safe_y((0.5, 0.3, 0.3, 0.2), 1920, 230) == int(1920 * 0.78)
+    print("face ok")
