@@ -231,6 +231,15 @@ def probe(path):
 _model, _model_lock = None, threading.Lock()
 
 
+HALLUCINATIONS = {"you", "thank you", "thanks for watching", "thank you for watching", "bye", "okay"}
+
+
+def hallucinated(seg):
+    """whisper's stock phrases on near silence, or a segment it is itself unsure contains speech"""
+    text = re.sub(r"[^\w ]", "", seg.text).strip().lower()
+    return (seg.no_speech_prob > 0.6 and seg.avg_logprob < -1.0) or (text in HALLUCINATIONS and seg.no_speech_prob > 0.3)
+
+
 def transcribe(path, language=None):
     global _model
     with _model_lock:
@@ -242,9 +251,10 @@ def transcribe(path, language=None):
                              capture_output=True, check=True).stdout
         audio = numpy.frombuffer(pcm, numpy.float32)
         # the prompt nudges whisper to keep disfluencies instead of cleaning them up
+        # vad_filter skips silence, where whisper otherwise invents words ("You", "Thank you") on silent screen recordings
         segs, _ = _model.transcribe(audio, word_timestamps=True, initial_prompt="Umm, so, uh, like, hmm... let me, um, think.",
-                                   language=language or None)
-        words = [w for s in segs for w in (s.words or [])]
+                                   language=language or None, vad_filter=True)
+        words = [w for s in segs if not hallucinated(s) for w in (s.words or [])]
     return [{"i": k, "w": w.word.strip(), "s": round(w.start, 3), "e": round(w.end, 3)} for k, w in enumerate(words) if w.word.strip()]
 
 
@@ -263,21 +273,23 @@ def run_full(pid):
     p = set_step(pid, "takes")
 
     cuts.mark_cuts(words)
-    if opts.get("cut") is False:  # import setting: keep retakes and fillers (pauses are still trimmed)
+    no_speech = sum(w["e"] - w["s"] for w in words) < 0.02 * meta["duration"]  # screen recording without a mic, etc.
+    if no_speech or opts.get("cut") is False:  # import setting: keep retakes and fillers (pauses are still trimmed)
         for w in words:
             w["kept"], w["reason"] = True, None
     p["words"], p["segments"] = words, cuts.build_segments(words)
-    plan = script_pass(p)
+    plan = script_pass(p) if not no_speech else {}
     for c in plan.get("cut", []) if opts.get("cut") is not False else []:
         i = c.get("i")
         if isinstance(i, int) and 0 <= i < len(words) and words[i]["kept"]:
             words[i]["kept"] = False
             words[i]["reason"] = c.get("reason") if c.get("reason") in ("retake", "false_start") else "retake"
-    variants = detect_variants(words) if opts.get("hooks") is not False else []
+    variants = detect_variants(words) if opts.get("hooks") is not False and not no_speech else []
     if variants:  # main EDL keeps the best hook (later take wins ties, like retakes)
         best = max(enumerate(variants), key=lambda kv: (kv[1]["score"], kv[0]))[1]
         cuts.set_hook(words, [v["hook_words"] for v in variants], best["hook_words"])
-    segs = cuts.build_segments(words)
+    # no speech: nothing to cut by, keep the whole take (trim it on the timeline) instead of a 1s reel
+    segs = cuts.build_segments(words) if not no_speech else [{"s": 0.0, "e": round(meta["duration"], 3), "zoom": 1.0}]
     first = cuts.lines(words)[:1]
     hook = " ".join(w["w"] for w in first[0]).lower() if first else ""
     title = " ".join(re.sub(r"[^\w' ]", "", hook).split()[:7])

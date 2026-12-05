@@ -168,6 +168,15 @@ def patch_project(pid: str, patch: dict):
     return pl.request_render(pid) if flag["render"] else p
 
 
+@app.post("/api/projects/{pid}/reprocess")
+def reprocess(pid: str):
+    """transcribe and auto edit the source again from scratch (e.g. after a transcription fix)"""
+    if get(pid).get("status") == "processing":
+        raise HTTPException(409, "already processing")
+    pl.submit(pid, "full")
+    return get(pid)
+
+
 @app.post("/api/projects/{pid}/render")
 def rerender(pid: str):
     get(pid)
