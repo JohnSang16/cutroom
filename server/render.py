@@ -70,7 +70,8 @@ def caption_style(cap, y, cx=SAFE_CX):
     return {"font": file or FONT, "index": 0 if file or cap.get("style") == "regular" else 1, "var": st["var"] if file else None,
             "size": st["size"], "stroke": st["stroke"], "stroke_color": "#000000", "shadow": st["shadow"], "color": "#ffffff",
             "hl": (hl if re.fullmatch(r"#[0-9a-fA-F]{6}", hl) else HIGHLIGHT) if cap.get("active_word") else None,
-            "upper": not st["lower"], "y": y, "cx": cx, "max_w": SAFE_W / W}
+            "upper": not st["lower"], "y": y, "cx": cx, "max_w": SAFE_W / W,
+            "anim": cap.get("animation") if cap.get("animation") in caption_track.ANIMATIONS else "pop"}
 
 
 def rounded_mask(w, h, r=RADIUS):
@@ -370,8 +371,9 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, 
         mov, y_top = caption_track.render_track(cues, total, st, work / "captions.mov", W, H, FPS, work, data / "cache" / "captrack")
         args += ["-i", str(mov)]
         starts = [cue[0][1] for cue in cues]
-        fc.append(f"[{v}][{idx}:v]overlay=x='{offset_expr([(a, x) for a, (x, _) in zip(starts, pos)])}'"
-                  f":y='{y_top}+{offset_expr([(a, y) for a, (_, y) in zip(starts, pos)])}'"
+        dx, dy = num(cap.get("x")), num(cap.get("y"))  # captions.x/y: px nudge on top of the automatic placement
+        fc.append(f"[{v}][{idx}:v]overlay=x='{dx:g}+{offset_expr([(a, x) for a, (x, _) in zip(starts, pos)])}'"
+                  f":y='{y_top + dy:g}+{offset_expr([(a, y) for a, (_, y) in zip(starts, pos)])}'"
                   f":eval=frame:eof_action=pass[vcap]")
         v, idx = "vcap", idx + 1
 
@@ -417,6 +419,13 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, 
             shutil.rmtree(work, ignore_errors=True)
     # where the face sits in the output, per segment: exports with fit face follow it (export_args)
     return [[round(a, 3), [round(x, 4) for x in b] if b else None] for (a, _, _), b in zip(spans, (frame_face(face, sw, sh, g) for g in segs))] if face else []
+
+
+def num(v, d=0.0):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return d
 
 
 XFORM = {"x": 0.0, "y": 0.0, "scale": 1.0, "rotation": 0.0, "opacity": 1.0, "fit": "fill"}  # segment clip transform defaults

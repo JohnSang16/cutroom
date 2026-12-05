@@ -92,7 +92,7 @@ def new_project(name, ext):
         "steps": [{"key": k, "label": l, "state": "todo"} for k, l in STEPS],
         "source": {"file": f"raw{ext}"}, "words": [], "segments": [],
         "captions": {"enabled": True, "max_words": 3, "style": "bold", "position": 0.70, "active_word": True,
-                     "highlight": render.HIGHLIGHT},
+                     "highlight": render.HIGHLIGHT, "animation": "pop"},
         "audio": {"clean_voice": CLEAN_VOICE_DEFAULT},
         "music": {"track": None, "volume": 0.25, "duck": True, "start": 0},
         "broll": [], "sfx": [], "titles": [], "keywords": [], "hook": "", "cover": {"title": "", "at": 1.2},
