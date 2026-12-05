@@ -281,9 +281,16 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, 
             fi, nf = n + nf, nf + 1
             frames += ["-loop", "1", "-framerate", str(FPS), "-t", f"{g['e'] - g['s']:.3f}", "-i", str(frame)]
             x, y, w, h = face_.crop_for(face, sw, sh, cw / ch, FACE_BIAS, g["zoom"])
-            fc.append(f"[{k}:v]crop={w}:{h}:{x}:{y},scale={cw}:{ch}:flags=lanczos,"
-                      f"setsar=1,fps={FPS},pad={W}:{H}:{BOT_CARD[0]}:{BOT_CARD[1]}:black[sp{k}]")
+            if has_xform(g):  # transform the speaker inside the bottom card
+                fc.append(f"[{k}:v]crop={w}:{h}:{x}:{y}[cr{k}]")
+                fc += place(f"cr{k}", g, w, h, cw, ch, 1.0, g["e"] - g["s"], f"pl{k}")
+                fc.append(f"[pl{k}]pad={W}:{H}:{BOT_CARD[0]}:{BOT_CARD[1]}:black[sp{k}]")
+            else:
+                fc.append(f"[{k}:v]crop={w}:{h}:{x}:{y},scale={cw}:{ch}:flags=lanczos,"
+                          f"setsar=1,fps={FPS},pad={W}:{H}:{BOT_CARD[0]}:{BOT_CARD[1]}:black[sp{k}]")
             fc.append(f"[sp{k}][{fi}:v]overlay=0:0:shortest=1,setsar=1,format=yuv420p[v{k}]")
+        elif has_xform(g):
+            fc += place(f"{k}:v", g, sw, sh, W, H, g["zoom"], g["e"] - g["s"], f"v{k}")
         else:
             zw, zh = round(W * g["zoom"] / 2) * 2, round(H * g["zoom"] / 2) * 2
             fc.append(f"[{k}:v]scale={zw}:{zh}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps={FPS},format=yuv420p[v{k}]")
@@ -410,6 +417,48 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, 
             shutil.rmtree(work, ignore_errors=True)
     # where the face sits in the output, per segment: exports with fit face follow it (export_args)
     return [[round(a, 3), [round(x, 4) for x in b] if b else None] for (a, _, _), b in zip(spans, (frame_face(face, sw, sh, g) for g in segs))] if face else []
+
+
+XFORM = {"x": 0.0, "y": 0.0, "scale": 1.0, "rotation": 0.0, "opacity": 1.0, "fit": "fill"}  # segment clip transform defaults
+
+
+def xform(g):
+    """The segment's clip transform with defaults filled in (bad values fall back to the default)."""
+    out = {}
+    for k, d in XFORM.items():
+        v = g.get(k, d)
+        if k == "fit":
+            out[k] = v if v in ("fill", "fit") else d
+        else:
+            try:
+                out[k] = float(v)
+            except (TypeError, ValueError):
+                out[k] = d
+    out["scale"] = min(max(out["scale"], 0.05), 8.0)
+    out["opacity"] = min(max(out["opacity"], 0.0), 1.0)
+    return out
+
+
+def has_xform(g):
+    return xform(g) != XFORM
+
+
+def place(src, g, sw, sh, cw, ch, zoom, dur, out, matte=False):
+    """Filter lines putting `src` (sw x sh) on a black cw x ch canvas with g's transform: fill/fit, scale (x zoom),
+    rotation, x/y px offset from center, opacity (over black). matte=True keeps a gray matte aligned with the video."""
+    t = xform(g)
+    base = (max if t["fit"] == "fill" else min)(cw / sw, ch / sh) * t["scale"] * zoom
+    fw, fh = max(2, round(sw * base / 2) * 2), max(2, round(sh * base / 2) * 2)
+    fmt = "gray" if matte else "rgba"
+    chain = f"[{src}]scale={fw}:{fh}:flags=lanczos,setsar=1,fps={FPS},format={fmt}"
+    if t["rotation"]:
+        a = t["rotation"] * 3.141592653589793 / 180
+        chain += f",rotate={a:.6f}:ow=rotw({a:.6f}):oh=roth({a:.6f}):c={'black' if matte else 'none'}"
+    if t["opacity"] < 1 and not matte:
+        chain += f",colorchannelmixer=aa={t['opacity']:.3f}"
+    return [chain + f"[{out}f]", f"color=c=black:s={cw}x{ch}:r={FPS}:d={dur:.3f}[{out}b]",
+            f"[{out}b][{out}f]overlay=x=(W-w)/2+{t['x']:.1f}:y=(H-h)/2+{t['y']:.1f}:shortest=1,setsar=1,"
+            f"format={'gray' if matte else 'yuv420p'}[{out}]"]
 
 
 def source_face(src, dur):

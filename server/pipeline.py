@@ -551,9 +551,16 @@ def hook_edit(p, vid):
 
 
 def seg_look(cur, g):
-    """Copy layout/title from a segment patch onto cur. title "" clears it."""
+    """Copy layout/title/clip transform from a segment patch onto cur. title "" clears it; a transform field set to its
+    default (render.XFORM) is dropped, so untouched segments stay as they were."""
     if g.get("layout") in ("full", "split"):
         cur["layout"] = g["layout"]
+    for k, v in render.xform({k: g[k] for k in render.XFORM if k in g}).items():
+        if k in g:
+            if v == render.XFORM[k]:
+                cur.pop(k, None)
+            else:
+                cur[k] = v
     if isinstance(g.get("title"), str):
         if g["title"].strip():
             cur["title"] = g["title"].strip()

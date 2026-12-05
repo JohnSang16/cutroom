@@ -43,3 +43,12 @@ assert vf.startswith("crop=1080:1350:x='0+0':y='284+-204*gte(t,0.000)*lt(t,2.000
 vf = render.export_args(Path("m.mp4"), Path("o.mp4"), pr, "face", "balanced", None, None, [])
 assert "x='0+0':y='284+0'" in vf[vf.index("-vf") + 1]
 print("offset ok")
+
+# segment clip transform: defaults keep the old chain, a transform goes through place(), PATCH stores only non defaults
+assert not render.has_xform({"s": 0, "e": 1, "zoom": 1.0}) and render.has_xform({"scale": 1.2})
+cur = pl.seg_look({"s": 0, "e": 1, "zoom": 1.0}, {"scale": "1.5", "x": 0, "fit": "fit", "opacity": 3})
+assert cur == {"s": 0, "e": 1, "zoom": 1.0, "scale": 1.5, "fit": "fit"}, cur  # opacity 3 clamps to 1 = default
+assert "rotate" not in pl.seg_look(cur, {"scale": 1.0}) and "scale" not in cur
+fl = render.place("0:v", {"fit": "fit", "rotation": 90, "opacity": 0.5, "x": 10}, 1920, 1080, 1080, 1920, 1.0, 2.0, "v0")
+assert "scale=1080:608" in fl[0] and "rotate=1.570796" in fl[0] and "aa=0.500" in fl[0] and "(W-w)/2+10.0" in fl[2], fl
+print("xform ok")
