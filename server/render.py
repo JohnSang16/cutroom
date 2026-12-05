@@ -462,7 +462,7 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, 
         v, idx = f"vtt{k}", idx + 1
 
     cap = p.get("captions") or {}
-    cues = caption_track.word_cues(p["words"], segs, int(cap.get("max_words", 3))) if cap.get("enabled", True) else []
+    cues = caption_track.word_cues(p["words"], segs, int(cap.get("max_words", 3)), drop_fillers=bool(cap.get("drop_fillers"))) if cap.get("enabled", True) else []
     work = None
     if cues:  # one alpha track for every caption, moved per cue by an x/y expression (split vs full, face safe)
         y_c = H * float(cap.get("position", 0.70))

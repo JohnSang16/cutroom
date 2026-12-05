@@ -54,6 +54,9 @@ fl = render.place("0:v", {"fit": "fit", "rotation": 90, "opacity": 0.5, "x": 10}
 assert "scale=1080:608" in fl[0] and "rotate=1.570796" in fl[0] and "aa=0.500" in fl[0] and "(W-w)/2+10.0" in fl[2], fl
 assert pl.seg_look({}, {"saturation": 1, "temperature": "40"}) == {"temperature": 40.0} and pl.seg_look({"saturation": 0.5}, {"saturation": 1.0}) == {}
 assert render.color_chain({}) == "" and render.color_chain({"saturation": 5, "temperature": 100}) == "eq=saturation=2.000,colortemperature=temperature=3000"
+import caption_track
+ws = [{"w": w, "s": i, "e": i + 0.5, "kept": True} for i, w in enumerate(["so", "um,", "yes"])]
+assert [t for g in caption_track.word_cues(ws, [{"s": 0, "e": 9, "zoom": 1}], 3, drop_fillers=True) for t, *_ in g] == ["so", "yes"]
 print("xform ok")
 
 # titles: nudge/animation/behind kept only when set, one behind at a time

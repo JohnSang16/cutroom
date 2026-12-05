@@ -26,9 +26,13 @@ DEFAULT_STYLE = {"font": FONTS / "Montserrat.ttf", "index": 0, "var": b"ExtraBol
                  "gap": 0.28, "anim": "none"}  # anim: one of ANIMATIONS. cx: text center x (None = W/2). hl None = no active word highlight
 
 
-def word_cues(words, segs, max_words=3, hold=0.3):
+FILLERS = {"um", "uh", "umm", "uhh", "er", "erm", "ah", "hmm", "mm"}
+
+
+def word_cues(words, segs, max_words=3, hold=0.3, drop_fillers=False):
     """cuts.py kept words -> [[(word, out_start, out_end), ...], ...], same grouping and hold as cuts.cues: a cue whose
-    next cue starts within `hold` seconds stays up until it does (no flicker)."""
+    next cue starts within `hold` seconds stays up until it does (no flicker). drop_fillers hides kept um/uh words from
+    the caption text only (the audio keeps them)."""
     import cuts
     res = []
     for line in cuts.lines(words):
@@ -37,7 +41,7 @@ def word_cues(words, segs, max_words=3, hold=0.3):
             for w in line[k:k + max_words]:
                 a, b = cuts.to_out(w["s"], segs), cuts.to_out(w["e"], segs)
                 t = re.sub(r"[^\w'%$&-]", "", w["w"]).strip()
-                if a is not None and b is not None and t:
+                if a is not None and b is not None and t and not (drop_fillers and t.lower() in FILLERS):
                     grp.append((t, a, b))
             if grp:
                 res.append(grp)
