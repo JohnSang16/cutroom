@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import Library from './Library'
 import Editor from './Editor'
 import Plan from './Plan'
+import Study from './Study'
 import ImportPage from './ImportPage'
 import TopBar from './TopBar'
 
@@ -27,7 +28,7 @@ export default function App() {
     <>
       {id ? <Editor key={id} id={id} page={(page as 'import' | 'export') ?? 'edit'} />
         : hash.startsWith('#/import') ? <div className="editor"><TopBar page="import" go={() => {}} canEdit={false} center={<b className="name-field">New project</b>} /><ImportPage onCancel={() => (location.hash = '#/')} /></div>
-        : hash.startsWith('#/plan') ? <Plan /> : <Library />}
+        : hash.startsWith('#/plan') ? <Plan /> : hash.startsWith('#/study') ? <Study /> : <Library />}
       {msg && <div className="toast" role="status">{msg}</div>}
     </>
   )

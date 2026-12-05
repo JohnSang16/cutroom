@@ -233,3 +233,28 @@ export const brollUrl = (file: string) => (MOCK ? mockBrollUrl(file) : `/media/b
 export function toast(msg: string) {
   window.dispatchEvent(new CustomEvent('toast', { detail: msg }))
 }
+
+/** study a reel (POST /api/study), see server/study.py */
+export interface StudyBeat { at: string; kind: string; text: string }
+export interface StudyLesson { at: string; type: 'said' | 'observed'; text: string }
+export interface StudyResult {
+  topic?: string
+  hook?: { words: string; pattern: string; why: string }
+  structure?: StudyBeat[]
+  lessons?: StudyLesson[]
+  editing?: Record<string, string>
+  cta?: string
+  takeaways_for_john?: string[]
+  new_patterns?: { name: string; template: string; example: string }[]
+}
+export interface StudySummary {
+  id: string; url: string; created: string; status: 'running' | 'ready' | 'partial' | 'error'; step: string | null
+  title: string; creator: string; duration: number | null; kind: 'video' | 'carousel' | null; note_path: string | null; error: string | null
+  hook?: string | null; topic?: string | null
+}
+export interface StudyDoc extends StudySummary { result: StudyResult | null; transcript: { s: number; e: number; text: string }[]; sheets: string[] }
+export const studyApi = {
+  start: (url: string) => req<{ id: string; status: string }>('POST', '/api/study', { url }),
+  list: () => req<StudySummary[]>('GET', '/api/studies'),
+  get: (id: string) => req<StudyDoc>('GET', `/api/studies/${id}`),
+}

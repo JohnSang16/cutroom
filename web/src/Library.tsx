@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertCircle, ChevronDown, ChevronUp, Hourglass, Home, LayoutGrid, List, NotebookPen, Plus, Search, Trash2, Upload, X } from 'lucide-react'
+import { AlertCircle, ChevronDown, ChevronUp, Hourglass, Home, LayoutGrid, List, NotebookPen, Plus, ScanSearch, Search, Trash2, Upload, X } from 'lucide-react'
 import { api, MOCK, savedPlan, setSavedPlan, toast, type Project, type ProjectSummary } from './api'
 import { fmtShort, outSegments } from './edl'
 import { MOCK_FRAME } from './mock'
@@ -20,7 +20,7 @@ export function ago(iso: string) {
 }
 
 /** shared left rail for Home and Plan a video */
-export function Side({ on, onNew, onOpen }: { on: 'home' | 'plan'; onNew: () => void; onOpen: () => void }) {
+export function Side({ on, onNew, onOpen }: { on: 'home' | 'plan' | 'study'; onNew: () => void; onOpen: () => void }) {
   return (
     <aside className="side">
       <div className="brand"><div className="mark"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12" /></svg></div><b>cutroom</b></div>
@@ -30,6 +30,7 @@ export function Side({ on, onNew, onOpen }: { on: 'home' | 'plan'; onNew: () => 
       <nav className="nav">
         <a className={on === 'home' ? 'on' : ''} href="#/"><Home {...ic} />Home</a>
         <a className={on === 'plan' ? 'on' : ''} href="#/plan"><NotebookPen {...ic} />Plan a video</a>
+        <a className={on === 'study' ? 'on' : ''} href="#/study"><ScanSearch {...ic} />Study a reel</a>
       </nav>
       {MOCK && <div className="side-foot">Mock data. The server on port 8787 isn’t connected.</div>}
     </aside>

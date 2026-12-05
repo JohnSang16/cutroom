@@ -826,3 +826,35 @@ button.aclip { text-align: left; }
 .exp-sum dd b.est { display: inline; }
 .exp-q { padding: 8px 16px 10px; border-top: 1px solid var(--hair); max-height: 210px; overflow-y: auto; flex: none; display: flex; flex-direction: column; gap: 4px; }
 .exp-bar .pill.lg { height: 34px; padding: 0 26px; }
+
+/* ---------- study a reel (Study.tsx) ---------- */
+.st-steps { list-style: none; margin-top: 24px; display: flex; gap: 22px; color: var(--t3); font-size: 13px; }
+.st-steps li { display: flex; align-items: center; gap: 8px; }
+.st-steps i { width: 6px; height: 6px; border-radius: 50%; background: var(--raised2); }
+.st-steps li.done { color: var(--t2); }
+.st-steps li.done i { background: var(--t2); }
+.st-steps li.active { color: var(--t1); }
+.st-steps li.active i { background: var(--t1); animation: st-pulse 1.2s var(--ease) infinite alternate; }
+@keyframes st-pulse { to { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .st-steps li.active i { animation: none; } }
+.st-out { margin-top: 28px; display: flex; flex-direction: column; gap: 12px; max-width: 900px; }
+.st-meta { display: flex; gap: 14px; align-items: baseline; font-size: 13px; }
+.st-meta a { color: var(--t1); text-decoration: underline; text-decoration-color: var(--hair2); text-underline-offset: 3px; }
+.st-hook .st-quote { font-size: 17px; line-height: 1.45; margin-bottom: 8px; }
+.st-tag { font-size: 11px; font-weight: 400; color: var(--t2); background: var(--raised); border-radius: 999px; padding: 2px 8px; margin-left: 6px; }
+.st-beats, .st-lessons { list-style: none; padding: 0 !important; display: flex; flex-direction: column; gap: 8px; }
+.st-beats li, .st-lessons li { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 10px; font-size: 13.5px; line-height: 1.5; }
+.st-beats li { grid-template-columns: 56px 64px minmax(0, 1fr); }
+.st-beats .tc, .st-lessons .tc, .st-tr .tc { color: var(--t3); font-size: 12px; padding-top: 1px; }
+.st-kind { font-size: 11.5px; color: var(--t2); padding-top: 1px; }
+.st-kind.k-hook, .st-kind.k-peak { color: var(--t1); }
+.st-kind.k-rehook { color: var(--best-t); }
+.st-tr summary { font-size: 13px; font-weight: 500; cursor: default; }
+.st-tr p { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 10px; font-size: 13px; line-height: 1.55; color: var(--t2); margin-top: 6px; }
+.st-tr[open] summary { margin-bottom: 8px; }
+.st-saved { font-size: 12.5px; color: var(--t2); }
+.st-past { margin-top: 36px; max-width: 900px; }
+.st-past h3 { font-size: 13px; font-weight: 500; margin-bottom: 8px; }
+.st-row { display: grid; grid-template-columns: minmax(0, 1fr) 160px 100px 140px; gap: 12px; align-items: center; height: 38px; padding: 0 12px; border-radius: 10px; color: var(--t1); }
+.st-row:hover, .st-row.on { background: var(--panel); }
+.st-row-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
