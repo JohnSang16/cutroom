@@ -940,3 +940,8 @@ button.aclip { text-align: left; }
 .mwave i { flex: 1; background: var(--t2); border-radius: 1px; min-width: 1px; }
 .mrow.is-on .mwave i { background: var(--acc); }
 .madd { flex: none; }
+
+.tl-tools { display: flex; align-items: center; gap: 2px; margin-left: 12px; padding-left: 12px; border-left: 1px solid var(--hair); }
+.tl-tools .ib.lit { color: var(--acc); background: rgba(110, 168, 255, .12); }
+.tl-tools .meta-s { margin-left: 10px; }
+.lanes.blade .vclip { cursor: crosshair; }

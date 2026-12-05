@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, Copy, Eye, EyeOff, Lock, LockOpen, Pencil, Trash2, ZoomIn, ZoomOut } from 'lucide-react'
+import { Check, ChevronDown, Copy, Eye, EyeOff, Lock, LockOpen, MousePointer2, Pencil, Scissors, Trash2, ZoomIn, ZoomOut } from 'lucide-react'
 import { api, brollUrl, coverUrl, type Note, type NoteTrack, type Project } from './api'
 import { cap, fmtShort, fmtTC, seqName, type Cue, type OutWord } from './edl'
 import type { InOut, PanelProps, Selection } from './Editor'
@@ -44,6 +44,7 @@ export default function Timeline(props: Props) {
   const [width, setWidth] = useState(800)
   const [zoom, setZoom] = useState(() => Math.min(12, Math.max(1, Number(new URLSearchParams(location.search).get('z')) || 1)))
   const [locked, setLocked] = useState<Record<string, boolean>>({})
+  const [tool, setTool] = useState<'select' | 'blade'>('select')
   const lastVol = useRef(p.music.volume || 0.12)
   const sfx = p.sfx ?? []
   const notes = p.notes ?? []
@@ -65,6 +66,29 @@ export default function Timeline(props: Props) {
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   })
+
+  // V selection tool, B blade tool (after openreel-video, MIT, Augani)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')) return
+      const k = e.key.toLowerCase()
+      if (k === 'v') setTool('select')
+      if (k === 'b') setTool('blade')
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [])
+
+  /** blade: split clip i at the clicked output time into two clips with the same look */
+  const blade = (i: number) => (e: React.MouseEvent) => {
+    e.stopPropagation()
+    if (locked.v1) return
+    const g = segs[i], r = lanesRef.current!.getBoundingClientRect()
+    const src = g.s + (Math.min(g.oe, Math.max(g.os, (e.clientX - r.left) / pps)) - g.os) * (g.speed ?? 1)
+    if (src - g.s < 0.1 || g.e - src < 0.1) return
+    const at = +src.toFixed(3)
+    patch({ segments: p.segments.flatMap((s, j) => (j === i ? [{ ...s, e: at }, { ...s, s: at, title: undefined }] : [s])) })
+  }
 
   // Delete / Backspace removes the selected sfx chip
   useEffect(() => {
@@ -163,6 +187,13 @@ export default function Timeline(props: Props) {
           {menu && <SeqMenu {...props} onClose={() => setMenu(false)} />}
           <span className="tc tc-now">{fmtTC(time)}</span>
           {tab === 'seq' && (
+            <div className="tl-tools" role="radiogroup" aria-label="Timeline tool">
+              <button className={`ib ${tool === 'select' ? 'lit' : ''}`} role="radio" aria-checked={tool === 'select'} aria-label="Selection tool" title="Selection tool (V)" onClick={() => setTool('select')}><MousePointer2 {...sm} /></button>
+              <button className={`ib ${tool === 'blade' ? 'lit' : ''}`} role="radio" aria-checked={tool === 'blade'} aria-label="Blade tool" title="Blade tool (B): click a video clip to split it" onClick={() => setTool('blade')}><Scissors {...sm} /></button>
+              <span className="meta-s">{segs.length} clips</span>
+            </div>
+          )}
+          {tab === 'seq' && (
             <div className="zoombar">
               <button className="ib xs" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(1, z / 1.5))}><ZoomOut {...sm} /></button>
               <input type="range" className="slider" min={1} max={12} step={0.1} value={zoom} aria-label="Timeline zoom"
@@ -203,7 +234,7 @@ export default function Timeline(props: Props) {
             </div>
 
             <div className="tl-scroll" ref={scroller}>
-              <div className="lanes" ref={lanesRef} style={{ width: inner }} {...drag} title="Alt-click a track, or press N, to pin a note">
+              <div className={`lanes ${tool === 'blade' ? 'blade' : ''}`} ref={lanesRef} style={{ width: inner }} {...drag} title="Alt-click a track, or press N, to pin a note">
                 <div className="rul" style={{ ['--minor' as string]: `${(step / 5) * pps}px` }}>
                   {labels.map((t) => <span key={t} className="tc" style={{ left: x(t) }}>{step < 1 ? `${t.toFixed(1)}s` : fmtShort(t).padStart(5, '0')}</span>)}
                   {notes.map((n) => <i key={n.id} className={`ntick ${n.status}`} style={{ left: x(n.at) }} />)}
@@ -240,7 +271,7 @@ export default function Timeline(props: Props) {
                     const w = Math.max(3, (g.oe - g.os) * pps - 2)
                     return (
                       <button key={i} className={`c vclip ${isSel('segment', i) ? 'sel' : ''}`} style={{ left: x(g.os) + 1, width: w }}
-                        onClick={pick('v1', { kind: 'segment', i })} title={`Clip ${i + 1}, ${Math.round(g.zoom * 100)}%`}>
+                        onClick={tool === 'blade' ? blade(i) : pick('v1', { kind: 'segment', i })} title={`Clip ${i + 1}, ${Math.round(g.zoom * 100)}%`}>
                         <div className="lb">{w > 30 && <>Clip {i + 1}</>}{w > 80 && <span className="zb">{Math.round(g.zoom * 100)}%</span>}</div>
                         <div className="strip" style={{ backgroundImage: strip }} />
                       </button>

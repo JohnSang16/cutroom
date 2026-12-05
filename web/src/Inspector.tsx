@@ -95,10 +95,10 @@ export const KEYS: [string, [string, string[]][]][] = [
     ['Step one frame', ['←', '→']], ['Step one second', ['⇧', '← →']], ['Safe zones', ['G']]]],
   ['Edit', [['Undo', ['⌘', 'Z']], ['Redo', ['⇧', '⌘', 'Z']], ['Cut or keep a word', ['Click']], ['Cut a range of words', ['⇧', 'Click']],
     ['Seek to a word', ['⌘', 'Click']], ['Remove selected sound effect', ['Delete']], ['Clear selection', ['Esc']]]],
-  ['Timeline', [['Mark in', ['I']], ['Mark out', ['O']], ['Fullscreen', ['⇧', '⌘', 'F']], ['Maximize panel', ['`']], ['Pin a note at the playhead', ['N']], ['Pin a note on a track', ['⌥', 'Click']], ['Zoom', ['⌘', 'Scroll']]]],
+  ['Timeline', [['Selection tool', ['V']], ['Blade tool', ['B']], ['Mark in', ['I']], ['Mark out', ['O']], ['Fullscreen', ['⇧', '⌘', 'F']], ['Maximize panel', ['`']], ['Pin a note at the playhead', ['N']], ['Pin a note on a track', ['⌥', 'Click']], ['Zoom', ['⌘', 'Scroll']]]],
   ['Help', [['Show shortcuts', ['?']]]],
 ]
-const SHOWN = ['Play or pause', 'Pause', 'Back 5 seconds', 'Step one frame', 'Mark in', 'Mark out', 'Undo', 'Clear selection', 'Pin a note at the playhead', 'Fullscreen']
+const SHOWN = ['Play or pause', 'Pause', 'Back 5 seconds', 'Step one frame', 'Mark in', 'Mark out', 'Selection tool', 'Blade tool', 'Undo', 'Clear selection', 'Pin a note at the playhead', 'Fullscreen']
 
 /** a collapsible properties group, open state kept per name */
 function Group({ name, children, right }: { name: string; children: ReactNode; right?: ReactNode }) {
