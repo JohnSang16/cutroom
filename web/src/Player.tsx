@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { AlertCircle, ArrowLeftToLine, ArrowRightToLine, Camera, Check, ChevronDown, Frame, Menu, Pause, Play, RotateCw, StepBack, StepForward } from 'lucide-react'
 import { api, MOCK, toast, type Project } from './api'
 import { cap, fmtTC, outToSrc, seqName, type Cue, type OutSeg } from './edl'
+import { clearLive, liveStyle, useLive } from './live'
 import { RenderBar, type InOut, type PatchFn, type RunFn } from './Editor'
 import { MOCK_FRAME } from './mock'
 import Hooks from './Hooks'
@@ -74,11 +75,19 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
   }, [duration, media, p.render?.url])
 
   const seg = segs.find((g) => time >= g.os && time < g.oe)
+  const live = useLive()
+  const liveOn = !MOCK && live && seg && segs[live.i] === seg ? live : null
+  useEffect(() => clearLive, [p.render?.url])  // the new render has the dragged values baked in
+  useEffect(() => {
+    const v = video.current
+    if (v && liveOn?.cur.speed) v.playbackRate = liveOn.cur.speed / (liveOn.base.speed || 1)  // a new src resets it to 1
+  }, [liveOn])
   const cue = cues.find((c) => time >= c.s && time < c.e)
   const title = (p.titles ?? []).find((t) => time >= t.at && time < t.at + t.dur)
   // mock only: the real video is already rendered with the transform baked in
-  const look = seg && { transform: `translate(${((seg.x ?? 0) / 1080) * 100}%, ${((seg.y ?? 0) / 1920) * 100}%) scale(${1.12 * (seg.zoom ?? 1) * (seg.scale ?? 1)}) rotate(${seg.rotation ?? 0}deg)`,
-    opacity: seg.opacity ?? 1, objectFit: seg.fit === 'fit' ? 'contain' as const : 'cover' as const }
+  const mseg = seg && live && segs[live.i] === seg ? { ...seg, ...live.cur } : seg
+  const look = mseg && { transform: `translate(${((mseg.x ?? 0) / 1080) * 100}%, ${((mseg.y ?? 0) / 1920) * 100}%) scale(${1.12 * (mseg.zoom ?? 1) * (mseg.scale ?? 1)}) rotate(${mseg.rotation ?? 0}deg)`,
+    opacity: mseg.opacity ?? 1, objectFit: mseg.fit === 'fit' ? 'contain' as const : 'cover' as const }
   const stop = (e: React.MouseEvent) => e.preventDefault()
   const stage = useRef<HTMLDivElement>(null)
   // ctrl/cmd + wheel (and trackpad pinch) zooms the monitor, like premiere; plain wheel pans when zoomed in
@@ -109,7 +118,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
           {MOCK ? (
             <img className="mock-frame" src={MOCK_FRAME} alt="" style={look || undefined} />
           ) : !p.render?.url ? <div className="frame-empty" /> : (
-            <video ref={video} src={preview ?? p.render.url} playsInline preload="auto"
+            <video ref={video} src={preview ?? p.render.url} playsInline preload="auto" style={liveOn && !preview ? liveStyle(liveOn, seg!) : undefined}
               onLoadedMetadata={(e) => { e.currentTarget.currentTime = resume.current }}
               onEmptied={() => { resume.current = time }} />
           )}

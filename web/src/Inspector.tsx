@@ -3,6 +3,7 @@ import { AudioLines, ChevronDown, Clapperboard, Film, Image, Link2, Music, Scan,
 import { brollUrl, coverUrl, type CaptionAnim, type CleanVoice, type Segment, type Title } from './api'
 import { cap, fmt, fmtTC, seqName, type Cue } from './edl'
 import type { PanelProps, Selection } from './Editor'
+import { setLive, type LiveKey } from './live'
 import EditPanel from './tools/EditPanel'
 import CaptionsPanel, { Seg, Switch } from './tools/CaptionsPanel'
 
@@ -35,8 +36,8 @@ export function Slider({ value, min, max, step, label, format, onCommit, disable
 }
 
 /** Premiere's blue number: drag left/right to scrub, click to type, arrows nudge. shown = value * k */
-export function Num({ value, onCommit, label, step = 1, k = 1, min = -Infinity, max = Infinity, unit = '', digits = 0 }: {
-  value: number; onCommit: (v: number) => void; label: string; step?: number; k?: number; min?: number; max?: number; unit?: string; digits?: number
+export function Num({ value, onCommit, onLive, label, step = 1, k = 1, min = -Infinity, max = Infinity, unit = '', digits = 0 }: {
+  value: number; onCommit: (v: number) => void; onLive?: (v: number) => void; label: string; step?: number; k?: number; min?: number; max?: number; unit?: string; digits?: number
 }) {
   const [v, setV] = useState(value * k)
   const [typing, setTyping] = useState(false)
@@ -57,7 +58,7 @@ export function Num({ value, onCommit, label, step = 1, k = 1, min = -Infinity, 
         if (!d || !e.buttons) return
         const dx = e.clientX - d.x
         if (Math.abs(dx) > 2) d.moved = true
-        if (d.moved) setV(clamp(d.v + dx * step * (e.shiftKey ? 10 : 1)))
+        if (d.moved) { const n = clamp(d.v + dx * step * (e.shiftKey ? 10 : 1)); setV(n); onLive?.(n / k) }
       }}
       onPointerUp={() => { const d = drag.current; drag.current = null; if (!d) return; if (d.moved) commit(v); else setTyping(true) }}
       onKeyDown={(e) => {
@@ -130,6 +131,8 @@ export default function Inspector(props: Props) {
   const fxs = p.sfx ?? []
   const fx = sel?.kind === 'sfx' ? fxs[sel.i] : null
   const moveFx = (d: number) => sel && patch({ sfx: fxs.map((x, i) => (i === sel.i ? { ...x, at: Math.max(0, +(x.at + d).toFixed(3)) } : x)) })
+  // dragging a clip number previews it on the monitor right away (see live.ts), the render follows on release
+  const live = (key: LiveKey, def: number) => (v: number) => g && sel && setLive(sel.i, key, (g[key] as number | undefined) ?? def, v)
   const setSeg = (part: Partial<Segment>) => sel && patch({ segments: p.segments.map((s, i) => (i === sel.i ? { ...s, ...part } : s)) })
   const setTitle = (part: Partial<Title>) => sel && patch({
     titles: titles.map((t, i) => (i === sel.i ? { ...t, ...part } : part.behind ? { ...t, behind: false } : t)),  // one behind-speaker word at a time
@@ -146,7 +149,7 @@ export default function Inspector(props: Props) {
         {g && sel && (
           <>
             <Head icon={<div className="th" style={{ backgroundImage: p.render ? `url("${coverUrl(p)}")` : undefined }} />}
-              name={`Clip ${sel.i + 1}`} meta={`V1, ${fmtTC(g.os)}, ${(g.e - g.s).toFixed(1)}s`} />
+              name={`Clip ${sel.i + 1}`} meta={`V1, ${fmtTC(g.os)}, ${(g.oe - g.os).toFixed(1)}s`} />
             <Group name="Clip transform">
               <div className="fillfit" role="radiogroup" aria-label="Fill or fit">
                 {(['fill', 'fit'] as const).map((f) => (
@@ -155,10 +158,11 @@ export default function Inspector(props: Props) {
                   </button>
                 ))}
               </div>
-              <Row k="Position"><Num label="Position X" value={g.x ?? 0} unit=" X" onCommit={(x) => setSeg({ x })} /><Num label="Position Y" value={g.y ?? 0} unit=" Y" onCommit={(y) => setSeg({ y })} /></Row>
-              <Row k="Scale"><Num label="Scale" value={g.scale ?? 1} k={100} min={10} max={400} unit=" %" onCommit={(scale) => setSeg({ scale })} /><Link2 size={13} strokeWidth={1.5} className="linked" aria-label="Width and height linked" /></Row>
-              <Row k="Rotation"><Num label="Rotation" value={g.rotation ?? 0} min={-180} max={180} unit=" °" onCommit={(rotation) => setSeg({ rotation })} /></Row>
-              <Row k="Opacity"><Num label="Opacity" value={g.opacity ?? 1} k={100} min={0} max={100} unit=" %" onCommit={(opacity) => setSeg({ opacity })} /></Row>
+              <Row k="Position"><Num label="Position X" value={g.x ?? 0} onLive={live('x', 0)} unit=" X" onCommit={(x) => setSeg({ x })} /><Num label="Position Y" value={g.y ?? 0} onLive={live('y', 0)} unit=" Y" onCommit={(y) => setSeg({ y })} /></Row>
+              <Row k="Scale"><Num label="Scale" value={g.scale ?? 1} onLive={live('scale', 1)} k={100} min={10} max={400} unit=" %" onCommit={(scale) => setSeg({ scale })} /><Link2 size={13} strokeWidth={1.5} className="linked" aria-label="Width and height linked" /></Row>
+              <Row k="Rotation"><Num label="Rotation" value={g.rotation ?? 0} onLive={live('rotation', 0)} min={-180} max={180} unit=" °" onCommit={(rotation) => setSeg({ rotation })} /></Row>
+              <Row k="Opacity"><Num label="Opacity" value={g.opacity ?? 1} onLive={live('opacity', 1)} k={100} min={0} max={100} unit=" %" onCommit={(opacity) => setSeg({ opacity })} /></Row>
+              <Row k="Speed"><Num label="Speed" value={g.speed ?? 1} k={100} min={25} max={400} unit=" %" onLive={live('speed', 1)} onCommit={(speed) => setSeg({ speed })} /></Row>
               <Row k="Punch in"><Num label="Punch-in zoom" value={Math.max(1, g.zoom)} k={100} min={100} max={150} unit=" %" onCommit={(zoom) => setSeg({ zoom })} /></Row>
             </Group>
             <Group name="Layout">

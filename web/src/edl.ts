@@ -4,23 +4,26 @@ export interface OutSeg extends Segment { os: number; oe: number }
 export interface OutWord extends Word { os: number; oe: number }
 export interface Cue { s: number; e: number; text: string }
 
-/** segments are source ranges in output order; lay them end to end */
+/** segment playback speed, 0.25..4 like the server's cuts.speed */
+export const speedOf = (g: Segment) => Math.min(4, Math.max(0.25, g.speed || 1))
+
+/** segments are source ranges in output order; lay them end to end (source length / speed each) */
 export function outSegments(segs: Segment[]): OutSeg[] {
   let t = 0
   return segs.map((g) => {
     const os = t
-    t += Math.max(0, g.e - g.s)
+    t += Math.max(0, g.e - g.s) / speedOf(g)
     return { ...g, os, oe: t }
   })
 }
 
 export function srcToOut(t: number, segs: OutSeg[]): number | null {
-  for (const g of segs) if (t >= g.s && t <= g.e) return g.os + (t - g.s)
+  for (const g of segs) if (t >= g.s && t <= g.e) return g.os + (t - g.s) / speedOf(g)
   return null
 }
 
 export function outToSrc(t: number, segs: OutSeg[]): number {
-  for (const g of segs) if (t >= g.os && t <= g.oe) return g.s + (t - g.os)
+  for (const g of segs) if (t >= g.os && t <= g.oe) return g.s + (t - g.os) * speedOf(g)
   return segs.length ? segs[segs.length - 1].e : t
 }
 
@@ -31,7 +34,8 @@ export function outWords(words: Word[], segs: OutSeg[]): OutWord[] {
     if (!w.kept) continue
     const os = srcToOut(w.s, segs)
     if (os == null) continue
-    out.push({ ...w, os, oe: os + (w.e - w.s) })
+    const g = segs.find((x) => w.s >= x.s && w.s <= x.e)!
+    out.push({ ...w, os, oe: os + (w.e - w.s) / speedOf(g) })
   }
   return out
 }
