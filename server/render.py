@@ -178,6 +178,56 @@ def headline_windows(p, spans):
     return out
 
 
+def title_of(t):
+    """titles[] entry -> {text, a, b (output s), x, y (px nudge), anim, behind}."""
+    a = num(t.get("at"))
+    return {"text": str(t["text"]).strip(), "a": a, "b": a + num(t.get("dur"), 3.0), "x": num(t.get("x")), "y": num(t.get("y")),
+            "anim": t.get("animation") if t.get("animation") in caption_track.ANIMATIONS else "none", "behind": bool(t.get("behind"))}
+
+
+BEHIND_Y = 0.3  # giant word center, a third down: the speaker's head covers part of it
+
+
+def behind_png(text, dx, dy, cache_dir: Path):
+    """Full frame RGBA: the title as one giant white uppercase line, fit to 94% of the width."""
+    text = text.upper()
+    path = cache_dir / ("b" + hashlib.md5(f"{text}|{dx}|{dy}".encode()).hexdigest()[:16] + ".png")
+    if path.exists():
+        return path
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    size = 560
+    while size > 120 and font(size).getlength(text) > W * 0.94:
+        size -= 20
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(img).text((W / 2 + dx, H * BEHIND_Y + dy), text, font=font(size), anchor="mm", fill="white")
+    img.save(path)
+    return path
+
+
+def plan_behind(titles, spans, segs, src, data):
+    """Which full segments draw a behind title: {k: (matte, png, local from, local to)}. A title that touches a split
+    segment, overlaps another behind title, or has no person matte is left undrawn (it falls back to a headline)."""
+    out = {}
+    for t in titles:
+        if not t["behind"]:
+            continue
+        ov = [k for k, (a, b, _) in enumerate(spans) if min(b, t["b"]) - max(a, t["a"]) > 0.01]
+        if not ov or any(spans[k][2] or k in out for k in ov):
+            continue
+        try:
+            mattes = {k: face_.segment_matte(src, segs[k]["s"], segs[k]["e"], cache_dir=data / "cache" / "mattes") for k in ov}
+        except Exception as e:
+            print("behind title fallback:", e)
+            continue
+        if all(mattes.values()):
+            png = behind_png(t["text"], t["x"], t["y"], data / "cache" / "headlines")
+            for k in ov:
+                a0 = spans[k][0]
+                out[k] = (mattes[k], png, max(t["a"], a0) - a0, min(t["b"], spans[k][1]) - a0)
+            t["drawn"] = True
+    return out
+
+
 def cover_center_crop(img: Image.Image):
     s = max(W / img.width, H / img.height)
     img = img.resize((round(img.width * s), round(img.height * s)), Image.LANCZOS)
@@ -275,8 +325,12 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, 
     sw, sh = int(p["source"].get("width") or W), int(p["source"].get("height") or H)
     face = source_face(src, p["source"].get("duration") or segs[-1]["e"])
 
+    titles = [title_of(t) for t in p.get("titles") or [] if str(t.get("text") or "").strip()]
+    behind = plan_behind(titles, spans, segs, src, data)  # seg k -> (matte, png, local from, local to)
+
     for k, g in enumerate(segs):
         args += ["-ss", f"{g['s']:.3f}", "-t", f"{g['e'] - g['s']:.3f}", "-i", str(src)]
+        vk = f"pre{k}" if k in behind else f"v{k}"
         if spans[k][2]:
             cw, ch = BOT_CARD[2], BOT_CARD[3]
             fi, nf = n + nf, nf + 1
@@ -291,10 +345,21 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, 
                           f"setsar=1,fps={FPS},pad={W}:{H}:{BOT_CARD[0]}:{BOT_CARD[1]}:black[sp{k}]")
             fc.append(f"[sp{k}][{fi}:v]overlay=0:0:shortest=1,setsar=1,format=yuv420p[v{k}]")
         elif has_xform(g):
-            fc += place(f"{k}:v", g, sw, sh, W, H, g["zoom"], g["e"] - g["s"], f"v{k}")
+            fc += place(f"{k}:v", g, sw, sh, W, H, g["zoom"], g["e"] - g["s"], vk)
         else:
             zw, zh = round(W * g["zoom"] / 2) * 2, round(H * g["zoom"] / 2) * 2
-            fc.append(f"[{k}:v]scale={zw}:{zh}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps={FPS},format=yuv420p[v{k}]")
+            fc.append(f"[{k}:v]scale={zw}:{zh}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps={FPS},format=yuv420p[{vk}]")
+        if k in behind:  # giant word between the background and the person cut out by the matte (same geometry chain)
+            matte, png, lo, hi = behind[k]
+            mi, ti, nf = n + nf, n + nf + 1, nf + 2
+            frames += ["-i", str(matte), "-loop", "1", "-framerate", str(FPS), "-t", f"{g['e'] - g['s']:.3f}", "-i", str(png)]
+            if has_xform(g):
+                fc += place(f"{mi}:v", g, sw, sh, W, H, g["zoom"], g["e"] - g["s"], f"m{k}", matte=True)
+            else:
+                fc.append(f"[{mi}:v]scale={zw}:{zh}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps={FPS},format=gray[m{k}]")
+            en = f"between(t,{lo:.3f},{hi:.3f})"
+            fc += [f"[pre{k}]split[bg{k}][fg{k}]", f"[bg{k}][{ti}:v]overlay=0:0:enable='{en}'[bt{k}]",
+                   f"[fg{k}][m{k}]alphamerge[fa{k}]", f"[bt{k}][fa{k}]overlay=0:0:enable='{en}',format=yuv420p[v{k}]"]
         fc.append(f"[{k}:a]aresample=48000,aformat=channel_layouts=stereo[a{k}]")
     args += frames
     fc.append("".join(f"[v{k}][a{k}]" for k in range(n)) + f"concat=n={n}:v=1:a=1[vc][ac]")
@@ -339,17 +404,25 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, 
             fc.append(f"[bf{k}]nullsink")
         idx += 2
 
-    # headlines: segment titles, then p.titles on top (a title window hides the segment headline under it)
-    titles = [(str(t["text"]), float(t["at"]), float(t["at"]) + float(t.get("dur", 3.0))) for t in p.get("titles") or [] if t.get("text")]
-    tw_ = [(a, b) for _, a, b in titles]
+    # headlines: segment titles, then p.titles on top (a title window hides the segment headline under it).
+    # behind titles drawn in the segment chain are skipped here; ones that couldn't be (split, no matte) draw as headlines
+    tw_ = [(t["a"], t["b"]) for t in titles]
     for k, (text, a, b) in enumerate(headline_windows(p, spans)):
         en = f"between(t,{a:.3f},{b:.3f})" + (f"*not({enable(tw_)})" if tw_ else "")
         args += ["-i", str(headline_png(text, data / "cache" / "headlines"))]
         fc.append(f"[{v}][{idx}:v]overlay=x=(W-w)/2:y='max(40,{HEAD_Y}-h/2)':enable='{en}'[vh{k}]")
         v, idx = f"vh{k}", idx + 1
-    for k, (text, a, b) in enumerate(titles):
-        args += ["-i", str(headline_png(text, data / "cache" / "headlines"))]
-        fc.append(f"[{v}][{idx}:v]overlay=x=(W-w)/2:y='max(40,{HEAD_Y}-h/2)':enable='between(t,{a:.3f},{b:.3f})'[vtt{k}]")
+    for k, t in enumerate(t for t in titles if not t.get("drawn")):
+        png, a, b = headline_png(t["text"], data / "cache" / "headlines"), t["a"], t["b"]
+        pos = f"x=(W-w)/2+{t['x']:g}:y='max(40,{HEAD_Y}-h/2)+{t['y']:g}'"
+        if t["anim"] in ("pop", "bounce", "fade"):
+            clip = caption_track.anim_clip(png, t["anim"], b - a, png.with_name(f"{png.stem}_{t['anim']}_{b - a:.2f}.mov"), FPS)
+            args += ["-i", str(clip)]
+            fc.append(f"[{idx}:v]setpts=PTS-STARTPTS+{a:.3f}/TB[tc{k}]")
+            fc.append(f"[{v}][tc{k}]overlay={pos}:eof_action=pass:enable='between(t,{a:.3f},{b:.3f})'[vtt{k}]")
+        else:
+            args += ["-i", str(png)]
+            fc.append(f"[{v}][{idx}:v]overlay={pos}:enable='between(t,{a:.3f},{b:.3f})'[vtt{k}]")
         v, idx = f"vtt{k}", idx + 1
 
     cap = p.get("captions") or {}

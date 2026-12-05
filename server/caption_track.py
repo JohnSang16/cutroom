@@ -8,6 +8,7 @@ Only the band holding the text is rendered (W x band_h), not the full frame. One
 by ffmpeg's concat demuxer with durations, so cost is ~PNG count, not frame count."""
 import hashlib
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -220,6 +221,29 @@ def render_track(cues, total, style=None, out=None, W=1080, H=1920, fps=30, work
     if r.returncode:
         raise RuntimeError(r.stderr[-800:])
     return out, y_top
+
+
+def anim_clip(png, anim, dur, out, fps=30):
+    """A still PNG (title) as a qtrle alpha clip `dur` long that enters with `anim` (pop/bounce/fade). Cached by name."""
+    out = Path(out)
+    if out.exists():
+        return out
+    work = Path(tempfile.mkdtemp(prefix="titleanim_"))
+    base, lines = Image.open(png).convert("RGBA"), []
+    curve = entry_curve(anim, fps)[:int(dur * fps)]
+    for f, (sc, al) in enumerate(curve):
+        _anim_frame(base, sc, al).save(work / f"a{f:02d}.png", compress_level=1)
+        lines.append(f"file '{work / f'a{f:02d}.png'}'\nduration {1 / fps:.4f}")
+    lines += [f"file '{png}'\nduration {max(dur - len(curve) / fps, 1 / fps):.4f}", f"file '{png}'"]
+    (work / "list.txt").write_text("\n".join(lines) + "\n")
+    part = out.with_name(f".{out.stem}.{os.getpid()}.tmp.mov")
+    r = subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(work / "list.txt"),
+                        "-vf", f"fps={fps},format=argb", "-t", f"{dur:.3f}", "-c:v", "qtrle", str(part)], capture_output=True, text=True)
+    shutil.rmtree(work, ignore_errors=True)
+    if r.returncode:
+        raise RuntimeError(r.stderr[-800:])
+    part.replace(out)
+    return out
 
 
 def overlay_args(track, y_top, vin, idx, vout=None):

@@ -428,8 +428,7 @@ def apply_patch(p, patch):
             p["segments"] = [seg_look({"s": float(g["s"]), "e": float(g["e"]), "zoom": float(g.get("zoom", 1.0))}, g) for g in segs]
         render_needed = True
     if isinstance(patch.get("titles"), list):
-        p["titles"] = [{"at": float(t.get("at", 0)), "dur": float(t.get("dur", 3.0)), "text": str(t["text"]).strip()}
-                       for t in patch["titles"] if isinstance(t, dict) and str(t.get("text") or "").strip()]
+        p["titles"] = clean_titles(patch["titles"])
         render_needed = True
     if isinstance(patch.get("style_sheet"), str) and patch["style_sheet"] != p.get("style_sheet"):
         knobs = style_knobs(patch["style_sheet"])
@@ -456,6 +455,26 @@ def apply_patch(p, patch):
         structure.auto_layout(p["segments"], p["structure"]["sections"], p["words"], p.get("broll"))
         p["sfx"] = structure.auto_sfx(p, sfx_durs())  # ponytail: a recut re-places sfx, hand edits to sfx are lost
     return render_needed
+
+
+def clean_titles(ts):
+    """titles patch -> stored list. x/y/animation/behind only kept when set; at most one behind title on screen at a
+    time (a later overlapping one loses behind)."""
+    import caption_track
+    out = []
+    for t in ts:
+        if not isinstance(t, dict) or not str(t.get("text") or "").strip():
+            continue
+        x = {"at": float(t.get("at", 0)), "dur": float(t.get("dur", 3.0)), "text": str(t["text"]).strip()}
+        for k in ("x", "y"):
+            if render.num(t.get(k)):
+                x[k] = render.num(t.get(k))
+        if t.get("animation") in caption_track.ANIMATIONS and t["animation"] != "none":
+            x["animation"] = t["animation"]
+        if t.get("behind") and not any(o.get("behind") and o["at"] < x["at"] + x["dur"] and x["at"] < o["at"] + o["dur"] for o in out):
+            x["behind"] = True
+        out.append(x)
+    return out
 
 
 def clean_note(n):

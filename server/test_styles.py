@@ -52,3 +52,10 @@ assert "rotate" not in pl.seg_look(cur, {"scale": 1.0}) and "scale" not in cur
 fl = render.place("0:v", {"fit": "fit", "rotation": 90, "opacity": 0.5, "x": 10}, 1920, 1080, 1080, 1920, 1.0, 2.0, "v0")
 assert "scale=1080:608" in fl[0] and "rotate=1.570796" in fl[0] and "aa=0.500" in fl[0] and "(W-w)/2+10.0" in fl[2], fl
 print("xform ok")
+
+# titles: nudge/animation/behind kept only when set, one behind at a time
+ts = pl.clean_titles([{"at": 1, "dur": 3, "text": "BIG", "behind": True, "animation": "pop", "x": 0},
+                      {"at": 2, "dur": 2, "text": "two", "behind": True, "y": -40, "animation": "spin"}, {"text": " "}])
+assert ts == [{"at": 1.0, "dur": 3.0, "text": "BIG", "animation": "pop", "behind": True}, {"at": 2.0, "dur": 2.0, "text": "two", "y": -40.0}], ts
+assert render.title_of({"text": "a", "at": 2})["b"] == 5.0 and render.title_of({"text": "a", "animation": "x"})["anim"] == "none"
+print("titles ok")

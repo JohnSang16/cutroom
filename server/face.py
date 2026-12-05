@@ -34,6 +34,78 @@ for p in CommandLine.arguments.dropFirst() {
 """
 
 
+MATTE_SRC = """import Vision
+import CoreImage
+import Foundation
+let req = VNGeneratePersonSegmentationRequest()
+req.qualityLevel = .balanced
+req.outputPixelFormat = kCVPixelFormatType_OneComponent8
+let ctx = CIContext()
+let gray = CGColorSpaceCreateDeviceGray()
+let a = Array(CommandLine.arguments.dropFirst())
+var i = 0
+while i + 1 < a.count {
+    let inp = URL(fileURLWithPath: a[i]), out = URL(fileURLWithPath: a[i + 1])
+    var ok = false
+    if let src = CIImage(contentsOf: inp), (try? VNImageRequestHandler(url: inp, options: [:]).perform([req])) != nil,
+       let r = req.results?.first {
+        let m = CIImage(cvPixelBuffer: r.pixelBuffer)
+        let sc = m.transformed(by: CGAffineTransform(scaleX: src.extent.width / m.extent.width, y: src.extent.height / m.extent.height))
+        ok = (try? ctx.writePNGRepresentation(of: sc, to: out, format: .L8, colorSpace: gray)) != nil
+    }
+    print(ok ? "1" : "0")
+    i += 2
+}
+"""
+
+
+def _exe(src, name):
+    CACHE.mkdir(parents=True, exist_ok=True)
+    exe = CACHE / (name + "_" + hashlib.md5(src.encode()).hexdigest()[:8])
+    with _compile_lock:
+        if not exe.exists():
+            _compile(exe, src)
+    return exe
+
+
+def segment_matte(video, s, e, fps=15, cache_dir=None):
+    """Person matte for source [s, e] as a gray ffv1 .mkv (same aspect as the video, 540 wide, `fps`), via Vision person
+    segmentation. Cached per (video, mtime, s, e). None when segmentation fails or finds nobody."""
+    video = Path(video)
+    cache_dir = Path(cache_dir or CACHE / "mattes")
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    key = hashlib.md5(f"{video.resolve()}|{video.stat().st_mtime}|{s:.3f}|{e:.3f}|{fps}".encode()).hexdigest()[:20]
+    out, miss = cache_dir / f"{key}.mkv", cache_dir / f"{key}.none"
+    if out.exists():
+        return out
+    if miss.exists():
+        return None
+    tmp = Path(tempfile.mkdtemp(prefix="matte_"))
+    try:
+        subprocess.run([FFMPEG, "-v", "error", "-y", "-ss", f"{s:.3f}", "-t", f"{e - s:.3f}", "-i", str(video),
+                        "-vf", f"fps={fps},scale=540:-2", "-q:v", "3", str(tmp / "f_%04d.jpg")], check=True)
+        frames = sorted(tmp.glob("f_*.jpg"))
+        args = [str(x) for f in frames for x in (f, f.with_name("m" + f.name[1:-4] + ".png"))]
+        res = subprocess.run([str(_exe(MATTE_SRC, "matte")), *args], capture_output=True, text=True, timeout=600).stdout.split()
+        mattes = sorted(tmp.glob("m_*.png"))
+        if not frames or res.count("1") < len(frames) or len(mattes) < len(frames):
+            raise RuntimeError(f"segmentation failed on {res.count('0')} of {len(frames)} frames")
+        from PIL import Image, ImageStat
+        if max(ImageStat.Stat(Image.open(m)).mean[0] for m in mattes[::max(1, len(mattes) // 5)]) < 8:
+            raise RuntimeError("no person found")
+        part = out.with_name(f".{out.name}.tmp.mkv")
+        subprocess.run([FFMPEG, "-v", "error", "-y", "-framerate", str(fps), "-i", str(tmp / "m_%04d.png"),
+                        "-c:v", "ffv1", "-pix_fmt", "gray", str(part)], check=True)
+        part.replace(out)
+        return out
+    except Exception as ex:  # ponytail: a failure is remembered per segment, delete data/cache/mattes to retry
+        print("person matte failed:", ex)
+        miss.write_text(str(ex))
+        return None
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def _detect_pyobjc(paths):
     import Quartz  # noqa: F401  (pyobjc-framework-Quartz comes with Vision)
     import Vision
@@ -56,21 +128,17 @@ _compile_lock = threading.Lock()
 
 
 def _detect_swift(paths):
-    CACHE.mkdir(parents=True, exist_ok=True)
-    exe = CACHE / ("facedetect_" + hashlib.md5(SWIFT_SRC.encode()).hexdigest()[:8])
-    with _compile_lock:
-        if not exe.exists():
-            _compile(exe)
+    exe = _exe(SWIFT_SRC, "facedetect")
     if not paths:
         return []
     out = subprocess.run([str(exe), *map(str, paths)], capture_output=True, text=True, check=True).stdout.splitlines()
     return [tuple(map(float, ln.split(","))) if ln.strip() else None for ln in out]
 
 
-def _compile(exe):
+def _compile(exe, code=SWIFT_SRC):
     """swiftc once (~18s), into a temp name first so a killed compile never leaves a half-written exe."""
     src, tmp = CACHE / (exe.name + ".swift"), exe.with_name(exe.name + ".tmp")
-    src.write_text(SWIFT_SRC)
+    src.write_text(code)
     r = subprocess.run(["swiftc", "-O", str(src), "-o", str(tmp)], capture_output=True, text=True)
     if r.returncode:
         raise RuntimeError("swiftc failed: " + r.stderr[-500:])
@@ -186,4 +254,8 @@ if __name__ == "__main__":
     # synthetic: face low in frame forces caption above; high face leaves preferred
     assert caption_safe_y((0.5, 0.78, 0.3, 0.2), 1920, 230) < 0.78 * 1920 - 0.1 * 1920
     assert caption_safe_y((0.5, 0.3, 0.3, 0.2), 1920, 230) == int(1920 * 0.78)
+    s = time.time(); m = segment_matte(src, 1.0, 2.0, cache_dir=src.parent / "mattes"); t1 = time.time() - s
+    s = time.time(); assert segment_matte(src, 1.0, 2.0, cache_dir=src.parent / "mattes") == m; t2 = time.time() - s
+    print("matte", m, "first", round(t1, 2), "s cached", round(t2, 4), "s")
+    assert m and m.stat().st_size > 1000
     print("face ok")
