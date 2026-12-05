@@ -129,7 +129,7 @@ The patch is a partial project.json. Allowed keys only:
 - "titles": full replacement list [{{"at": <OUTPUT seconds>, "dur": <seconds, default 3>, "text": "<Title Case headline>"}}]
   headlines independent of segments, e.g. "add a rehook headline at 0:24". Keep existing ones unless asked to remove them.
 - "sfx": full replacement list [{{"at": <OUTPUT seconds>, "name": "<name from sfx list>", "gain_db": <default -14>}}]
-  keep the existing ones unless asked to change them. a riser should END on its beat, so at = beat - its length. follow the sfx rubric.
+  keep the existing ones unless asked to change them. a riser should END on its beat, so at = beat - its peak time (listed below). follow the sfx rubric.
 - "approved_variant": "<variant id>"  (hook variants: makes that hook the main one and approves it for export,
   e.g. "make variant 2 the main one" -> "v2". Variant ids and scores are in "variants".)
 - "hook", "name": strings
@@ -150,7 +150,7 @@ Retention rubric (use it when the user asks about hooks, rehooks, pacing or stru
 Sound effects rubric:
 {sfx_rubric()}
 
-Sfx available (name|category, riser is 2s): {json.dumps([f"{x['name']}|{x['category']}" for x in sfx or []])}
+Sfx available (name|category|role|length s|peak s, the peak is when it hits): {json.dumps([f"{x['name']}|{x['category']}|{x.get('role')}|{x.get('dur')}|{x.get('peak')}" for x in sfx or []])}
 
 Style sheets available: {json.dumps(sorted(sheets))}
 {sheet_block}

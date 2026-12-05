@@ -277,6 +277,42 @@ def auto_sfx(p, cat=None, hints=(), voice=None, under=None, rate=SFX_RATE):
         turn[n] = turn.get(n, 0) + 1
         t += peak(n) - peak(name)  # a variant peaks elsewhere: keep the peak on the event
         out.append({"at": round(max(0.0, t), 3), "name": name, "gain_db": sfx_gain(cat.get(name), voice, under)})
+    return sorted(out + title_sfx(p.get("titles"), cat, voice), key=lambda x: x["at"])
+
+
+PAIRED = {"typewriter": ("apple-phone-typing", -0.03), "squeeze": ("grip", 0.085),  # docs/text-animations.md:
+          "stretch": ("monitor-character-display", -0.04), "flicker": ("glitch-3", 0.0)}  # (sound, offset from the text)
+KEYS = tuple(f"key-{k}" for k in range(1, 9))
+
+
+def title_sfx(titles, cat=None, voice=None):
+    """The sound each letter animated title is paired with, marked pair: true (outside the density cap, replaced
+    whenever titles change). Typed text (typewriter) also gets one ui/key-N click per later word, rotating keys;
+    stretch gets another display beep run every 4 letters. Sounds missing from cat are skipped (no cat = keep all)."""
+    import caption_track as ct
+    have = (lambda n: n in cat) if cat else (lambda n: True)
+    out, key = [], 0
+    for t in titles or []:
+        anim, text = t.get("animation"), str(t.get("text") or "")
+        if anim not in PAIRED:
+            continue
+        at, dur = float(t.get("at", 0)), float(t.get("dur", 3.0))
+        n = len(text.replace(" ", ""))
+        k = max(1.0, ct.letter_len(anim, n) / (0.8 * dur))  # same speed up as the render (caption_track.anim_clip)
+        name, off = PAIRED[anim]
+        hits = [(name, at + off)]
+        if anim == "typewriter":
+            first = 0
+            for w in text.split()[:-1]:
+                first += len(w)
+                keys = [x for x in KEYS if have(x)]
+                if keys:
+                    hits.append((keys[key % len(keys)], at + first * ct.TYPE_PER / k))
+                    key += 1
+        if anim == "stretch":
+            hits += [(name, at + ct.stretch_start(j) / k + off) for j in range(4, n, 4)]
+        out += [{"at": round(max(0.0, x), 3), "name": nm, "gain_db": sfx_gain((cat or {}).get(nm), voice), "pair": True}
+                for nm, x in hits if have(nm)]
     return out
 
 
@@ -394,4 +430,13 @@ if __name__ == "__main__":
     assert sum(f["name"] in MEME_SFX for f in auto_sfx({**p_, "music": {"mood": "funny"}}, None, mh)) <= 2
     dense = cap_sfx([("whoosh", k * 0.5) for k in range(200)], 100)
     assert len(dense) <= 9 and [n for n, _ in cap_sfx([("whoosh", 1.0), ("impact", 1.5)], 10)] == ["impact"], dense
+    # paired title sounds: typewriter = typing + one key per later word, stretch beeps every 4 letters, others one sound
+    ts = [{"at": 2.0, "dur": 3.0, "text": "type this out", "animation": "typewriter"}, {"at": 8.0, "text": "Stretching", "animation": "stretch"},
+          {"at": 12.0, "text": "Text", "animation": "squeeze"}, {"at": 15.0, "text": "x", "animation": "pop"}]
+    px = title_sfx(ts)
+    assert [x["name"] for x in px] == ["apple-phone-typing", "key-1", "key-2", "monitor-character-display", "monitor-character-display",
+                                      "monitor-character-display", "grip"], px
+    assert px[0]["at"] == 1.97 and abs(px[1]["at"] - (2.0 + 4 * 0.166)) < 1e-3 and px[-1]["at"] == 12.085 and all(x["pair"] for x in px), px
+    assert title_sfx(ts, {"grip": {"role": "ui", "lufs": -20.0, "peak": 0, "dur": 0.6}}, -15.0) == [{"at": 12.085, "name": "grip", "gain_db": -9.0, "pair": True}]
+    assert any(x.get("pair") for x in auto_sfx({**p_, "titles": ts[2:3]}, None))
     print("structure ok")

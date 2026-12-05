@@ -60,7 +60,7 @@ def _font(st, size):
 def _frame(words, active, st, W, band_h):
     """One RGBA band: words on one line, ink centered on (cx, band middle), word `active` in the highlight color.
     st["active_scale"] (karaoke) draws the active word that much bigger, on the same baseline."""
-    txt = [w.upper() if st["upper"] else w.lower() for w in words]
+    txt = [w if st["upper"] is None else w.upper() if st["upper"] else w.lower() for w in words]  # upper None keeps case
     line, size, sw = " ".join(txt), st["size"], st["stroke"]
     big = float(st.get("active_scale") or 1.0) if active is not None else 1.0
     while True:
@@ -91,7 +91,9 @@ def _frame(words, active, st, W, band_h):
     return img
 
 
-ANIMATIONS = ("none", "pop", "bounce", "fade", "karaoke")
+LETTER_ANIMS = ("typewriter", "squeeze", "stretch", "flicker")  # docs/text-animations.md, per letter, relaid out per frame
+ANIMATIONS = ("none", "pop", "bounce", "fade", "karaoke") + LETTER_ANIMS
+TYPE_STEP, TYPE_PER = 0.066, 0.166  # typewriter: glyph swap tick, time per letter slot
 SPRINGS = {"pop": (0.75, 12, 200), "bounce": (0.45, 8, 180)}  # (start scale, damping, stiffness), mass 1
 FADE = 0.2
 
@@ -115,6 +117,123 @@ def entry_curve(anim, fps):
     vals = [a + (1 - a) * spring(f / fps, c, k) for f in range(int(fps * 1.5))]
     n = max((f for f, v in enumerate(vals) if abs(v - 1) >= 0.004), default=-1) + 1
     return [(v, 1.0) for v in vals[:n]]
+
+
+def _letters(words, st):
+    """Final layout of a cue as letters: [(char, x origin, word index)], plus font, baseline, size, stroke."""
+    txt = [w if st["upper"] is None else w.upper() if st["upper"] else w.lower() for w in words]
+    return txt
+
+
+def letter_len(anim, n):
+    """Seconds a letter animation needs for n letters (spaces excluded)."""
+    if anim == "typewriter":
+        return n * TYPE_PER
+    if anim == "squeeze":
+        return 0.82
+    if anim == "stretch":
+        return stretch_start(n - 1) + 0.4
+    return 1.4 if anim == "flicker" else 0.0
+
+
+def stretch_start(i):
+    return 0.0 if i <= 0 else i * 0.1 - 0.033  # 0, 67, 167, 267 ms like the reel
+
+
+def _flicker_walk(i, seed):
+    """Per letter opacity plateaus: a new target every 100 to 200 ms on an upward envelope, eased over 66 ms."""
+    import random
+    r, t, pts = random.Random(seed * 1009 + i), 0.0, [(0.0, 0.0)]
+    while t < 1.4:
+        t += r.uniform(0.1, 0.2)
+        pts.append((min(t, 1.4), 1.0 if t >= 1.4 else min(1.0, max(0.0, t / 1.4 + r.uniform(-0.3, 0.1)))))
+    return pts
+
+
+def letter_state(anim, i, n, t, seed=0):
+    """-> (alpha, scale_x, scale_y, glyph or None for the real letter), or None while hidden. i = letter index."""
+    if anim == "typewriter":
+        start = i * TYPE_PER
+        if t < start:
+            return None
+        if t >= start + TYPE_PER:
+            return (1.0, 1.0, 1.0, None)
+        step = int((t - start) / TYPE_STEP)
+        import random
+        g = random.Random(seed * 7919 + i * 31 + step).choice("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
+        return ((0.4, 0.7, 1.0)[min(step, 2)], 1.0, 1.0, g)
+    if anim == "squeeze":
+        return (min(1.0, (t + 1 / 30) / 0.066), 1.0, 1.0, None)
+    if anim == "stretch":
+        st0 = stretch_start(i)
+        if t < st0:
+            return None
+        u = (t - st0) / 0.4
+        e = 1 - 2 ** (-10 * u) if u < 1 else 1.0
+        drop = i % 4 != 1 and st0 + 0.3 <= t < st0 + 0.3 + 0.066  # the monitor flicker after it lands
+        return (0.35 if drop else 1.0, 1 + 2.5 * (1 - e), 1 - 0.28 * (1 - e), None)
+    if anim == "flicker":
+        if t >= 1.4:
+            return (1.0, 1.0, 1.0, None)
+        pts = _flicker_walk(i, seed)
+        k = max(j for j, (pt, _) in enumerate(pts) if pt <= t)
+        a0 = pts[k - 1][1] if k else 0.0
+        return (a0 + (pts[k][1] - a0) * min(1.0, (t - pts[k][0]) / 0.066), 1.0, 1.0, None)
+    return (1.0, 1.0, 1.0, None)
+
+
+def letter_frame(words, active, st, W, band_h, anim, t):
+    """One band of a per letter animation at t seconds after the cue (or title) appears: same final layout as _frame,
+    each letter drawn on its own with its alpha, stretch and stand in glyph."""
+    txt = _letters(words, st)
+    line, size, sw = " ".join(txt), st["size"], st["stroke"]
+    while True:
+        f = _font(st, size)
+        l, tp, r, b = f.getbbox(line, stroke_width=sw, anchor="ls")
+        if r - l <= W * st["max_w"] or size <= 40:
+            break
+        size -= 4
+    cx = st["cx"] if st.get("cx") is not None else W / 2
+    x0, base = cx - (r - l) / 2 - l, band_h / 2 - (tp + b) / 2
+    chars = [(c, x0 + f.getlength(line[:k]), line[:k].count(" ")) for k, c in enumerate(line) if c != " "]
+    n = len(chars)
+    extra = 125 * size / 240 * (1 - min(1.0, (t + 1 / 30) / 0.82)) ** 2.8 if anim == "squeeze" else 0.0
+    cap_mid = base + f.getbbox("H", anchor="ls")[1] / 2
+    img = Image.new("RGBA", (W, band_h), (0, 0, 0, 0))
+    seed = sum(map(ord, line))
+    for i, (c, x, wi) in enumerate(chars):
+        stt = letter_state(anim, i, n, t, seed)
+        if stt is None or stt[0] <= 0.01:
+            continue
+        a, sx, sy, g = stt
+        ch = g or c
+        gl, gt, gr, gb = f.getbbox(ch, stroke_width=sw, anchor="ls")
+        glyph = Image.new("RGBA", (max(1, gr - gl), max(1, gb - gt)), (0, 0, 0, 0))
+        color = st["hl"] if wi == active and st.get("hl") else st["color"]
+        ImageDraw.Draw(glyph).text((-gl, -gt), ch, font=f, anchor="ls", fill=color, stroke_width=sw, stroke_fill=st["stroke_color"])
+        x += extra * (i - (n - 1) / 2)
+        if sx != 1 or sy != 1:  # stretch: x from the glyph's left origin, y about the cap height middle
+            glyph = glyph.resize((max(1, round(glyph.width * sx)), max(1, round(glyph.height * sy))), Image.BILINEAR)
+            px, py = x + gl * sx, cap_mid + (base + gt - cap_mid) * sy
+        else:
+            px, py = x + gl, base + gt
+        if a < 1:
+            glyph.putalpha(glyph.getchannel("A").point(lambda v: round(v * a)))
+        px, py = round(px), round(py)
+        x1, y1 = min(glyph.width, W - px), min(glyph.height, band_h - py)  # alpha_composite needs it inside the band
+        if x1 > max(0, -px) and y1 > max(0, -py):
+            glyph = glyph.crop((max(0, -px), max(0, -py), x1, y1))
+            img.alpha_composite(glyph, (max(0, px), max(0, py)))
+    return img
+
+
+def entry_len(anim, words, fps, budget=None):
+    """-> (frames, time speed) of a cue's entry. Letter animations speed up to fit `budget` seconds (a short cue)."""
+    if anim in LETTER_ANIMS:
+        secs = letter_len(anim, sum(len(w) for w in words))
+        k = max(1.0, secs / budget) if budget else 1.0
+        return int(round(secs / k * fps)), k
+    return len(entry_curve(anim, fps)), 1.0
 
 
 def _anim_frame(img, scale, alpha):
@@ -195,14 +314,20 @@ def render_track(cues, total, style=None, out=None, W=1080, H=1920, fps=30, work
         p = state_png(ci, wi)
         if ci != prev:
             entry = t0
+            words = [w for w, _, _ in cues[ci]]
+            n_ent, speed = entry_len(anim, words, fps, 0.7 * (cues[ci][-1][2] - cues[ci][0][1]))
         f = round((t0 - entry) * fps)
         base = None
-        while curve and f < len(curve) and t1 - t0 > 1e-4:  # inside the cue's entry: one png per frame
-            fp = p.with_name(f"{p.stem}_{anim}{f:02d}.png")
+        while anim != "none" and f < n_ent and t1 - t0 > 1e-4:  # inside the cue's entry: one png per frame
+            fp = p.with_name(f"{p.stem}_{anim}{speed:.2f}_{f:02d}.png")
             if not fp.exists():
-                base = base or Image.open(p)
                 tmp = fp.with_name(f".{fp.name}.{id(cues)}.tmp.png")
-                _anim_frame(base, *curve[f]).save(tmp, compress_level=1)
+                if anim in LETTER_ANIMS:
+                    img = letter_frame(words, wi, st, W, band_h, anim, f / fps * speed)
+                else:
+                    base = base or Image.open(p)
+                    img = _anim_frame(base, *curve[f])
+                img.save(tmp, compress_level=1)
                 tmp.replace(fp)
             dt = min(1 / fps, t1 - t0)
             lines.append(f"file '{fp}'\nduration {dt:.4f}")
@@ -223,18 +348,24 @@ def render_track(cues, total, style=None, out=None, W=1080, H=1920, fps=30, work
     return out, y_top
 
 
-def anim_clip(png, anim, dur, out, fps=30):
-    """A still PNG (title) as a qtrle alpha clip `dur` long that enters with `anim` (pop/bounce/fade). Cached by name."""
+def anim_clip(png, anim, dur, out, fps=30, letters=None):
+    """A still PNG (title) as a qtrle alpha clip `dur` long that enters with `anim`. Cached by name.
+    letters = (words, style, W, band_h) for the per letter animations (png is then the settled _frame)."""
     out = Path(out)
     if out.exists():
         return out
     work = Path(tempfile.mkdtemp(prefix="titleanim_"))
     base, lines = Image.open(png).convert("RGBA"), []
-    curve = entry_curve(anim, fps)[:int(dur * fps)]
-    for f, (sc, al) in enumerate(curve):
-        _anim_frame(base, sc, al).save(work / f"a{f:02d}.png", compress_level=1)
-        lines.append(f"file '{work / f'a{f:02d}.png'}'\nduration {1 / fps:.4f}")
-    lines += [f"file '{png}'\nduration {max(dur - len(curve) / fps, 1 / fps):.4f}", f"file '{png}'"]
+    if anim in LETTER_ANIMS:
+        n, k = entry_len(anim, letters[0], fps, 0.8 * dur)
+        make = lambda f: letter_frame(letters[0], None, letters[1], letters[2], letters[3], anim, f / fps * k)
+    else:
+        curve = entry_curve(anim, fps)[:int(dur * fps)]
+        n, make = len(curve), lambda f: _anim_frame(base, *curve[f])
+    for f in range(n):
+        make(f).save(work / f"a{f:03d}.png", compress_level=1)
+        lines.append(f"file '{work / f'a{f:03d}.png'}'\nduration {1 / fps:.4f}")
+    lines += [f"file '{png}'\nduration {max(dur - n / fps, 1 / fps):.4f}", f"file '{png}'"]
     (work / "list.txt").write_text("\n".join(lines) + "\n")
     part = out.with_name(f".{out.stem}.{os.getpid()}.tmp.mov")
     r = subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(work / "list.txt"),
@@ -296,6 +427,25 @@ if __name__ == "__main__":
         print(anim, "pngs", n, "render s", round(time.time() - s, 2))
         na = sum("_pop" in x.name for x in (c / "cache").glob("*.png"))
         assert (na == 0) if anim == "karaoke" else (len(cues) * (len(pop) - 4) <= na <= len(cues) * len(pop)), (anim, na)
+    # letter animations: hidden before their slot, settled frame matches the plain frame's ink
+    assert letter_state("typewriter", 1, 4, 0.1) is None and letter_state("typewriter", 0, 4, 0.1)[3] is not None
+    assert letter_state("typewriter", 0, 4, 0.2) == (1.0, 1.0, 1.0, None) and abs(letter_len("typewriter", 4) - 0.664) < 1e-9
+    sx = [letter_state("stretch", 0, 4, f / 30)[1] for f in range(1, 5)]
+    assert 2.0 < sx[0] < 3.5 and sx == sorted(sx, reverse=True) and letter_state("stretch", 3, 4, 0.2) is None, sx
+    assert letter_state("flicker", 2, 4, 1.5) == (1.0, 1.0, 1.0, None) and letter_state("flicker", 0, 4, 0.0)[0] == 0.0
+    fl = [letter_state("flicker", i, 4, 0.5)[0] for i in range(4)]
+    assert len(set(round(a, 3) for a in fl)) > 1, fl  # letters don't move in sync
+    tst = {**DEFAULT_STYLE, "stroke": 0, "upper": None, "font": "/System/Library/Fonts/HelveticaNeue.ttc", "index": 1, "var": None, "size": 240}
+    done = letter_frame(["Text"], None, tst, 1080, 528, "squeeze", 2.0).getbbox()
+    plain = _frame(["Text"], None, tst, 1080, 528).getbbox()
+    assert all(abs(a - b) <= 3 for a, b in zip(done, plain)), (done, plain)
+    w0 = letter_frame(["Text"], None, tst, 1080, 528, "squeeze", 0.033).getbbox()
+    assert (w0[2] - w0[0]) > 1.5 * (plain[2] - plain[0]), (w0, plain)  # starts wide tracked
+    for anim in LETTER_ANIMS:
+        c = Path(tempfile.mkdtemp())
+        s = time.time()
+        render_track(cues, total, {"y": 1500, "anim": anim}, c / "a.mov", cache=c / "cache")
+        print(anim, "pngs", len(list((c / "cache").glob("*.png"))), "render s", round(time.time() - s, 2))
     big = _frame(["a", "WORD"], 1, {**DEFAULT_STYLE, "active_scale": 1.12}, 1080, 240).getbbox()
     small = _frame(["a", "WORD"], 1, DEFAULT_STYLE, 1080, 240).getbbox()
     assert big[2] - big[0] > small[2] - small[0] and big[1] < small[1], (big, small)

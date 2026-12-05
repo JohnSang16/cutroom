@@ -185,6 +185,24 @@ def title_of(t):
             "anim": t.get("animation") if t.get("animation") in caption_track.ANIMATIONS else "none", "behind": bool(t.get("behind"))}
 
 
+TEXT_Y = 453  # letter animated titles: ink centered here, like the reference reel (cap height 174 px at 240 px)
+TEXT_STYLE = {"font": FONT, "index": 1, "var": None, "size": 240, "color": "#ffffff", "hl": None, "stroke": 0,
+              "stroke_color": "#000000", "shadow": False, "upper": None, "cx": None, "max_w": 0.9}
+
+
+def letter_title(t, dur, cache_dir: Path):
+    """A title's per letter animation (typewriter, squeeze, stretch, flicker) as a full width alpha clip. Cached."""
+    st = {**caption_track.DEFAULT_STYLE, **TEXT_STYLE}
+    band_h = int(st["size"] * 2.2)
+    words = t["text"].split()
+    key = hashlib.md5(f"{words}|{t['anim']}|{dur:.2f}|{sorted(st.items())}".encode()).hexdigest()[:16]
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    png = cache_dir / f"t{key}.png"
+    if not png.exists():
+        caption_track._frame(words, None, st, W, band_h).save(png)
+    return caption_track.anim_clip(png, t["anim"], dur, png.with_suffix(".mov"), FPS, (words, st, W, band_h)), band_h
+
+
 BEHIND_Y = 0.3  # giant word center, a third down: the speaker's head covers part of it
 
 
@@ -416,7 +434,13 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, 
     for k, t in enumerate(t for t in titles if not t.get("drawn")):
         png, a, b = headline_png(t["text"], data / "cache" / "headlines"), t["a"], t["b"]
         pos = f"x=(W-w)/2+{t['x']:g}:y='max(40,{HEAD_Y}-h/2)+{t['y']:g}'"
-        if t["anim"] in ("pop", "bounce", "fade"):
+        if t["anim"] in caption_track.LETTER_ANIMS:  # docs/text-animations.md: plain white word, no box, centered y 453
+            clip, band_h = letter_title(t, b - a, data / "cache" / "headlines")
+            args += ["-i", str(clip)]
+            fc.append(f"[{idx}:v]setpts=PTS-STARTPTS+{a:.3f}/TB[tc{k}]")
+            fc.append(f"[{v}][tc{k}]overlay=x={t['x']:g}:y={TEXT_Y - band_h // 2 + t['y']:g}:eof_action=pass:"
+                      f"enable='between(t,{a:.3f},{b:.3f})'[vtt{k}]")
+        elif t["anim"] in ("pop", "bounce", "fade"):
             clip = caption_track.anim_clip(png, t["anim"], b - a, png.with_name(f"{png.stem}_{t['anim']}_{b - a:.2f}.mov"), FPS)
             args += ["-i", str(clip)]
             fc.append(f"[{idx}:v]setpts=PTS-STARTPTS+{a:.3f}/TB[tc{k}]")

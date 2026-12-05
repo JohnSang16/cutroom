@@ -32,7 +32,7 @@ STEPS = [("copy", "copying your video"), ("listen", "listening to your video"), 
          ("cover", "making your cover"), ("render", "putting it all together")]
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 BROLL_GAP, BROLL_DUR = 2.5, 2.0
-SFX_CATS = ("transition", "suspense", "popup", "meme", "reward", "money", "wake")
+SFX_CATS = ("transition", "suspense", "popup", "ui", "meme", "reward", "money", "wake")
 AUDIO_EXT = {".wav", ".mp3", ".m4a", ".aac", ".ogg"}
 CLEAN_VOICE_DEFAULT = "off"
 EXPORT_DIR = Path.home() / "Movies" / "cutroom"
@@ -454,6 +454,9 @@ def apply_patch(p, patch):
         render_needed = True
     if isinstance(patch.get("titles"), list):
         p["titles"] = clean_titles(patch["titles"])
+        if not isinstance(patch.get("sfx"), list):  # the sounds paired with letter animated titles follow the titles
+            p["sfx"] = sorted([x for x in p.get("sfx") or [] if not x.get("pair")]
+                              + structure.title_sfx(p["titles"], sfx_catalog(), project_voice(p)), key=lambda x: x["at"])
         render_needed = True
     if isinstance(patch.get("style_sheet"), str) and patch["style_sheet"] != p.get("style_sheet"):
         knobs = style_knobs(patch["style_sheet"])
@@ -467,7 +470,7 @@ def apply_patch(p, patch):
             render_needed = True
     if isinstance(patch.get("sfx"), list):
         p["sfx"] = [{"at": round(float(x["at"]), 3), "name": str(x["name"]), "gain_db": float(x.get("gain_db", structure.SFX_GAIN))}
-                    for x in patch["sfx"] if isinstance(x, dict) and x.get("name") and "at" in x]
+                    | ({"pair": True} if x.get("pair") else {}) for x in patch["sfx"] if isinstance(x, dict) and x.get("name") and "at" in x]
         render_needed = True
     if isinstance(patch.get("broll"), list):
         p["broll"] = [b for b in patch["broll"] if isinstance(b, dict) and b.get("file")]
@@ -753,7 +756,7 @@ def sfx_items():
             if f.is_file() and f.suffix.lower() in AUDIO_EXT and not f.name.startswith("."):
                 out.append({"name": f.stem, "category": cat, "file": f"{cat}/{f.name}", "url": f"/media/sfx/{cat}/{f.name}?v={int(f.stat().st_mtime)}"})  # ?v busts the webview cache when a file is replaced
     cat = sfx_catalog(out)
-    return [x | {"role": cat[x["name"]]["role"], "lufs": cat[x["name"]]["lufs"]} for x in out]
+    return [x | {k: cat[x["name"]][k] for k in ("role", "lufs", "dur", "peak")} for x in out]
 
 
 ROLE_WORDS = (("riser", "riser"), ("whoosh", "whoosh"), ("swoosh", "whoosh"), ("flashback", "whoosh"), ("shutter", "ui"),
@@ -763,8 +766,8 @@ ROLE_WORDS = (("riser", "riser"), ("whoosh", "whoosh"), ("swoosh", "whoosh"), ("
 
 def sfx_role(category, name):
     """whoosh | impact | riser | ui | reward | meme, from the folder then the file name."""
-    if category == "meme":
-        return "meme"
+    if category in ("meme", "ui"):
+        return category
     n = name.lower()
     for word, role in ROLE_WORDS:
         if word in n:
