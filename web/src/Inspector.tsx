@@ -96,7 +96,7 @@ export const KEYS: [string, [string, string[]][]][] = [
     ['Step one frame', ['←', '→']], ['Step one second', ['⇧', '← →']], ['Safe zones', ['G']]]],
   ['Edit', [['Undo', ['⌘', 'Z']], ['Redo', ['⇧', '⌘', 'Z']], ['Cut or keep a word', ['Click']], ['Cut a range of words', ['⇧', 'Click']],
     ['Seek to a word', ['⌘', 'Click']], ['Remove selected sound effect', ['Delete']], ['Clear selection', ['Esc']]]],
-  ['Timeline', [['Select all clips', ['⌘', 'A']], ['Add a clip to the selection', ['⇧', 'Click']], ['Select clips in a range', ['⇧', 'Drag']], ['Selection tool', ['V']], ['Blade tool', ['B']], ['Mark in', ['I']], ['Mark out', ['O']], ['Fullscreen', ['⇧', '⌘', 'F']], ['Sequence settings', ['⇧', '⌘', '9']], ['Maximize panel', ['`']], ['Pin a note at the playhead', ['N']], ['Pin a note on a track', ['⌥', 'Click']], ['Zoom', ['⌘', 'Scroll']]]],
+  ['Timeline', [['Select all clips', ['⌘', 'A']], ['Add a clip to the selection', ['⇧', 'Click']], ['Select clips in a range', ['⇧', 'Drag']], ['Selection tool', ['V']], ['Blade tool', ['B']], ['Mark in', ['I']], ['Mark out', ['O']], ['Add marker', ['M']], ['Add edit at playhead', ['⇧', '⌘', 'K']], ['Fullscreen', ['⇧', '⌘', 'F']], ['Sequence settings', ['⇧', '⌘', '9']], ['Maximize panel', ['`']], ['Pin a note at the playhead', ['N']], ['Pin a note on a track', ['⌥', 'Click']], ['Zoom', ['⌘', 'Scroll']]]],
   ['Help', [['Show shortcuts', ['?']]]],
 ]
 const SHOWN = ['Play or pause', 'Pause', 'Back 5 seconds', 'Step one frame', 'Mark in', 'Mark out', 'Selection tool', 'Blade tool', 'Undo', 'Clear selection', 'Pin a note at the playhead', 'Fullscreen']

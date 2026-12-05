@@ -41,6 +41,7 @@ export interface ExportRecord {
 }
 export interface ExportBody { presets: string[]; fit?: Fit; quality?: Quality; fps?: number; range?: { s: number; e: number }; dir?: string; name?: string }
 export interface Sequence { id: string; name: string; created: string; updated: string }
+export interface Marker { at: number; text: string }
 export interface Keyword { at: number; word: string; matched: boolean | string | null }
 export interface Project {
   id: string
@@ -69,6 +70,7 @@ export interface Project {
   approved_variant?: string | null
   exports?: ExportRecord[]
   render_progress?: number | null
+  markers?: Marker[]
   sequences?: Sequence[]
   active_sequence?: string
   sequence_settings?: SeqSettings | null

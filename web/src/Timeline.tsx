@@ -255,6 +255,7 @@ export default function Timeline(props: Props) {
                 <div className="rul" style={{ ['--minor' as string]: `${(step / 5) * pps}px` }}>
                   {labels.map((t) => <span key={t} className="tc" style={{ left: x(t) }}>{step < 1 ? `${t.toFixed(1)}s` : fmtShort(t).padStart(5, '0')}</span>)}
                   {notes.map((n) => <i key={n.id} className={`ntick ${n.status}`} style={{ left: x(n.at) }} />)}
+                  {(p.markers ?? []).map((m, i) => <button key={i} className="mtick" style={{ left: x(m.at) }} title={m.text || `Marker ${i + 1}`} aria-label={`Marker ${i + 1}`} onClick={(e) => { e.stopPropagation(); seek(m.at) }} />)}
                 </div>
 
                 <div className={`lane h-c1 ${p.captions.enabled ? '' : 'off'} ${locked.c1 ? 'locked' : ''}`} data-track="captions">

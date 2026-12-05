@@ -541,6 +541,8 @@ def apply_patch(p, patch):
                 for g in p["segments"]:
                     g["zoom"] = 1.0
             render_needed = True
+    if isinstance(patch.get("markers"), list):  # markers never re-render
+        p["markers"] = clean_markers(patch["markers"])
     if isinstance(patch.get("notes"), list):  # notes alone never re-render
         p["notes"] = [n for n in (clean_note(x) for x in patch["notes"]) if n]
     vid = patch.get("approved_variant")
@@ -622,6 +624,17 @@ def clean_titles(ts):
             x["behind"] = True
         out.append(x)
     return out
+
+
+def clean_markers(ms):
+    """[{at, text}] sorted by time; anything without a numeric at is dropped."""
+    out = []
+    for m in ms:
+        try:
+            out.append({"at": round(max(0.0, float(m["at"])), 3), "text": str(m.get("text") or "")[:200]})
+        except (TypeError, ValueError, KeyError):
+            pass
+    return sorted(out, key=lambda m: m["at"])
 
 
 def clean_note(n):

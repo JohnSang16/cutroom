@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { AlertCircle, ArrowLeftRight, BookOpen, Check, ChevronDown, Film, Image, Maximize2, MessageSquare, Music, PanelsTopLeft, Redo2, RotateCcw, Share, Shapes, Smartphone, Sparkles, Type, Undo2, Wand2, Volume2, VolumeX, X } from 'lucide-react'
+import { AlertCircle, ArrowLeftRight, BookOpen, Bookmark, Check, ChevronDown, Film, Image, Maximize2, MessageSquare, Music, PanelsTopLeft, Redo2, RotateCcw, Share, Shapes, Smartphone, Sparkles, Type, Undo2, Wand2, Volume2, VolumeX, X } from 'lucide-react'
 import { api, EDIT_TYPES, MOCK, toast, type EditType, type Project } from './api'
 import { bestTakes, buildCues, isBusy, keywordWords, outSegments, outWords, seqSettings, splitAt, type OutSeg } from './edl'
 import { StyleList } from './tools/StylePicker'
@@ -22,6 +22,7 @@ import TitlesPanel from './tools/TitlesPanel'
 import StudyPanel from './tools/StudyPanel'
 import { CleanVoicePanel } from './tools/EditPanel'
 import EffectsPanel from './tools/EffectsPanel'
+import MarkersPanel, { withMarker } from './tools/MarkersPanel'
 
 export type PatchFn = (body: Partial<Project>) => Promise<void>
 export type RunFn = (f: () => Promise<Project>) => Promise<void>
@@ -30,11 +31,11 @@ export interface PanelProps { p: Project; patch: PatchFn; run: RunFn; time: numb
 export type Selection = { kind: 'segment' | 'broll' | 'cue' | 'music' | 'sfx' | 'title' | 'voice'; i: number; many?: number[] } | null
 export type InOut = { i: number | null; o: number | null }
 
-const LEFT_TABS = ['assistant', 'transcript', 'audio', 'captions', 'graphics', 'effects', 'broll', 'shorts', 'study'] as const
+const LEFT_TABS = ['assistant', 'transcript', 'audio', 'captions', 'graphics', 'effects', 'broll', 'markers', 'shorts', 'study'] as const
 // vertical icon rail, after openreel-video (MIT, Augani)
 const RAIL: Record<(typeof LEFT_TABS)[number], [string, typeof Film]> = {
   assistant: ['Assistant', MessageSquare], transcript: ['Media and transcript', Film], audio: ['Audio', Music], captions: ['Text and captions', Type],
-  graphics: ['Graphics and titles', Shapes], effects: ['Effects', Wand2], broll: ['B-roll', Image], shorts: ['Shorts', Smartphone], study: ['Study', BookOpen],
+  graphics: ['Graphics and titles', Shapes], effects: ['Effects', Wand2], broll: ['B-roll', Image], markers: ['Markers', Bookmark], shorts: ['Shorts', Smartphone], study: ['Study', BookOpen],
 }
 type LeftTab = (typeof LEFT_TABS)[number]
 type AudioTab = 'voice' | 'music' | 'sfx'
@@ -80,7 +81,7 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
   const patch: PatchFn = useCallback(async (body) => {
     const prev = pRef.current
     if (!prev) return
-    const onlyName = Object.keys(body).every((k) => k === 'name' || k === 'notes')  // neither re-renders
+    const onlyName = Object.keys(body).every((k) => k === 'name' || k === 'notes' || k === 'markers')  // none re-render
     setP({ ...prev, ...body, status: onlyName ? prev.status : 'rendering' })
     inflight.current++
     try {
@@ -184,6 +185,7 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
       else if (k === 'g') setSafe((s) => !s)
       else if (k === 'i') setInOut((x) => ({ ...x, i: m.currentTime }))
       else if (k === 'o') setInOut((x) => ({ ...x, o: m.currentTime }))
+      else if (k === 'm') onCmd.current('marker')
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
@@ -214,7 +216,7 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
     const ss = seqSettings(p)
     const acts: Record<string, () => unknown> = {
       'new-project': () => { location.hash = '#/import' }, import: () => go('import'), export: () => p.render?.url && go('export'), home: () => { location.hash = '#/' },
-      undo, redo, shortcuts: () => setHelp(true),
+      undo, redo, shortcuts: () => setHelp(true), marker: () => patch({ markers: withMarker(p.markers, time) }),
       'add-edit': () => { const i = segs.findIndex((g) => time >= g.os && time < g.oe); const next = splitAt(p.segments, segs, i, time); if (next) patch({ segments: next }); else toast('Move the playhead inside a clip, away from its edges') },
       'mark-in': () => m && setInOut((x) => ({ ...x, i: m.currentTime })), 'mark-out': () => m && setInOut((x) => ({ ...x, o: m.currentTime })),
       'seq-settings': () => setSeqOpen(true), 'seq-new': () => run(() => api.seqNew(id)), render: () => run(() => api.render(id)),
@@ -309,6 +311,7 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
                   {audioTab === 'voice' && <CleanVoicePanel {...panelProps} />}
                 </div>
               )}
+              {left === 'markers' && <div className="scroll"><MarkersPanel {...panelProps} /></div>}
               {left === 'shorts' && <div className="scroll"><ShortsPanel {...panelProps} /></div>}
               {left === 'study' && <div className="scroll"><StudyPanel {...panelProps} /></div>}
             </div>

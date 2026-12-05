@@ -56,6 +56,7 @@ assert pl.seg_look({}, {"saturation": 1, "temperature": "40"}) == {"temperature"
 assert pl.seg_look({"effects": ["bw"]}, {"effects": ["nope", "bw", "bw", "vignette"]}) == {"effects": ["bw", "vignette"]}
 assert pl.seg_look({"effects": ["bw"]}, {"effects": []}) == {}
 assert render.color_chain({"effects": ["bw", "x"]}) == "hue=s=0"
+assert pl.clean_markers([{"at": "2"}, {"at": 1, "text": "hook"}, {"x": 1}]) == [{"at": 1.0, "text": "hook"}, {"at": 2.0, "text": ""}]
 assert render.color_chain({}) == "" and render.color_chain({"saturation": 5, "temperature": 100}) == "eq=saturation=2.000,colortemperature=temperature=3000"
 import caption_track
 ws = [{"w": w, "s": i, "e": i + 0.5, "kept": True} for i, w in enumerate(["so", "um,", "yes"])]

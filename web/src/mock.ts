@@ -511,7 +511,7 @@ export async function mockHandle(method: string, path: string, body: unknown): P
   if (method === 'GET') { tick(p); return clone(p) }
   if (method === 'DELETE') { store.delete(p.id); return { ok: true } }
   if (method === 'PATCH') {
-    const keys = Object.keys(body as object).filter((k) => k !== 'name' && k !== 'notes')
+    const keys = Object.keys(body as object).filter((k) => k !== 'name' && k !== 'notes' && k !== 'markers')
     if (keys.length) pushUndo(p, LABELS[keys[0]] ?? keys[0])
     const { style_sheet, ...b } = body as Partial<Project>
     const sheet = STYLE_SHEETS.find((s) => s.name === style_sheet)
@@ -520,7 +520,7 @@ export async function mockHandle(method: string, path: string, body: unknown): P
     if (b.words) { p.segments = segmentsFrom(p.words); p.keywords = keywordsFor(p) }
     if (b.segments) p.segments = p.segments.map(({ effects, ...g }) => (effects?.length ? { ...g, effects } : g))
     if (b.sequence_settings?.punch_ins === false) p.segments = p.segments.map((g) => ({ ...g, zoom: 1 }))
-    if (sheet || Object.keys(b).some((k) => k !== 'name' && k !== 'notes')) startRender(p)
+    if (sheet || Object.keys(b).some((k) => k !== 'name' && k !== 'notes' && k !== 'markers')) startRender(p)
     return clone(p)
   }
   if (method === 'POST' && path.endsWith('/auto')) {

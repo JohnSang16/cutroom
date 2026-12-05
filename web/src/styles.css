@@ -969,3 +969,4 @@ button.aclip { text-align: left; }
 .menubar > .menu-wrap > button:hover, .menubar > .menu-wrap > button.on { color: var(--t1); background: var(--raised); }
 .menu.left { left: 0; right: auto; top: 32px; }
 .menu-kbd { margin-left: auto; padding-left: 18px; font: 11px var(--mono, ui-monospace, monospace); color: var(--t3); background: none; }
+.rul .mtick { position: absolute; top: 2px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 2px 2px 50% 50%; background: var(--best-t); z-index: 2; padding: 0; }
