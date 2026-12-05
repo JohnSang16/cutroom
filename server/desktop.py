@@ -22,11 +22,31 @@ if not port_busy():  # another copy (or a dev server) already serving? just use 
 
 if "ALLOW_DOWNLOADS" in webview.settings:  # <a download> (exports, captions, cover) saves instead of doing nothing
     webview.settings["ALLOW_DOWNLOADS"] = True
-win = webview.create_window("cutroom", f"http://127.0.0.1:{PORT}/", width=1440, height=900,
+
+
+def native(fn):  # run fn(wkwebview) on the main thread for every open window
+    from PyObjCTools import AppHelper
+    from webview.platforms.cocoa import BrowserView
+    AppHelper.callAfter(lambda: [fn(b.webview) for b in BrowserView.instances.values()])
+
+
+class Api:  # window.pywebview.api in the page (panels.ts)
+    def zoom(self, z):
+        native(lambda wv: wv.setPageZoom_(max(0.5, min(2.0, float(z)))))
+
+
+win = webview.create_window("cutroom", f"http://127.0.0.1:{PORT}/", width=1440, height=900, js_api=Api(),
                             min_size=(1100, 700), background_color="#0b0d14")
 
 
+def prefs(wv):  # wkwebview blocks element fullscreen (player button) and pinch zoom unless asked
+    p = wv.configuration().preferences()
+    p.setElementFullscreenEnabled_(True) if hasattr(p, "setElementFullscreenEnabled_") else p.setValue_forKey_(True, "fullScreenEnabled")
+    wv.setAllowsMagnification_(True)
+
+
 def dock_icon():  # the process is python, so swap its icon for ours
+    native(prefs)
     icon = ROOT / "app" / "icon.png"
     if icon.exists():
         from AppKit import NSApplication, NSImage
