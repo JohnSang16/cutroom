@@ -631,6 +631,12 @@ def seg_look(cur, g):
                 cur.pop(k, None)
             else:
                 cur[k] = v
+    for k, v in render.color({k: g[k] for k in render.COLOR if k in g}).items():
+        if k in g:
+            if v == render.COLOR[k]:
+                cur.pop(k, None)
+            else:
+                cur[k] = round(v, 3)
     if "speed" in g:
         sp = cuts.speed(g)
         if sp == 1.0:

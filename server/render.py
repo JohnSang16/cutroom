@@ -388,9 +388,11 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, 
             en = f"between(t,{lo:.3f},{hi:.3f})"
             fc += [f"[pre{k}]split[bg{k}][fg{k}]", f"[bg{k}][{ti}:v]overlay=0:0:enable='{en}'[bt{k}]",
                    f"[fg{k}][m{k}]alphamerge[fa{k}]", f"[bt{k}][fa{k}]overlay=0:0:enable='{en}',format=yuv420p[v{k}]"]
+        if color_chain(g):
+            fc.append(f"[v{k}]{color_chain(g)}[v{k}c]")
         fc.append(f"[{k}:a]aresample=48000,aformat=channel_layouts=stereo{',' + cuts.atempo(sp) if sp != 1 else ''}[a{k}]")
     args += frames
-    fc.append("".join(f"[v{k}][a{k}]" for k in range(n)) + f"concat=n={n}:v=1:a=1[vc][ac]")
+    fc.append("".join(f"[v{k}{'c' if color_chain(g) else ''}][a{k}]" for k, g in enumerate(segs)) + f"concat=n={n}:v=1:a=1[vc][ac]")
     v, idx = "vc", n + nf
 
     def windows(a0, b0, split):
@@ -558,6 +560,25 @@ def xform(g):
 
 def has_xform(g):
     return xform(g) != XFORM
+
+
+COLOR = {"saturation": 1.0, "temperature": 0.0}  # segment color correction defaults
+
+
+def color(g):
+    """The segment's color correction with defaults filled in, clamped: saturation 0..2, temperature -100..100."""
+    s, t = num(g.get("saturation", 1.0), 1.0), num(g.get("temperature", 0.0), 0.0)
+    return {"saturation": min(max(s, 0.0), 2.0), "temperature": min(max(t, -100.0), 100.0)}
+
+
+def color_chain(g):
+    """ffmpeg filters for g's color correction, "" at defaults. temperature +100 = 3000 K (warm), -100 = 10000 K."""
+    c, f = color(g), []
+    if c["saturation"] != 1.0:
+        f.append(f"eq=saturation={c['saturation']:.3f}")
+    if c["temperature"]:
+        f.append(f"colortemperature=temperature={6500 - c['temperature'] * 35:.0f}")
+    return ",".join(f)
 
 
 def place(src, g, sw, sh, cw, ch, zoom, dur, out, matte=False):

@@ -52,6 +52,8 @@ assert cur == {"s": 0, "e": 1, "zoom": 1.0, "scale": 1.5, "fit": "fit"}, cur  # 
 assert "rotate" not in pl.seg_look(cur, {"scale": 1.0}) and "scale" not in cur
 fl = render.place("0:v", {"fit": "fit", "rotation": 90, "opacity": 0.5, "x": 10}, 1920, 1080, 1080, 1920, 1.0, 2.0, "v0")
 assert "scale=1080:608" in fl[0] and "rotate=1.570796" in fl[0] and "aa=0.500" in fl[0] and "(W-w)/2+10.0" in fl[2], fl
+assert pl.seg_look({}, {"saturation": 1, "temperature": "40"}) == {"temperature": 40.0} and pl.seg_look({"saturation": 0.5}, {"saturation": 1.0}) == {}
+assert render.color_chain({}) == "" and render.color_chain({"saturation": 5, "temperature": 100}) == "eq=saturation=2.000,colortemperature=temperature=3000"
 print("xform ok")
 
 # titles: nudge/animation/behind kept only when set, one behind at a time
