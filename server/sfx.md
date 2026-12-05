@@ -2,6 +2,8 @@
 
 loaded by chat (and the structure pass for ding/puff). edit freely, it is read fresh on every call.
 files live in `data/sfx/<category>/<name>.wav`. names below are the starter set from `server/sfx_seed.py`.
+the main sounds (whoosh, riser, click, impact, ding) were cut from the reference reels with demucs plus onset detection, with extra variants whoosh-2, whoosh-3, impact-2, riser-2, click-2, ding-2. register is a Mixkit coin chime. every file's reel and timestamp is in `data/sfx/SOURCES.md`; `<name>-stock.wav` are the earlier clean Mixkit versions. `sfx_seed.py` only synthesizes a fallback when a file is missing and never overwrites a file listed in SOURCES.md.
+the reel cuts were classified from the signal (attack, decay, spectrum), not by ear, so audition them and swap a variant in if one sounds off. lengths: whoosh 1.3s, riser 2.9s (the hit lands about 2.4s in), click 0.17s, impact 1.3s (keep it soft under a hook), ding 0.9s, register 1.4s.
 
 ## from a creator reel (verbatim)
 - "Use whoosh to zoom in or out."
@@ -27,7 +29,7 @@ reward = ding. money = register. wake = puff.
 - a creator's real review note: "This boom hits a little too hard under the hook", fixed with a 4 dB cut. keep hook sfx soft.
 - sit 12 to 15 dB under the voice (`gain_db` -14 is the default). music sits about 20 dB under. the final mix is normalized to -14 LUFS, -1 dBTP.
 - a before and after reveal is a real transition: land the impact (or the music's beat drop) exactly on the cut to the after state. creator template: "Sync the cut to a beat drop, trending sound, or snap/clap."
-- a riser ends exactly on its beat (a rehook start), so it starts its length earlier.
+- a riser ends exactly on its beat (a rehook start), so it starts its length earlier. the real riser.wav lands its hit about 2.4s in.
 - auto placement priority when two compete: impact > riser > register > whoosh.
 
 ## meme sounds (ours)

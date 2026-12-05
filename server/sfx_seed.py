@@ -1,5 +1,6 @@
-"""License-free starter sfx, synthesized with ffmpeg lavfi into data/sfx/<category>/<name>.wav.
-Idempotent: existing files are kept. Run: uv run python sfx_seed.py [--force]"""
+"""Fallback starter sfx, synthesized with ffmpeg lavfi into data/sfx/<category>/<name>.wav.
+Idempotent: existing files are kept, and --force never overwrites a real recording (any file listed in
+data/sfx/SOURCES.md). Run: uv run python sfx_seed.py [--force]"""
 import re
 import subprocess
 import sys
@@ -72,8 +73,11 @@ def make(name, out: Path):
 
 def seed(force=False):
     made = []
+    src = (SFX / "SOURCES.md").read_text() if (SFX / "SOURCES.md").exists() else ""
     for name, (cat, _, _) in SOUNDS.items():
         out = SFX / cat / f"{name}.wav"
+        if out.exists() and f"`{cat}/{name}.wav`" in src:
+            continue  # real recording, never overwritten
         if force or not out.exists():
             make(name, out)
             made.append(name)
