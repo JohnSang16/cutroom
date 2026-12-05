@@ -584,6 +584,11 @@ def hook_edit(p, vid):
         sec = st["sections"][0]
         sec["i0"] = min(sec["i0"], *(x["hook_words"][0] for x in vs))
         sec["i1"] = max(sec["i1"], v["hook_words"][1])
+        # the hook headline was written from the old hook's words, so it follows the swap
+        old_head, sec["headline"] = sec.get("headline"), structure.headline_from(v["text"])
+        for g in segs:
+            if old_head and g.get("title") == old_head:
+                g["title"] = sec["headline"]
         structure.finish(st, words, segs)
     return {"words": words, "segments": segs, "hook": v["text"].lower(), "structure": st,
             "sfx": [{**x, "at": move(x["at"])} for x in p.get("sfx") or []],

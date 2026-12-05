@@ -240,11 +240,12 @@ def auto_layout(segs, sections, words, broll):
     return segs
 
 
-def auto_sfx(p, cat=None, hints=(), voice=None):
+def auto_sfx(p, cat=None, hints=(), voice=None, under=None, rate=SFX_RATE):
     """Deterministic sfx after layout: whoosh on full/split switches, impact on headline starts, register on money
     words, a riser hitting on each rehook start, plus claude's ding/puff hints. Then the density cap, then per hit:
     the file's peak lands one frame after the event, variants rotate, and the level sits SFX_UNDER[role] dB under the
-    voice. cat = pipeline.sfx_catalog() ({name: {role, lufs, peak, dur}}), voice = the take's loudness (LUFS)."""
+    voice. cat = pipeline.sfx_catalog() ({name: {role, lufs, peak, dur}}), voice = the take's loudness (LUFS).
+    under/rate override SFX_UNDER per role and SFX_RATE (a study recipe's measured levels and density)."""
     cat = cat or {}
     segs, total = p["segments"], cuts.out_duration(p["segments"])
     cands, acc = [], 0.0  # (base name, picture event time)
@@ -270,12 +271,12 @@ def auto_sfx(p, cat=None, hints=(), voice=None):
     peak = lambda n: (cat.get(n) or {}).get("peak", 0.0)
     placed = [(n, max(0.0, t + FRAME - peak(n))) for n, t in cands]  # an event near 0s: start at 0, the peak lands late
     out, turn = [], {}
-    for n, t in cap_sfx(placed, total):
+    for n, t in cap_sfx(placed, total, rate):
         vs = variants(n, cat)
         name = vs[turn.get(n, 0) % len(vs)]
         turn[n] = turn.get(n, 0) + 1
         t += peak(n) - peak(name)  # a variant peaks elsewhere: keep the peak on the event
-        out.append({"at": round(max(0.0, t), 3), "name": name, "gain_db": sfx_gain(cat.get(name), voice)})
+        out.append({"at": round(max(0.0, t), 3), "name": name, "gain_db": sfx_gain(cat.get(name), voice, under)})
     return out
 
 
@@ -290,18 +291,18 @@ def variants(base, cat):
     return [base] + alt[:2]
 
 
-def sfx_gain(item, voice):
+def sfx_gain(item, voice, under=None):
     """gain_db so the hit's loudness sits SFX_UNDER[role] dB under the voice. SFX_GAIN without measurements."""
     if not item or item.get("lufs") is None or voice is None:
         return SFX_GAIN
-    return round(min(6.0, max(-30.0, voice - SFX_UNDER.get(item["role"], 12) - item["lufs"])), 1)
+    return round(min(6.0, max(-30.0, voice - {**SFX_UNDER, **(under or {})}.get(item["role"], 12) - item["lufs"])), 1)
 
 
-def cap_sfx(cands, total):
+def cap_sfx(cands, total, rate=SFX_RATE):
     """Greedy by SFX_RANK then time: keep a candidate if it is 2s from every kept one, no 30s window holds more than
     SFX_PER_WINDOW and the reel stays under SFX_RATE per 10s."""
     rank = {n: k for k, n in enumerate(SFX_RANK)}
-    keep, most = [], max(1, int(SFX_RATE * total / 10 + 0.5))
+    keep, most = [], max(1, int(rate * total / 10 + 0.5))
     for n, t in sorted(cands, key=lambda c: (rank.get(c[0], len(rank)), c[1])):
         # 0.1s slack: a riser ends on the section's first word, which sits ~0.06s after the cut its impact lands on
         if len(keep) >= most or not 0 <= t < total - 0.2 or any(abs(t - u) < SFX_GAP - 0.1 for _, u in keep):

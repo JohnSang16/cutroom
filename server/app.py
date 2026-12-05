@@ -441,6 +441,30 @@ def study_get(sid: str):
         raise HTTPException(404, "study not found")
 
 
+@app.post("/api/study/{sid}/recipe")
+def study_recipe(sid: str):
+    """Measure the reference into a recipe (whisper words + ffmpeg + numpy, claude only to name things). Can take a
+    minute on a long reel."""
+    import recipe
+    try:
+        rec = recipe.measure(sid)
+        return study.get(sid) | {"recipe": rec}
+    except FileNotFoundError:
+        raise HTTPException(404, "study not found or has no video")
+
+
+@app.post("/api/projects/{pid}/apply-recipe")
+def apply_recipe(pid: str, body: dict):
+    import recipe
+    get(pid)
+    sid = str(body.get("study") or "")
+    try:
+        recipe.load(sid)
+    except FileNotFoundError:
+        raise HTTPException(404, "no recipe for that study, POST /api/study/{sid}/recipe first")
+    return call(recipe.apply, pid, sid)
+
+
 app.mount("/media/study", StaticFiles(directory=study.STUDY), name="study")
 app.mount("/media/sfx", StaticFiles(directory=pl.SFX), name="sfx")
 app.mount("/media/music", StaticFiles(directory=pl.MUSIC), name="music")

@@ -75,6 +75,8 @@ def get(sid):
     s = load(sid)
     t = sdir(sid) / "transcript.json"
     s["transcript"] = json.loads(t.read_text()) if t.exists() else []
+    r = sdir(sid) / "recipe.json"
+    s["recipe"] = json.loads(r.read_text()) if r.exists() else None
     s["sheets"] = [f"/media/study/{sid}/frames/{f.name}" for f in sorted((sdir(sid) / "frames").glob("sheet_*.jpg"))]
     return s
 
