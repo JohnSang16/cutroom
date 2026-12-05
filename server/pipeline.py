@@ -36,6 +36,7 @@ BROLL_GAP, BROLL_DUR = 2.5, 2.0
 SFX_CATS = ("transition", "suspense", "popup", "meme", "reward", "money", "wake")
 AUDIO_EXT = {".wav", ".mp3", ".m4a", ".aac", ".ogg"}
 CLEAN_VOICE_DEFAULT = "off"
+EXPORT_DIR = Path.home() / "Movies" / "cutroom"
 
 # ---------- storage ----------
 
@@ -781,6 +782,11 @@ def queue_exports(pid, body):
             raise ValueError("range must be {s, e} in output seconds")
         if rng["e"] - rng["s"] < 0.1:
             raise ValueError("range is empty")
+    import fsapi
+    try:
+        out_dir = str(fsapi.inside_home(body.get("dir") or EXPORT_DIR))
+    except PermissionError as e:
+        raise ValueError(f"dir: {e}")
 
     def fn(p):
         if p["status"] == "processing" or not (p.get("render") or {}).get("url") or not (pdir(pid) / "out.mp4").exists():
@@ -789,10 +795,10 @@ def queue_exports(pid, body):
         for pr in prs:  # newest on top, the worker takes the oldest queued first
             p["exports"].insert(0, {
                 "id": uuid.uuid4().hex[:6], "preset": pr["key"], "label": pr["label"], "status": "queued", "progress": 0.0,
-                "url": None, "file": None, "size_bytes": 0, "seconds": 0.0, "error": None, "created": now(),
+                "url": None, "file": None, "path": None, "size_bytes": 0, "seconds": 0.0, "error": None, "created": now(),
                 "version": p["render"]["version"],
                 "settings": {"fit": (fit or pr["fit"]) if pr["fit"] else None, "quality": quality, "fps": fps or 30,
-                             "range": rng, "w": pr["w"], "h": pr["h"], "codec": pr["codec"],
+                             "range": rng, "w": pr["w"], "h": pr["h"], "codec": pr["codec"], "dir": out_dir,
                              "sequence": {"id": seq.get("id"), "name": seq.get("name")}}})
     p = update(pid, fn)
     start_exports(pid)
@@ -886,9 +892,30 @@ def run_export(pid, e):
     finally:
         src.unlink(missing_ok=True)
         _exp_jobs.pop(e["id"], None)
-    if not set_export(pid, e["id"], status="done", progress=1.0, url=f"/media/{pid}/exports/{name}",
+    dest = deliver(out, st.get("dir"), e["id"])
+    if not set_export(pid, e["id"], status="done", progress=1.0, url=f"/media/{pid}/exports/{name}", path=dest and str(dest),
                       size_bytes=out.stat().st_size, seconds=round(time.time() - t0, 1)):
         out.unlink(missing_ok=True)  # deleted while it ran
+
+
+def deliver(out, d, eid):
+    """Put the finished export into settings.dir too (hard link, copy across volumes). None when there is no dir or it
+    can't be written; the copy in the project stays either way. ponytail: delete keeps this copy, it is the user's file."""
+    if not d:
+        return None
+    try:
+        dest = Path(d) / out.name
+        if dest.exists():
+            dest = dest.with_name(f"{out.stem}-{eid}{out.suffix}")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.link(out, dest)
+        except OSError:
+            shutil.copy2(out, dest)
+        return dest
+    except OSError as ex:
+        print("export copy to dir failed:", ex)
+        return None
 
 
 def p_dur(f):
@@ -929,6 +956,8 @@ def export_file(pid, eid):
     if x is None:
         raise KeyError(eid)
     f = pdir(pid) / "exports" / (x.get("file") or "")
+    if x.get("path") and Path(x["path"]).is_file():
+        f = Path(x["path"])
     if x["status"] != "done" or not f.is_file():
         raise FileNotFoundError(eid)
     return f
