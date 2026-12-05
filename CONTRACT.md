@@ -148,6 +148,7 @@ data/
 | GET | /api/fs/thumb?path= | | image/jpeg, one frame 480 wide at 10% in (max 1s), cached in data/cache/fs/thumbs (records the duration too). 403 outside home, 404 not a video |
 | GET | /api/projects/{id} | | project.json |
 | DELETE | /api/projects/{id} | | `{ok:true}` |
+| GET | /api/projects/{id}/qc | `server/qc.py` on the latest render: `{loudness: qc.loudness(out.mp4) or null before the first render, captions: qc.captions(word cues), version}`. Text > QC tab |
 | PATCH | /api/projects/{id} | partial project.json (words kept flags, segments incl. `[{i, zoom?, layout?, title?}]` per index (title "" clears), titles (full list), captions, audio, music, broll, sfx (full list), cover, name, notes (full list, no re-render), approved_variant). remove or move one sfx by sending the edited full `sfx` list | project.json, triggers re-render unless only `name` changed |
 | POST | /api/projects/{id}/chat | `{"message": "music too loud there"}` | project.json with new chat turn appended, re-render started |
 | POST | /api/projects/{id}/notes/send | | project.json, open notes answered and one re-render started. 400 when no note is open, 502 when claude fails (notes stay open) |

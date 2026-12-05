@@ -508,6 +508,10 @@ export async function mockHandle(method: string, path: string, body: unknown): P
     return clone(p)
   }
 
+  if (method === 'GET' && path.endsWith('/qc')) return {
+    version: p.render?.version ?? null, captions: [{ at: 6.1, code: 'cps', msg: 'cue 4 reads at 24 chars/s (limit 20)' }],
+    loudness: p.render ? { lufs: -14.3, tp: -0.8, lra: 5.1, pass: false, checks: [{ id: 'loudness', measured: -14.3, want: '-14 ±1 LUFS', pass: true }, { id: 'true_peak', measured: -0.8, want: '<= -1 dBTP', pass: false }] } : null,
+  }
   if (method === 'GET') { tick(p); return clone(p) }
   if (method === 'DELETE') { store.delete(p.id); return { ok: true } }
   if (method === 'PATCH') {

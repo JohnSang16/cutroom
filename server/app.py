@@ -168,6 +168,19 @@ def patch_project(pid: str, patch: dict):
     return pl.request_render(pid) if flag["render"] else p
 
 
+@app.get("/api/projects/{pid}/qc")
+def project_qc(pid: str):
+    """qc.py on the latest render: loudness of out.mp4 (null before the first render) and caption reading issues."""
+    import caption_track, qc
+    p = get(pid)
+    out = pl.pdir(pid) / "out.mp4"
+    cap = p.get("captions") or {}
+    cues = caption_track.word_cues(p["words"], p["segments"], int(cap.get("max_words", 3)),
+                                   drop_fillers=bool(cap.get("drop_fillers"))) if cap.get("enabled", True) and p["words"] else []
+    return {"loudness": qc.loudness(out) if out.exists() else None, "captions": qc.captions(cues),
+            "version": (p.get("render") or {}).get("version")}
+
+
 @app.post("/api/projects/{pid}/reprocess")
 def reprocess(pid: str):
     """transcribe and auto edit the source again from scratch (e.g. after a transcription fix)"""

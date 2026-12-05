@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { AlertCircle, ArrowLeftRight, BookOpen, Bookmark, Check, ChevronDown, Film, Image, Maximize2, MessageSquare, Music, PanelsTopLeft, Redo2, RotateCcw, Share, Shapes, Smartphone, Sparkles, Type, Undo2, Wand2, Volume2, VolumeX, X } from 'lucide-react'
+import { AlertCircle, ArrowLeftRight, BookOpen, Bookmark, Check, ChevronDown, Film, Image, Maximize2, MessageSquare, Music, PanelsTopLeft, Redo2, RotateCcw, Share, Smartphone, Sparkles, Type, Undo2, Wand2, Volume2, VolumeX, X } from 'lucide-react'
 import { api, EDIT_TYPES, MOCK, toast, type EditType, type Project } from './api'
 import { bestTakes, buildCues, isBusy, keywordWords, outSegments, outWords, seqSettings, splitAt, type OutSeg } from './edl'
 import { StyleList } from './tools/StylePicker'
@@ -23,6 +23,8 @@ import StudyPanel from './tools/StudyPanel'
 import { CleanVoicePanel } from './tools/EditPanel'
 import EffectsPanel from './tools/EffectsPanel'
 import MarkersPanel, { withMarker } from './tools/MarkersPanel'
+import QcPanel from './tools/QcPanel'
+import { SavedStyles, TextPresets } from './tools/TextPresets'
 
 export type PatchFn = (body: Partial<Project>) => Promise<void>
 export type RunFn = (f: () => Promise<Project>) => Promise<void>
@@ -31,14 +33,15 @@ export interface PanelProps { p: Project; patch: PatchFn; run: RunFn; time: numb
 export type Selection = { kind: 'segment' | 'broll' | 'cue' | 'music' | 'sfx' | 'title' | 'voice'; i: number; many?: number[] } | null
 export type InOut = { i: number | null; o: number | null }
 
-const LEFT_TABS = ['assistant', 'transcript', 'audio', 'captions', 'graphics', 'effects', 'broll', 'markers', 'shorts', 'study'] as const
+const LEFT_TABS = ['assistant', 'transcript', 'audio', 'text', 'effects', 'broll', 'markers', 'shorts', 'study'] as const
 // vertical icon rail, after openreel-video (MIT, Augani)
 const RAIL: Record<(typeof LEFT_TABS)[number], [string, typeof Film]> = {
-  assistant: ['Assistant', MessageSquare], transcript: ['Media and transcript', Film], audio: ['Audio', Music], captions: ['Text and captions', Type],
-  graphics: ['Graphics and titles', Shapes], effects: ['Effects', Wand2], broll: ['B-roll', Image], markers: ['Markers', Bookmark], shorts: ['Shorts', Smartphone], study: ['Study', BookOpen],
+  assistant: ['Assistant', MessageSquare], transcript: ['Media and transcript', Film], audio: ['Audio', Music], text: ['Text, captions and QC', Type], effects: ['Effects', Wand2], broll: ['B-roll', Image], markers: ['Markers', Bookmark], shorts: ['Shorts', Smartphone], study: ['Study', BookOpen],
 }
 type LeftTab = (typeof LEFT_TABS)[number]
 type AudioTab = 'voice' | 'music' | 'sfx'
+const TEXT_TABS = [['text', 'Text'], ['captions', 'Captions'], ['transcript', 'Transcript'], ['qc', 'QC'], ['saved', 'Saved styles']] as const
+type TextTab = (typeof TEXT_TABS)[number][0]
 const ic = { size: 16, strokeWidth: 1.5 }
 const FILLERS = new Set(['um', 'uh', 'umm', 'uhh', 'er', 'erm', 'ah', 'hmm', 'mm'])  // same list as server/caption_track.py
 
@@ -48,6 +51,7 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [left, setLeft] = useState<LeftTab>(LEFT_TABS.find((t) => t === q.get('tab')) ?? 'transcript')
   const [audioTab, setAudioTab] = useState<AudioTab>('music')
+  const [textTab, setTextTab] = useState<TextTab>('text')
   const [sel, setSel] = useState<Selection>(null)
   const [time, setTime] = useState(0)
   const [playing, setPlaying] = useState(false)
@@ -205,7 +209,7 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
     setSel(s)
     if (s?.kind === 'music') { setLeft('audio'); setAudioTab('music') }
     if (s?.kind === 'sfx') { setLeft('audio'); setAudioTab('sfx') }
-    if (s?.kind === 'title') setLeft('graphics')
+    if (s?.kind === 'title') { setLeft('text'); setTextTab('text') }
     if (s?.kind === 'broll') setLeft('broll')
   }
   /** menu bar commands (MenuBar.tsx in a browser, the native menu in the desktop app, both from menus.json) */
@@ -227,6 +231,7 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
     }
     acts[c]?.()
   }
+  const transcript = <Transcript p={p} ow={ow} best={best} kw={kw} time={time} playing={playing} patch={patch} seek={seek} duration={duration} />
   const openNotes = (p.notes ?? []).filter((n) => n.status === 'open').length
 
   const ai = left === 'assistant' && !lay.hideL
@@ -294,9 +299,19 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
             </nav>
             <div className="panel-body" key={left}>
               {left === 'assistant' && <Chat p={p} send={sendChat} sendNotes={sendNotes} seek={seek} run={run} />}
-              {left === 'transcript' && <Transcript p={p} ow={ow} best={best} kw={kw} time={time} playing={playing} patch={patch} seek={seek} duration={duration} />}
-              {left === 'captions' && <div className="scroll"><StyleList p={p} patch={patch} /><CaptionsPanel {...panelProps} /></div>}
-              {left === 'graphics' && <div className="scroll"><TitlesPanel {...panelProps} select={select} /></div>}
+              {left === 'transcript' && transcript}
+              {left === 'text' && (
+                <div className={textTab === 'transcript' ? 'col' : 'scroll'}>
+                  <div className="ptabs sub" role="tablist">
+                    {TEXT_TABS.map(([t, name]) => <button key={t} role="tab" aria-selected={textTab === t} className={textTab === t ? 'on' : ''} onClick={() => setTextTab(t)}>{name}</button>)}
+                  </div>
+                  {textTab === 'text' && <><TextPresets {...panelProps} select={select} /><TitlesPanel {...panelProps} select={select} /></>}
+                  {textTab === 'captions' && <><StyleList p={p} patch={patch} /><CaptionsPanel {...panelProps} /></>}
+                  {textTab === 'transcript' && transcript}
+                  {textTab === 'qc' && <QcPanel {...panelProps} />}
+                  {textTab === 'saved' && <SavedStyles {...panelProps} />}
+                </div>
+              )}
               {left === 'effects' && <div className="scroll"><EffectsPanel {...panelProps} sel={sel} /></div>}
               {left === 'broll' && <div className="scroll"><BrollPanel {...panelProps} /></div>}
               {left === 'audio' && (
