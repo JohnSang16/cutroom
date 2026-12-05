@@ -15,7 +15,7 @@ interface Props extends PanelProps {
 }
 
 const ic = { size: 14, strokeWidth: 1.5 }
-export const ANIMS: CaptionAnim[] = ['none', 'pop', 'bounce', 'fade', 'karaoke', 'typewriter', 'squeeze', 'stretch', 'flicker']
+export const ANIMS: CaptionAnim[] = ['none', 'pop', 'bounce', 'fade', 'karaoke', 'typewriter', 'squeeze', 'stretch', 'flicker', 'rise', 'blur']
 
 /** a range that edits locally while dragging and commits once on release */
 export function Slider({ value, min, max, step, label, format, onCommit, disabled }: {

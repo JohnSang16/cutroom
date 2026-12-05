@@ -515,7 +515,7 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, 
         a = "asx"
 
     # ig plays reels near -14 LUFS, -1 dBTP (docs/editing-research.md). loudnorm upsamples to 192k, back to 48k for aac
-    fc.append(f"[{a}]loudnorm=I=-14:TP=-1:LRA=11,aresample=48000[aout]")
+    fc.append(f"[{a}]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[aout]")
     a = "aout"
     args += ["-filter_complex", ";".join(fc), "-map", f"[{v}]", "-map", f"[{a}]", "-t", f"{total:.3f}",
              "-c:v", "h264_videotoolbox", "-b:v", "8M", "-pix_fmt", "yuv420p", "-r", str(FPS),

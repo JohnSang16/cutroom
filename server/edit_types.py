@@ -117,7 +117,7 @@ def apply(p, cat=None, voice=None, lib=(), hints=()):
     pick = pick_track(lib, r["mood"])
     p["music"] = {**(p.get("music") or {}), "volume": r["volume"], **({"track": pick["slug"]} if pick else {})}
     for g in p["segments"]:  # auto_layout only ever adds a zoom, so clear the old type's punch ins first
-        g.pop("zoom", None)
+        g["zoom"] = 1.0
     if isinstance(p.get("structure"), dict):
         structure.auto_layout(p["segments"], p["structure"]["sections"], p["words"], p.get("broll"), **layout_args(p))
     p["sfx"] = structure.auto_sfx(p, cat, hints, voice, **sfx_args(p))

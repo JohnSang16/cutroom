@@ -7,7 +7,7 @@ export interface Word { i: number; w: string; s: number; e: number; kept: boolea
 export type ClipFit = 'fill' | 'fit'
 /** clip transform (v3): x/y px offset from center, scale 1 = fill, rotation deg, opacity 0..1 */
 export interface Segment { s: number; e: number; zoom: number; layout?: 'full' | 'split'; title?: string; x?: number; y?: number; scale?: number; rotation?: number; opacity?: number; fit?: ClipFit; speed?: number }
-export type CaptionAnim = 'none' | 'pop' | 'bounce' | 'fade' | 'karaoke' | 'typewriter' | 'squeeze' | 'stretch' | 'flicker'
+export type CaptionAnim = 'none' | 'pop' | 'bounce' | 'fade' | 'karaoke' | 'typewriter' | 'squeeze' | 'stretch' | 'flicker' | 'rise' | 'blur'
 export interface Title { at: number; dur: number; text: string; behind?: boolean; x?: number; y?: number; animation?: CaptionAnim }
 export interface Captions { enabled: boolean; max_words: number; style: string; position: number; active_word?: boolean; highlight?: string; animation?: CaptionAnim }
 export type CleanVoice = 'off' | 'light' | 'normal' | 'strong'
