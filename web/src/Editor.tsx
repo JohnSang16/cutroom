@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { AlertCircle, ArrowLeftRight, Check, ChevronDown, Maximize2, MessageSquareText, PanelsTopLeft, Redo2, RotateCcw, Share, Undo2, Volume2, VolumeX, X } from 'lucide-react'
+import { AlertCircle, ArrowLeftRight, BookOpen, Check, ChevronDown, Film, Image, Maximize2, MessageSquare, Music, PanelsTopLeft, Redo2, RotateCcw, Share, Shapes, Smartphone, Sparkles, Type, Undo2, Volume2, VolumeX, X } from 'lucide-react'
 import { api, EDIT_TYPES, MOCK, toast, type EditType, type Project } from './api'
 import { bestTakes, buildCues, cap, isBusy, keywordWords, outSegments, outWords, type OutSeg } from './edl'
 import { StyleList } from './tools/StylePicker'
@@ -27,7 +27,12 @@ export interface PanelProps { p: Project; patch: PatchFn; run: RunFn; time: numb
 export type Selection = { kind: 'segment' | 'broll' | 'cue' | 'music' | 'sfx' | 'title' | 'voice'; i: number } | null
 export type InOut = { i: number | null; o: number | null }
 
-const LEFT_TABS = ['transcript', 'captions', 'graphics', 'broll', 'audio', 'shorts', 'study'] as const
+const LEFT_TABS = ['assistant', 'transcript', 'audio', 'captions', 'graphics', 'broll', 'shorts', 'study'] as const
+// vertical icon rail, after openreel-video (MIT, Augani)
+const RAIL: Record<(typeof LEFT_TABS)[number], [string, typeof Film]> = {
+  assistant: ['Assistant', MessageSquare], transcript: ['Media and transcript', Film], audio: ['Audio', Music], captions: ['Text and captions', Type],
+  graphics: ['Graphics and titles', Shapes], broll: ['B-roll', Image], shorts: ['Shorts', Smartphone], study: ['Study', BookOpen],
+}
 type LeftTab = (typeof LEFT_TABS)[number]
 type AudioTab = 'voice' | 'music' | 'sfx'
 const ic = { size: 16, strokeWidth: 1.5 }
@@ -191,8 +196,20 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
   }
   const openNotes = (p.notes ?? []).filter((n) => n.status === 'open').length
 
+  const ai = left === 'assistant' && !lay.hideL
+  const setAi = (on: boolean) => {
+    if (on) { setLeft('assistant'); setLay('hideL', false) } else if (left === 'assistant') setLeft('transcript')
+    if (page !== 'edit') go('edit')
+  }
   const right = (
     <>
+      <div className="seg" role="radiogroup" aria-label="Editing mode">
+        <button role="radio" aria-checked={!ai} className={`seg-btn ${!ai ? 'on' : ''}`} onClick={() => setAi(false)}>Manual</button>
+        <button role="radio" aria-checked={ai} className={`seg-btn badge-wrap ${ai ? 'on' : ''}`} onClick={() => setAi(true)} title="Edit by chatting with Claude">
+          <Sparkles size={13} strokeWidth={1.5} />AI assist{openNotes > 0 && <i className="badge">{openNotes}</i>}
+        </button>
+      </div>
+      <span className="tb-sep" />
       {page === 'edit' && (
         <label className="pop pop-select" title="Video type: sets captions, headlines, punch ins, sound effects and music">
           <select value={p.edit_type?.type ?? ''} aria-label="Video type" disabled={p.status === 'processing'}
@@ -209,10 +226,6 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
       <button className="ib" disabled={!p.can_undo} onClick={undo} aria-label="Undo" title={p.can_undo ? `Undo ${p.undo_label ?? 'last edit'} (⌘Z)` : 'Nothing to undo'}><Undo2 {...ic} /></button>
       <button className="ib" disabled={!p.can_redo} onClick={redo} aria-label="Redo" title={p.can_redo ? 'Redo (⇧⌘Z)' : 'Nothing to redo'}><Redo2 {...ic} /></button>
       <span className="tb-sep" />
-      <button className={`ib badge-wrap ${lay.notes ? 'lit' : ''}`} aria-pressed={!!lay.notes} aria-label="Notes for your editor" title="Notes for your editor"
-        onClick={() => { setLay('notes', !lay.notes); if (page !== 'edit') go('edit') }}>
-        <MessageSquareText {...ic} />{openNotes > 0 && <i className="badge">{openNotes}</i>}
-      </button>
       <VolumeMenu media={media} />
       <button className="ib" aria-label="Fullscreen" title="Fullscreen (⇧⌘F)" disabled={!p.render?.url && !MOCK} onClick={fullscreen}><Maximize2 {...ic} /></button>
     </>
@@ -236,12 +249,18 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
       {page === 'edit' && (
         <main className={`work${lay.hideT ? ' no-tl' : ''}`} style={gridStyle(lay)}>
           <section className="panel left-panel" aria-label="Edit tools" hidden={lay.hideL}>
-            <div className="ptabs" role="tablist">
-              {LEFT_TABS.map((t) => (
-                <button key={t} role="tab" aria-selected={left === t} className={left === t ? 'on' : ''} onClick={() => setLeft(t)}>{t === 'broll' ? 'B-roll' : cap(t)}</button>
-              ))}
-            </div>
+            <nav className="rail" role="tablist" aria-orientation="vertical" aria-label="Tools">
+              {LEFT_TABS.map((t) => {
+                const [name, Icon] = RAIL[t]
+                return (
+                  <button key={t} role="tab" aria-selected={left === t} aria-label={name} data-tip={name} className={left === t ? 'on' : ''} onClick={() => setLeft(t)}>
+                    <Icon size={18} strokeWidth={1.5} />
+                  </button>
+                )
+              })}
+            </nav>
             <div className="panel-body" key={left}>
+              {left === 'assistant' && <Chat p={p} send={sendChat} sendNotes={sendNotes} seek={seek} />}
               {left === 'transcript' && <Transcript p={p} ow={ow} best={best} kw={kw} time={time} playing={playing} patch={patch} seek={seek} duration={duration} />}
               {left === 'captions' && <div className="scroll"><StyleList p={p} patch={patch} /><CaptionsPanel {...panelProps} /></div>}
               {left === 'graphics' && <div className="scroll"><TitlesPanel {...panelProps} select={select} /></div>}
@@ -268,7 +287,6 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
 
           <Timeline {...panelProps} hidden={lay.hideT} ow={ow} cues={cues} duration={duration} sel={sel} select={select} inOut={inOut} />
 
-          {lay.notes && <Chat p={p} send={sendChat} sendNotes={sendNotes} seek={seek} onClose={() => setLay('notes', false)} />}
 
           {!lay.hideL && <Gutter axis="x" dir={lay.swap ? -1 : 1} className="g-side" style={lay.swap ? { right: 'var(--lw)' } : { left: 'var(--lw)' }}
             label="Resize tools panel" target=".left-panel" min={240}
