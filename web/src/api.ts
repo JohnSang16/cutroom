@@ -160,6 +160,7 @@ export const api = {
   styles: () => req<StyleSheet[]>('GET', '/api/styles'),
   music: () => req<Track[]>('GET', '/api/music'),
   addMusic: (url: string) => req<Track>('POST', '/api/music', { url }),
+  peaks: (slug: string) => req<{ peaks: number[]; duration: number }>('GET', `/api/music/${slug}/peaks`),
   attachMusic: (file: File, title: string) => {
     const f = new FormData()
     f.append('file', file)

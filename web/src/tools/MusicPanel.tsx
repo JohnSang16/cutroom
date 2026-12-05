@@ -1,14 +1,33 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Link2, Pause, Paperclip, Play } from 'lucide-react'
+import { Check, Link2, Pause, Paperclip, Play, Plus, Search } from 'lucide-react'
 import { api, toast, type Track } from '../api'
 import type { PanelProps } from '../Editor'
 import { Switch } from './CaptionsPanel'
 import { Slider } from '../Inspector'
-import { fmtShort } from '../edl'
+import { cap, fmtShort } from '../edl'
+
+// music row layout (play, title, mood, duration, mini waveform, +) adapted from openreel-video (MIT, Augani)
+const peakCache = new Map<string, Promise<{ peaks: number[]; duration: number } | null>>()
+function Wave({ slug }: { slug: string }) {
+  const [w, setW] = useState<{ peaks: number[]; duration: number } | null>(null)
+  useEffect(() => {
+    if (!peakCache.has(slug)) peakCache.set(slug, api.peaks(slug).catch(() => null))
+    let live = true
+    peakCache.get(slug)!.then((x) => live && setW(x))
+    return () => { live = false }
+  }, [slug])
+  return (
+    <>
+      <span className="mwave" aria-hidden>{(w?.peaks ?? Array(48).fill(8)).map((h, i) => <i key={i} style={{ height: `${Math.max(8, h)}%` }} />)}</span>
+      <span className="mdur tc">{w ? fmtShort(w.duration) : ''}</span>
+    </>
+  )
+}
 
 export default function MusicPanel({ p, patch }: PanelProps) {
   const [tracks, setTracks] = useState<Track[] | null>(null)
   const [mood, setMood] = useState('all')
+  const [q, setQ] = useState('')
   const [playingSlug, setPlayingSlug] = useState<string | null>(null)
   const [link, setLink] = useState('')
   const [adding, setAdding] = useState(false)
@@ -81,14 +100,14 @@ export default function MusicPanel({ p, patch }: PanelProps) {
   }
 
   const moods = ['all', ...new Set((tracks ?? []).map((t) => t.mood))]
-  const shown = (tracks ?? []).filter((t) => mood === 'all' || t.mood === mood)
+  const shown = (tracks ?? []).filter((t) => (mood === 'all' || t.mood === mood) && `${t.title} ${t.artist ?? ''} ${t.mood}`.toLowerCase().includes(q.trim().toLowerCase()))
   const groups: [string, Track[]][] = [['Songs', shown.filter((t) => t.kind !== 'stock')], ['Free stock', shown.filter((t) => t.kind === 'stock')]]
 
   return (
     <>
       <div className="sec">
-        <div className="sec-h">
-          <span className="label">Music</span>
+        <div className="msearch">
+          <div className="search"><Search size={13} strokeWidth={1.5} /><input value={q} placeholder="Search music" aria-label="Search music" onChange={(e) => setQ(e.target.value)} /></div>
           <select className="input" value={mood} onChange={(e) => setMood(e.target.value)} aria-label="Mood">
             {moods.map((x) => <option key={x} value={x}>{x === 'all' ? 'All moods' : x[0].toUpperCase() + x.slice(1)}</option>)}
           </select>
@@ -104,24 +123,25 @@ export default function MusicPanel({ p, patch }: PanelProps) {
             <div key={name} className="list-group">
               <div className="label list-h">{name}</div>
           {list.map((t) => (
-            <div key={t.slug} className={`row-item ${m.track === t.slug ? 'is-on' : ''}`} role="button" tabIndex={0} aria-pressed={m.track === t.slug}
-              onClick={() => set({ track: t.slug })} onKeyDown={(e) => e.key === 'Enter' && set({ track: t.slug })}>
+            <div key={t.slug} className={`mrow ${m.track === t.slug ? 'is-on' : ''}`}>
               {t.url ? (
                 <button className={`row-icon play-mini ${playingSlug === t.slug ? 'is-playing' : ''}`} aria-label={`Preview ${t.title}`}
                   onClick={(e) => { e.stopPropagation(); preview(t) }}>
                   {playingSlug === t.slug ? <Pause size={12} strokeWidth={1.75} /> : <Play size={12} strokeWidth={1.75} />}
                 </button>
               ) : <span className="row-icon" />}
-              <span className="row-title">
-                {t.title}{t.artist && <span className="meta">, {t.artist}</span>}
+              <span className="mbody">
+                <b>{cap(t.title)}</b>
+                <span className="meta">{cap(t.mood)}{t.artist && ` · ${t.artist}`}</span>
+                {t.file && <Wave slug={t.slug} />}
                 {!t.file && <span className="ref-line"><span className="ref-tag">Add in Instagram</span>{t.ig_search}</span>}
               </span>
               {!t.file && (
                 <button className="ib xs" aria-label={`Attach an mp3 for ${t.title}`} title="Attach mp3"
                   onClick={(e) => { e.stopPropagation(); setAttaching(t); attachInput.current?.click() }}><Paperclip size={13} strokeWidth={1.5} /></button>
               )}
-              <span className="meta">{t.mood[0].toUpperCase() + t.mood.slice(1)}</span>
-              {m.track === t.slug && <Check size={14} strokeWidth={1.75} className="accent" />}
+              {m.track === t.slug ? <Check size={14} strokeWidth={1.75} className="accent madd" aria-label="In use" />
+                : <button className="ib xs madd" aria-label={`Use ${t.title}`} title="Use this track" onClick={() => set({ track: t.slug })}><Plus size={14} strokeWidth={1.5} /></button>}
             </div>
           ))}
             </div>

@@ -383,6 +383,10 @@ export async function mockHandle(method: string, path: string, body: unknown): P
   }
   if (method === 'GET' && path === '/api/styles') return STYLE_SHEETS
   if (method === 'GET' && path === '/api/music') return TRACKS
+  if (method === 'GET' && /^\/api\/music\/[^/]+\/peaks$/.test(path)) {
+    const seed = [...path].reduce((a, c) => a + c.charCodeAt(0), 0)
+    return { peaks: Array.from({ length: 48 }, (_, i) => Math.round(35 + 55 * Math.abs(Math.sin(seed + i * 0.7) * Math.cos(i * 0.23)))), duration: 60 + (seed % 120) }
+  }
   if (method === 'GET' && path === '/api/broll') return BROLL
   if (method === 'GET' && path === '/api/sfx') return SFX
   const [route, qs] = path.split('?')

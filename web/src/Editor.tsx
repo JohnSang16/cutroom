@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { AlertCircle, ArrowLeftRight, BookOpen, Check, ChevronDown, Film, Image, Maximize2, MessageSquare, Music, PanelsTopLeft, Redo2, RotateCcw, Share, Shapes, Smartphone, Sparkles, Type, Undo2, Volume2, VolumeX, X } from 'lucide-react'
 import { api, EDIT_TYPES, MOCK, toast, type EditType, type Project } from './api'
-import { bestTakes, buildCues, cap, isBusy, keywordWords, outSegments, outWords, type OutSeg } from './edl'
+import { bestTakes, buildCues, isBusy, keywordWords, outSegments, outWords, type OutSeg } from './edl'
 import { StyleList } from './tools/StylePicker'
 import Player, { type Media } from './Player'
 import Timeline from './Timeline'
@@ -12,7 +12,7 @@ import TopBar, { type Page } from './TopBar'
 import ImportPage from './ImportPage'
 import ExportPage from './ExportPage'
 import { Gutter, px, useLayout, type Layout } from './Resize'
-import CaptionsPanel, { Seg } from './tools/CaptionsPanel'
+import CaptionsPanel from './tools/CaptionsPanel'
 import MusicPanel from './tools/MusicPanel'
 import BrollPanel from './tools/BrollPanel'
 import SfxPanel from './tools/SfxPanel'
@@ -267,7 +267,11 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
               {left === 'broll' && <div className="scroll"><BrollPanel {...panelProps} /></div>}
               {left === 'audio' && (
                 <div className="scroll">
-                  <div className="sec subtabs"><Seg value={audioTab} options={['music', 'sfx', 'voice'] as AudioTab[]} format={(v) => (v === 'sfx' ? 'Sound effects' : cap(v))} label="Audio" onChange={setAudioTab} /></div>
+                  <div className="ptabs sub" role="tablist">
+                    {(['music', 'sfx', 'voice'] as AudioTab[]).map((t) => (
+                      <button key={t} role="tab" aria-selected={audioTab === t} className={audioTab === t ? 'on' : ''} onClick={() => setAudioTab(t)}>{t === 'sfx' ? 'Sound FX' : t === 'voice' ? 'Clean voice' : 'Music'}</button>
+                    ))}
+                  </div>
                   {audioTab === 'music' && <MusicPanel {...panelProps} />}
                   {audioTab === 'sfx' && <SfxPanel {...panelProps} />}
                   {audioTab === 'voice' && <CleanVoicePanel {...panelProps} />}

@@ -920,3 +920,20 @@ button.aclip { text-align: left; }
 .ctx.acc { color: var(--acc); background: rgba(110, 168, 255, .12); }
 .assist-row .send { margin-left: auto; width: 26px; height: 26px; border-radius: 50%; background: var(--pill); display: grid; place-items: center; color: var(--ink); }
 .assist-row .send:disabled { opacity: .35; }
+
+/* music rows with mini waveform, after openreel-video (MIT, Augani) */
+.msearch { display: flex; gap: 6px; align-items: center; }
+.msearch .search { height: 30px; }
+.msearch .input { width: 112px; flex: none; }
+.mrow { display: flex; align-items: center; gap: 10px; padding: 8px 6px; border-radius: 8px; }
+.mrow:hover { background: var(--raised); }
+.mrow.is-on { background: rgba(110, 168, 255, .08); }
+.mrow .play-mini { width: 30px; height: 30px; border-radius: 50%; background: var(--raised2); }
+.mbody { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.mbody { position: relative; padding-right: 40px; }
+.mbody b { font-weight: 500; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mdur { position: absolute; right: 0; top: 1px; font-size: 10.5px; color: var(--t2); }
+.mwave { display: flex; align-items: center; gap: 1px; height: 16px; margin-top: 2px; opacity: .7; }
+.mwave i { flex: 1; background: var(--t2); border-radius: 1px; min-width: 1px; }
+.mrow.is-on .mwave i { background: var(--acc); }
+.madd { flex: none; }
