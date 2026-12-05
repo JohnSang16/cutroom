@@ -1,5 +1,5 @@
 // fake backend used with ?mock=1 or when the api is unreachable
-import type { StyleSheet, BrollItem, ExportBody, ExportPreset, ExportRecord, Keyword, Project, ProjectSummary, Reason, Segment, Status, Step, Track, Word } from './api'
+import type { StyleSheet, BrollItem, ExportBody, ExportPreset, ExportRecord, Keyword, Project, ProjectSummary, Reason, Segment, Short, Status, Step, Track, Word } from './api'
 import { buildCues, outSegments, outWords } from './edl'
 import frame from './assets/frame.jpg'
 import thumb2 from './assets/thumb2.jpg'
@@ -127,8 +127,8 @@ type Mock = Project & {
 const store = new Map<string, Mock>()
 const RENDER_MS = 3500
 
-const EDL = ['words', 'segments', 'captions', 'music', 'sfx', 'broll', 'cover', 'hook', 'style_sheet', 'keywords', 'approved_variant'] as const
-const LABELS: Record<string, string> = { words: 'cut words', segments: 'clips', captions: 'captions', music: 'music', sfx: 'sound effects', broll: 'b-roll', cover: 'cover', style_sheet: 'style', titles: 'titles' }
+const EDL = ['words', 'segments', 'captions', 'music', 'audio', 'sfx', 'broll', 'cover', 'hook', 'style_sheet', 'keywords', 'approved_variant'] as const
+const LABELS: Record<string, string> = { audio: 'clean voice', words: 'cut words', segments: 'clips', captions: 'captions', music: 'music', sfx: 'sound effects', broll: 'b-roll', cover: 'cover', style_sheet: 'style', titles: 'titles' }
 const snap = (p: Project, render = false): Snap =>
   JSON.parse(JSON.stringify(Object.fromEntries([...EDL, ...(render ? ['render'] : [])].map((k) => [k, p[k as keyof Project]]))))
 
@@ -150,6 +150,32 @@ function loadSeq(p: Mock, sid: string) {
   Object.assign(p, p._snaps[sid])
   p.active_sequence = sid
   p._undo = []; p._redo = []
+}
+
+function newSeq(p: Mock, name?: string, from = p.active_sequence!) {
+  const id = `s${++p._seqN}`
+  const now = new Date().toISOString()
+  p.sequences!.push({ id, name: name || `Sequence ${String(p._seqN).padStart(2, '0')}`, created: now, updated: now })
+  p._snaps[p.active_sequence!] = snap(p, true)
+  p._snaps[id] = JSON.parse(JSON.stringify(p._snaps[from]))
+  loadSeq(p, id)
+}
+
+/** two clips from the demo script, snapped to word edges like the server does */
+function mockShorts(p: Project): Short[] {
+  const ws = p.words.filter((w) => w.kept || w.reason === 'outside short')
+  if (ws.length < 20) return []
+  const pick = (a: number, b: number, title: string, hook: string, why: string, score: number): Short => {
+    const i0 = ws.findIndex((w) => w.s >= a)
+    let i1 = ws.length - 1
+    while (i1 > i0 && ws[i1].e > b) i1--
+    return { start: ws[i0].s, end: ws[i1].e, i0: ws[i0].i, i1: ws[i1].i, title, hook, why, score }
+  }
+  const end = ws.at(-1)!.e
+  return [
+    pick(0, end * 0.5, 'How I edit with AI', "here's exactly how i edit every reel with ai", 'Opens on the claim and pays it off with the three hour comparison.', 8),
+    pick(end * 0.5, end, 'It keeps my best take', 'so the first thing it does', 'Self contained walkthrough of the retake logic, ends on a clear result.', 6),
+  ]
 }
 
 export const PRESETS: ExportPreset[] = ([
@@ -199,8 +225,9 @@ function makeProject(id: string, name: string, status: Status, daysAgo: number):
     steps: STEPS.map((s) => ({ ...s, state: 'done' })),
     source: { file: 'raw.mov', duration: +(words[words.length - 1].e + 1.8).toFixed(1), width: 1080, height: 1920, fps: 30 },
     words, segments: segmentsFrom(words),
-    captions: { enabled: true, max_words: 3, style: 'bold', position: 0.68 },
+    captions: { enabled: true, max_words: 3, style: 'bold', position: 0.68, active_word: true, highlight: '#ffd400' },
     music: { track: 'graze-the-roof', volume: 0.12, duck: true },
+    audio: { clean_voice: 'off' },
     broll: [{ file: 'lifestyle/headphones.jpg', at: 21.4, dur: 2.5 }, { file: 'screen/terminal.mov', at: 33.2, dur: 2.5 }],
     hook: "here's exactly how i edit every reel with ai.",
     cover: { title: 'how i edit reels with ai', at: 1.2 },
@@ -353,17 +380,31 @@ export async function mockHandle(method: string, path: string, body: unknown): P
     tickExports(p)
     return clone(p)
   }
+  const shortsRoute = path.match(/^\/api\/projects\/\w+\/shorts(?:\/(\d+)\/sequence)?$/)
+  if (shortsRoute && method === 'POST') {
+    if (shortsRoute[1] === undefined) {
+      await wait(1800)
+      p.shorts = mockShorts(p)
+      return clone(p)
+    }
+    const c = p.shorts?.[+shortsRoute[1]]
+    if (!c) throw new Error('not found')
+    if (p.status === 'rendering' || p.status === 'processing') throw new Error('wait for the render to finish')
+    newSeq(p, c.title)
+    pushUndo(p, 'short')
+    for (const w of p.words) {
+      if (w.reason === 'outside short') Object.assign(w, { kept: true, reason: null })
+      if (w.kept && (w.e <= c.start || w.s >= c.end)) Object.assign(w, { kept: false, reason: 'outside short' })
+    }
+    p.segments = segmentsFrom(p.words); p.keywords = keywordsFor(p); p.hook = c.hook; p.cover = { ...p.cover, title: c.title.toLowerCase() }
+    startRender(p)
+    return clone(p)
+  }
   if (sub?.[1] === 'sequences') {
     const seqs = p.sequences!
     const sid = sub[2]
     if (!sid) {
-      const from = (body as { from?: string; name?: string }).from ?? p.active_sequence!
-      const id = `s${++p._seqN}`
-      const now = new Date().toISOString()
-      seqs.push({ id, name: (body as { name?: string }).name || `Sequence ${String(p._seqN).padStart(2, '0')}`, created: now, updated: now })
-      p._snaps[p.active_sequence!] = snap(p, true)
-      p._snaps[id] = JSON.parse(JSON.stringify(p._snaps[from]))
-      loadSeq(p, id)
+      newSeq(p, (body as { name?: string }).name, (body as { from?: string }).from)
       return clone(p)
     }
     if (!seqs.some((s) => s.id === sid)) throw new Error('sequence not found')

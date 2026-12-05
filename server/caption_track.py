@@ -15,16 +15,18 @@ import tempfile
 import time
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 FFMPEG = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
 FONTS = Path(__file__).resolve().parent / "fonts"
-DEFAULT_STYLE = {"font": FONTS / "Montserrat.ttf", "var": b"ExtraBold", "size": 96, "color": "#ffffff", "hl": "#ffd400",
-                 "stroke": 8, "stroke_color": "#000000", "y": 1500, "upper": True, "max_w": 0.8, "gap": 0.28}
+DEFAULT_STYLE = {"font": FONTS / "Montserrat.ttf", "index": 0, "var": b"ExtraBold", "size": 96, "color": "#ffffff", "hl": "#ffd400",
+                 "stroke": 8, "stroke_color": "#000000", "shadow": False, "y": 1500, "cx": None, "upper": True, "max_w": 0.8,
+                 "gap": 0.28}  # cx: text center x (None = W/2). hl None = no active word highlight
 
 
-def word_cues(words, segs, max_words=3):
-    """cuts.py kept words -> [[(word, out_start, out_end), ...], ...], same grouping as cuts.cues (2-3 words, broken at pauses)."""
+def word_cues(words, segs, max_words=3, hold=0.3):
+    """cuts.py kept words -> [[(word, out_start, out_end), ...], ...], same grouping and hold as cuts.cues: a cue whose
+    next cue starts within `hold` seconds stays up until it does (no flicker)."""
     import cuts
     res = []
     for line in cuts.lines(words):
@@ -37,11 +39,14 @@ def word_cues(words, segs, max_words=3):
                     grp.append((t, a, b))
             if grp:
                 res.append(grp)
+    for a, b in zip(res, res[1:]):
+        if b[0][1] - a[-1][2] < hold:
+            a[-1] = (a[-1][0], a[-1][1], b[0][1])
     return res
 
 
 def _font(st, size):
-    f = ImageFont.truetype(str(st["font"]), size)
+    f = ImageFont.truetype(str(st["font"]), size, index=st.get("index") or 0)
     if st.get("var"):
         try:
             f.set_variation_by_name(st["var"])
@@ -51,25 +56,32 @@ def _font(st, size):
 
 
 def _frame(words, active, st, W, band_h):
-    """One RGBA band: words centered on one line, word `active` in the highlight color."""
-    txt = [w.upper() if st["upper"] else w for w in words]
-    size, sw = st["size"], st["stroke"]
+    """One RGBA band: words on one line, ink centered on (cx, band middle), word `active` in the highlight color."""
+    txt = [w.upper() if st["upper"] else w.lower() for w in words]
+    line, size, sw = " ".join(txt), st["size"], st["stroke"]
     while True:
         f = _font(st, size)
-        sp = f.getlength(" ")
-        ws = [f.getlength(t) for t in txt]
-        tot = sum(ws) + sp * (len(ws) - 1)
-        if tot + 2 * sw <= W * st["max_w"] or size <= 40:
+        l, t, r, b = f.getbbox(line, stroke_width=sw, anchor="ls")
+        if r - l <= W * st["max_w"] or size <= 40:
             break
         size -= 4
+    cx = st["cx"] if st.get("cx") is not None else W / 2
+    x0, base = cx - (r - l) / 2 - l, band_h / 2 - (t + b) / 2
+    xs = [x0 + f.getlength(" ".join(txt[:i]) + (" " if i else "")) for i in range(len(txt))]
     img = Image.new("RGBA", (W, band_h), (0, 0, 0, 0))
+    if st.get("shadow"):
+        sh = Image.new("RGBA", (W, band_h), (0, 0, 0, 0))
+        ImageDraw.Draw(sh).text((x0 + 3, base + 5), line, font=f, anchor="ls", fill=(0, 0, 0, 170))
+        img = sh.filter(ImageFilter.GaussianBlur(8))
     d = ImageDraw.Draw(img)
-    x = (W - tot) / 2
-    for i, t in enumerate(txt):
-        d.text((x, band_h / 2), t, font=f, anchor="lm", fill=st["hl"] if i == active else st["color"],
+    for i, w in enumerate(txt):
+        d.text((xs[i], base), w, font=f, anchor="ls", fill=st["hl"] if i == active and st.get("hl") else st["color"],
                stroke_width=sw, stroke_fill=st["stroke_color"])
-        x += ws[i] + sp
     return img
+
+
+def _key(st, W, band_h):
+    return hashlib.md5(repr(sorted((k, str(v)) for k, v in st.items())).encode() + f"{W}x{band_h}".encode()).hexdigest()[:8]
 
 
 def timeline(cues, total, gap=0.28):
@@ -91,14 +103,17 @@ def timeline(cues, total, gap=0.28):
     return segs
 
 
-def render_track(cues, total, style=None, out=None, W=1080, H=1920, fps=30, work=None):
-    """Render the alpha track. Returns (mov_path, y_top) where y_top is the overlay y of the band."""
+def render_track(cues, total, style=None, out=None, W=1080, H=1920, fps=30, work=None, cache=None):
+    """Render the alpha track. Returns (mov_path, y_top) where y_top is the overlay y of the band.
+    work: per-call scratch (list, blank, mov). cache: where state PNGs are kept across calls (default work)."""
     st = {**DEFAULT_STYLE, **(style or {})}
     band_h = int(st["size"] * 2.2) + 2 * st["stroke"]
     y_top = max(0, min(H - band_h, int(st["y"] - band_h / 2)))
     work = Path(work or tempfile.mkdtemp(prefix="captrack_"))
     work.mkdir(parents=True, exist_ok=True)
     out = Path(out or work / "captions.mov")
+    cache = Path(cache or work)
+    cache.mkdir(parents=True, exist_ok=True)
     blank = work / "blank.png"
     Image.new("RGBA", (W, band_h), (0, 0, 0, 0)).save(blank)
     pngs, lines = {}, []
@@ -109,9 +124,11 @@ def render_track(cues, total, style=None, out=None, W=1080, H=1920, fps=30, work
             key = (ci, wi)
             if key not in pngs:  # ponytail: keyed per (cue, word); identical text in two cues renders twice, fine
                 words = [w for w, _, _ in cues[ci]]
-                p = work / ("f" + hashlib.md5(f"{words}|{wi}".encode()).hexdigest()[:12] + ".png")
+                p = cache / ("f" + hashlib.md5(f"{words}|{wi}|{_key(st, W, band_h)}".encode()).hexdigest()[:12] + ".png")
                 if not p.exists():
-                    _frame(words, wi, st, W, band_h).save(p)
+                    tmp = p.with_name(f".{p.name}.{id(cues)}.tmp.png")  # atomic: parallel renders share the cache
+                    _frame(words, wi, st, W, band_h).save(tmp)
+                    tmp.replace(p)
                 pngs[key] = p
             p = pngs[key]
         lines.append(f"file '{p}'\nduration {t1 - t0:.4f}")

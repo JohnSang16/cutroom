@@ -3,6 +3,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -11,6 +12,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 import chat
+import face
 import pipeline as pl
 import render
 import sfx_seed
@@ -25,6 +27,7 @@ if not pl.sfx_items():  # empty sfx folder: synthesize the license-free starter 
     except Exception as e:
         print("sfx seed failed:", e)
 pl.resume_exports()
+threading.Thread(target=face.warm, daemon=True).start()  # compile the face detector before the first render needs it
 
 
 def get(pid):
@@ -191,6 +194,23 @@ def sequence_rename(pid: str, sid: str, body: dict):
 def sequence_delete(pid: str, sid: str):
     get(pid)
     return call(pl.delete_sequence, pid, sid)
+
+
+@app.post("/api/projects/{pid}/shorts")
+def shorts_find(pid: str):
+    get(pid)
+    try:
+        return pl.find_shorts(pid)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except RuntimeError as e:  # chat.ask: claude missing or failed
+        raise HTTPException(502, f"couldn't reach claude: {e}")
+
+
+@app.post("/api/projects/{pid}/shorts/{i}/sequence")
+def shorts_sequence(pid: str, i: int):
+    get(pid)
+    return call(pl.short_to_sequence, pid, i)
 
 
 @app.post("/api/projects/{pid}/undo")

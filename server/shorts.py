@@ -58,7 +58,7 @@ def validate(words, raw, max_n=6, min_s=15, max_s=60):
             continue
         if any(s < x["end"] and e > x["start"] for x in ok):   # higher score already took this stretch
             continue
-        ok.append({"start": round(s, 3), "end": round(e, 3), "i0": a, "i1": b,
+        ok.append({"start": round(s, 3), "end": round(e, 3), "i0": words[a].get("i", a), "i1": words[b].get("i", b),
                    "title": str(c.get("title") or "").strip(), "hook": str(c.get("hook") or "").strip(),
                    "why": str(c.get("why") or "").strip(), "score": c.get("score") or 0})
         if len(ok) == max_n:

@@ -1,11 +1,15 @@
 import { mockBrollUrl, mockCaptions, mockCover, mockHandle, mockUpload } from './mock'
 
 export type Status = 'idle' | 'processing' | 'rendering' | 'ready' | 'error'
-export type Reason = 'filler' | 'retake' | 'false_start' | 'silence' | 'user'
+export type Reason = 'filler' | 'retake' | 'false_start' | 'silence' | 'user' | 'outside short'
 export interface Step { key: string; label: string; state?: 'done' | 'active' | 'todo' }
 export interface Word { i: number; w: string; s: number; e: number; kept: boolean; reason: Reason | null }
 export interface Segment { s: number; e: number; zoom: number }
-export interface Captions { enabled: boolean; max_words: number; style: string; position: number }
+export interface Captions { enabled: boolean; max_words: number; style: string; position: number; active_word?: boolean; highlight?: string }
+export type CleanVoice = 'off' | 'light' | 'normal' | 'strong'
+export interface Audio { clean_voice: CleanVoice }
+/** a standalone clip found in a long take, times in SOURCE seconds */
+export interface Short { start: number; end: number; i0: number; i1: number; title: string; hook: string; why: string; score: number }
 export interface Music { track: string | null; volume: number; duck: boolean; start?: number; reference?: Track | null }
 export interface SfxCue { at: number; name: string; gain_db: number }
 export interface SfxItem { name: string; category: string; file: string; url: string }
@@ -19,7 +23,7 @@ export interface Variant {
   score: number | null; pattern: string | null; note: string; render: { url: string | null; version: number | null }
 }
 export type ExportStatus = 'queued' | 'running' | 'done' | 'error' | 'cancelled'
-export type Fit = 'crop' | 'blur'
+export type Fit = 'crop' | 'blur' | 'face'
 export type Quality = 'high' | 'balanced' | 'small'
 export interface ExportPreset { key: string; label: string; w: number | null; h: number | null; aspect: string | null; codec: string; fit: Fit | null; ext: string; est_mbps: number }
 export interface ExportRecord {
@@ -42,6 +46,7 @@ export interface Project {
   segments: Segment[]
   captions: Captions
   music: Music
+  audio?: Audio
   broll: BrollClip[]
   sfx?: SfxCue[]
   hook: string
@@ -60,6 +65,7 @@ export interface Project {
   can_undo?: boolean
   can_redo?: boolean
   undo_label?: string | null
+  shorts?: Short[]
 }
 export interface ProjectSummary {
   id: string; name: string; status: Status; created: string
@@ -67,7 +73,7 @@ export interface ProjectSummary {
   duration?: number // not in contract, shown when the backend sends it
 }
 export interface StyleSheet { name: string; knobs: Pick<Captions, 'max_words' | 'style' | 'position'> }
-export interface Track { slug: string; title: string; mood: string; file?: string; url: string | null; artist?: string; ig_search?: string; source?: string }
+export interface Track { slug: string; title: string; mood: string; file?: string; url: string | null; artist?: string; ig_search?: string; source?: string; kind?: 'song' | 'stock' }
 export interface BrollItem { file: string; folder: string; kind: 'image' | 'video'; url: string }
 
 export let MOCK = new URLSearchParams(location.search).has('mock')
@@ -115,6 +121,8 @@ export const api = {
   render: (id: string) => req<Project>('POST', `/api/projects/${id}/render`),
   sendNotes: (id: string) => req<Project>('POST', `/api/projects/${id}/notes/send`),
   cancelRender: (id: string) => req<Project>('POST', `/api/projects/${id}/render/cancel`),
+  findShorts: (id: string) => req<Project>('POST', `/api/projects/${id}/shorts`),
+  shortSequence: (id: string, i: number) => req<Project>('POST', `/api/projects/${id}/shorts/${i}/sequence`),
   undo: (id: string) => req<Project>('POST', `/api/projects/${id}/undo`),
   redo: (id: string) => req<Project>('POST', `/api/projects/${id}/redo`),
   presets: () => req<ExportPreset[]>('GET', '/api/export/presets'),

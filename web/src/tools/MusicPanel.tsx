@@ -82,12 +82,16 @@ export default function MusicPanel({ p, patch }: PanelProps) {
 
   const moods = ['all', ...new Set((tracks ?? []).map((t) => t.mood))]
   const shown = (tracks ?? []).filter((t) => mood === 'all' || t.mood === mood)
+  const groups: [string, Track[]][] = [['Songs', shown.filter((t) => t.kind !== 'stock')], ['Free stock', shown.filter((t) => t.kind === 'stock')]]
 
   return (
     <>
       <div className="sec">
-        <div className="filter-row" role="tablist" aria-label="Mood">
-          {moods.map((x) => <button key={x} role="tab" aria-selected={mood === x} className={`filter ${mood === x ? 'is-on' : ''}`} onClick={() => setMood(x)}>{x[0].toUpperCase() + x.slice(1)}</button>)}
+        <div className="sec-h">
+          <span className="label">Music</span>
+          <select className="input" value={mood} onChange={(e) => setMood(e.target.value)} aria-label="Mood">
+            {moods.map((x) => <option key={x} value={x}>{x === 'all' ? 'All moods' : x[0].toUpperCase() + x.slice(1)}</option>)}
+          </select>
         </div>
         <div className="list">
           {!tracks && [0, 1, 2, 3].map((i) => <div key={i} className="row-item skeleton" />)}
@@ -96,7 +100,10 @@ export default function MusicPanel({ p, patch }: PanelProps) {
             <span className="row-title">No music</span>
             {!m.track && <Check size={14} strokeWidth={1.75} className="accent" />}
           </button>
-          {shown.map((t) => (
+          {groups.map(([name, list]) => list.length > 0 && (
+            <div key={name} className="list-group">
+              <div className="label list-h">{name}</div>
+          {list.map((t) => (
             <div key={t.slug} className={`row-item ${m.track === t.slug ? 'is-on' : ''}`} role="button" tabIndex={0} aria-pressed={m.track === t.slug}
               onClick={() => set({ track: t.slug })} onKeyDown={(e) => e.key === 'Enter' && set({ track: t.slug })}>
               {t.url ? (
@@ -115,6 +122,8 @@ export default function MusicPanel({ p, patch }: PanelProps) {
               )}
               <span className="meta">{t.mood[0].toUpperCase() + t.mood.slice(1)}</span>
               {m.track === t.slug && <Check size={14} strokeWidth={1.75} className="accent" />}
+            </div>
+          ))}
             </div>
           ))}
           {tracks?.length === 0 && <div className="empty">No tracks yet. Add one from a link.</div>}

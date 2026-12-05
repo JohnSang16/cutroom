@@ -60,7 +60,7 @@ export default function ExportPanel({ p, run, segs }: PanelProps) {
         </div>
       </div>
       <div className="sec opts">
-        {canFit && <div className="opt"><span className="label">Fit</span><Seg value={fit} options={['blur', 'crop'] as Fit[]} format={(v) => (v === 'blur' ? 'Blur fill' : 'Crop')} label="Fit" onChange={setFit} /></div>}
+        {canFit && <div className="opt"><span className="label">Fit</span><Seg value={fit} options={['blur', 'crop', 'face'] as Fit[]} format={(v) => ({ blur: 'Blur fill', crop: 'Crop', face: 'Face' })[v]} label="Fit" onChange={setFit} /></div>}
         <div className="opt"><span className="label">Quality</span><Seg value={quality} options={['high', 'balanced', 'small'] as Quality[]} format={(v) => v[0].toUpperCase() + v.slice(1)} label="Quality" onChange={setQuality} /></div>
         <div className="opt"><span className="label">Frame rate</span><Seg value={fps} options={[24, 25, 30]} format={String} label="Frame rate" onChange={setFps} /></div>
       </div>

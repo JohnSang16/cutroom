@@ -12,18 +12,20 @@ import CaptionsPanel from './tools/CaptionsPanel'
 import MusicPanel from './tools/MusicPanel'
 import BrollPanel from './tools/BrollPanel'
 import SfxPanel from './tools/SfxPanel'
+import ShortsPanel from './tools/ShortsPanel'
 
 export type PatchFn = (body: Partial<Project>) => Promise<void>
 export type RunFn = (f: () => Promise<Project>) => Promise<void>
 export interface PanelProps { p: Project; patch: PatchFn; run: RunFn; time: number; seek: (t: number) => void; segs: OutSeg[] }
 export type Selection = { kind: 'segment' | 'broll' | 'cue' | 'music' | 'sfx'; i: number } | null
 
-const LEFT_TABS = ['transcript', 'captions', 'b-roll', 'music', 'sfx'] as const
+const LEFT_TABS = ['transcript', 'captions', 'b-roll', 'music', 'sfx', 'shorts'] as const
 type LeftTab = (typeof LEFT_TABS)[number]
 const WORKSPACES = [
   { key: 'edit', tab: 'transcript' },
   { key: 'captions', tab: 'captions' },
   { key: 'audio', tab: 'music' },
+  { key: 'shorts', tab: 'shorts' },
   { key: 'export', tab: null },
 ] as const
 
@@ -210,7 +212,7 @@ export default function Editor({ id }: { id: string }) {
       <main className={`work${lay.hideT ? ' no-tl' : ''}`} style={gridStyle(lay)}>
         <section className="panel left-panel" aria-label="Edit tools" hidden={lay.hideL}>
           <div className="ptabs" role="tablist">
-            {LEFT_TABS.map((t) => (
+            {LEFT_TABS.filter((t) => t !== 'shorts').map((t) => (  // shorts opens from its workspace button, the tab row is full
               <button key={t} role="tab" aria-selected={left === t} className={left === t ? 'on' : ''} onClick={() => { setLeft(t); setExporting(false) }}>{t === 'sfx' ? 'SFX' : cap(t)}</button>
             ))}
           </div>
@@ -220,6 +222,7 @@ export default function Editor({ id }: { id: string }) {
             {left === 'b-roll' && <div className="scroll"><BrollPanel {...panelProps} /></div>}
             {left === 'music' && <div className="scroll"><MusicPanel {...panelProps} /></div>}
             {left === 'sfx' && <div className="scroll"><SfxPanel {...panelProps} /></div>}
+            {left === 'shorts' && <div className="scroll"><ShortsPanel {...panelProps} /></div>}
           </div>
         </section>
 

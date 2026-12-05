@@ -103,6 +103,7 @@ export const REASONS: Record<string, string> = {
   false_start: 'False start',
   silence: 'Silence',
   user: 'Cut by you',
+  'outside short': 'Outside short',
 }
 
 /** premiere-style timecode, 00:00:12:04 at the given fps */

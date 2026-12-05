@@ -1,5 +1,6 @@
 """ffmpeg render + Pillow captions/cover. No libass/drawtext in this ffmpeg build, so all text is PNG overlays."""
 import hashlib
+import re
 import shutil
 import subprocess
 import tempfile
@@ -8,7 +9,10 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+import caption_track
 import cuts
+import face as face_
+import voice
 
 W, H, FPS = 1080, 1920, 30
 FONT = "/System/Library/Fonts/HelveticaNeue.ttc"  # index 1 = Bold
@@ -42,7 +46,7 @@ RADIUS = 24
 CAP_Y_SPLIT = (TOP_CARD[1] + TOP_CARD[3] + BOT_CARD[1]) // 2
 HEAD_Y = 150                        # headline center
 COVER_BIAS = 0.25                   # top card crop of cover.jpg, keeps its title (at 30% height) whole
-FACE_BIAS = 0.3                     # speaker crop in the bottom card: 0 = keep the top of the frame, 0.5 = center
+FACE_BIAS = 0.3                     # speaker crop in the bottom card when no face is found: 0 = top of frame, 0.5 = center
 
 
 def font(size, style=None):
@@ -55,30 +59,18 @@ def font(size, style=None):
     return ImageFont.truetype(FONT, size, index=0 if style == "regular" else 1)
 
 
-def caption_png(text, cache_dir: Path, style="bold"):
-    """White caption text in the given caption style, cropped to its box. Cached per (style, text)."""
-    st = CAPTION_STYLES.get(style) or CAPTION_STYLES["bold"]
-    text = text.lower() if st["lower"] else text
-    path = cache_dir / (hashlib.md5(f"{style}|{text}".encode()).hexdigest()[:16] + ".png")
-    if path.exists():
-        return path
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    size, stroke, pad = st["size"], st["stroke"], 24 if st["shadow"] else 4
-    while True:
-        f = font(size, style)
-        l, t, r, b = f.getbbox(text, stroke_width=stroke)
-        if r - l <= SAFE_W or size <= 40:
-            break
-        size -= 4
-    box = (r - l + 2 * pad, b - t + 2 * pad)
-    img = Image.new("RGBA", box, (0, 0, 0, 0))
-    if st["shadow"]:
-        sh = Image.new("RGBA", box, (0, 0, 0, 0))
-        ImageDraw.Draw(sh).text((pad - l + 3, pad - t + 5), text, font=f, fill=(0, 0, 0, 170))
-        img = sh.filter(ImageFilter.GaussianBlur(8))
-    ImageDraw.Draw(img).text((pad - l, pad - t), text, font=f, fill="white", stroke_width=stroke, stroke_fill="black")
-    img.save(path)
-    return path
+HIGHLIGHT = "#ffd400"  # active word color default (captions.highlight)
+
+
+def caption_style(cap, y, cx=SAFE_CX):
+    """captions dict -> caption_track style. active_word off renders the same track without a highlight."""
+    st = CAPTION_STYLES.get(cap.get("style")) or CAPTION_STYLES["bold"]
+    hl = str(cap.get("highlight") or HIGHLIGHT)
+    file = FONTS / st["file"] if st["file"] and (FONTS / st["file"]).exists() else None
+    return {"font": file or FONT, "index": 0 if file or cap.get("style") == "regular" else 1, "var": st["var"] if file else None,
+            "size": st["size"], "stroke": st["stroke"], "stroke_color": "#000000", "shadow": st["shadow"], "color": "#ffffff",
+            "hl": (hl if re.fullmatch(r"#[0-9a-fA-F]{6}", hl) else HIGHLIGHT) if cap.get("active_word") else None,
+            "upper": not st["lower"], "y": y, "cx": cx, "max_w": SAFE_W / W}
 
 
 def rounded_mask(w, h, r=RADIUS):
@@ -279,15 +271,17 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, 
     n = len(segs)
     frame = split_frame(pdir / "cover.jpg", pdir / "split_frame.png") if any(sp[2] for sp in spans) else None
     frames, nf = [], 0  # one looped split-frame input per split segment, appended after the segment inputs
+    sw, sh = int(p["source"].get("width") or W), int(p["source"].get("height") or H)
+    face = source_face(src, p["source"].get("duration") or segs[-1]["e"])
 
     for k, g in enumerate(segs):
         args += ["-ss", f"{g['s']:.3f}", "-t", f"{g['e'] - g['s']:.3f}", "-i", str(src)]
         if spans[k][2]:
             cw, ch = BOT_CARD[2], BOT_CARD[3]
-            zw, zh = round(cw * g["zoom"] / 2) * 2, round(ch * g["zoom"] / 2) * 2
             fi, nf = n + nf, nf + 1
             frames += ["-loop", "1", "-framerate", str(FPS), "-t", f"{g['e'] - g['s']:.3f}", "-i", str(frame)]
-            fc.append(f"[{k}:v]scale={zw}:{zh}:force_original_aspect_ratio=increase,crop={cw}:{ch}:(iw-{cw})/2:(ih-{ch})*{FACE_BIAS},"
+            x, y, w, h = face_.crop_for(face, sw, sh, cw / ch, FACE_BIAS, g["zoom"])
+            fc.append(f"[{k}:v]crop={w}:{h}:{x}:{y},scale={cw}:{ch}:flags=lanczos,"
                       f"setsar=1,fps={FPS},pad={W}:{H}:{BOT_CARD[0]}:{BOT_CARD[1]}:black[sp{k}]")
             fc.append(f"[sp{k}][{fi}:v]overlay=0:0:shortest=1,setsar=1,format=yuv420p[v{k}]")
         else:
@@ -351,26 +345,44 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, 
         v, idx = f"vtt{k}", idx + 1
 
     cap = p.get("captions") or {}
-    if cap.get("enabled", True):
+    cues = caption_track.word_cues(p["words"], segs, int(cap.get("max_words", 3))) if cap.get("enabled", True) else []
+    work = None
+    if cues:  # one alpha track for every caption, moved per cue by an x/y expression (split vs full, face safe)
         y_c = H * float(cap.get("position", 0.70))
-        for k, (text, a, b) in enumerate(cuts.cues(p["words"], segs, int(cap.get("max_words", 3)))):
-            args += ["-i", str(caption_png(text, data / "cache" / "captions", cap.get("style", "bold")))]
-            split = next((sp for s0, s1, sp in spans if s0 <= a + 0.01 < s1), False)
-            pos = f"x=(W-w)/2:y={CAP_Y_SPLIT}-h/2" if split else f"x='max(20,{SAFE_CX}-w/2)':y={y_c:.0f}-h/2"
-            fc.append(f"[{v}][{idx}:v]overlay={pos}:enable='between(t,{a:.3f},{b:.3f})'[vt{k}]")
-            v, idx = f"vt{k}", idx + 1
+        st = caption_style(cap, y_c)
+        cap_h = int(st["size"] * 1.3) + 2 * st["stroke"]
+        pos = []
+        for cue in cues:
+            a0 = cue[0][1]
+            k = next((k for k, (s0, s1, _) in enumerate(spans) if s0 <= a0 + 0.01 < s1), len(spans) - 1)
+            if spans[k][2]:
+                pos.append((W // 2 - SAFE_CX, CAP_Y_SPLIT - round(y_c)))
+            else:
+                pos.append((0, face_.caption_safe_y(full_face(face, sw, sh, segs[k]["zoom"]), H, cap_h, y_c) - round(y_c)))
+        work = Path(tempfile.mkdtemp(prefix="captrack_"))
+        mov, y_top = caption_track.render_track(cues, total, st, work / "captions.mov", W, H, FPS, work, data / "cache" / "captrack")
+        args += ["-i", str(mov)]
+        starts = [cue[0][1] for cue in cues]
+        fc.append(f"[{v}][{idx}:v]overlay=x='{offset_expr([(a, x) for a, (x, _) in zip(starts, pos)])}'"
+                  f":y='{y_top}+{offset_expr([(a, y) for a, (_, y) in zip(starts, pos)])}'"
+                  f":eval=frame:eof_action=pass[vcap]")
+        v, idx = "vcap", idx + 1
 
     a = "ac"
+    cv = (p.get("audio") or {}).get("clean_voice", "off")
+    if cv in voice._LEVELS:  # voice only, before music and sfx join it
+        fc.append(f"[ac]{voice.clean_voice_filter(cv)}[acv]")
+        a = "acv"
     m = p.get("music") or {}
     if music_file:
         args += ["-stream_loop", "-1", "-ss", f"{max(0.0, float(m.get('start') or 0)):.3f}", "-i", str(music_file)]  # music.start = song section
-        fc.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,volume={float(m.get('volume', 0.12)):.3f}[mv]")
+        fc.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,volume={float(m.get("volume", 0.25)):.3f}[mv]")
         if m.get("duck", True):
-            fc.append("[ac]asplit=2[voice][side]")
-            fc.append("[mv][side]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=400[md]")
+            fc.append(f"[{a}]asplit=2[voice][side]")
+            fc.append("[mv][side]sidechaincompress=threshold=0.05:ratio=4:attack=20:release=400[md]")
             fc.append("[voice][md]amix=inputs=2:duration=first:normalize=0[am]")
         else:
-            fc.append("[ac][mv]amix=inputs=2:duration=first:normalize=0[am]")
+            fc.append(f"[{a}][mv]amix=inputs=2:duration=first:normalize=0[am]")
         a, idx = "am", idx + 1
 
     # sfx go on after the music duck, so they never pump the music. each one delayed to its output time.
@@ -391,7 +403,56 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, 
     args += ["-filter_complex", ";".join(fc), "-map", f"[{v}]", "-map", f"[{a}]", "-t", f"{total:.3f}",
              "-c:v", "h264_videotoolbox", "-b:v", "8M", "-pix_fmt", "yuv420p", "-r", str(FPS),
              "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(out)]
-    run_ffmpeg(args, total, progress, job)
+    try:
+        run_ffmpeg(args, total, progress, job)
+    finally:
+        if work:
+            shutil.rmtree(work, ignore_errors=True)
+    # where the face sits in the output, per segment: exports with fit face follow it (export_args)
+    return [[round(a, 3), [round(x, 4) for x in b] if b else None] for (a, _, _), b in zip(spans, (frame_face(face, sw, sh, g) for g in segs))] if face else []
+
+
+def source_face(src, dur):
+    """Median face box over the whole video, cached next to it (face.py). None when there's no face or no detector."""
+    try:
+        return face_.face_box(src, 0, float(dur), samples=5)
+    except Exception as e:  # ponytail: one box for the take, per-segment boxes if speakers move around a lot
+        print("face detect failed:", e)
+        return None
+
+
+def full_face(face, sw, sh, zoom):
+    """Source face box -> output frame coords for a full layout segment (scale to fill W*zoom x H*zoom, center crop)."""
+    if face is None:
+        return None
+    s = max(W * zoom / sw, H * zoom / sh)
+    w, h = W / s, H / s
+    return face_.face_in_crop(face, ((sw - w) / 2, (sh - h) / 2, w, h), sw, sh)
+
+
+def offset_expr(points):
+    """Piecewise ffmpeg expression of t from [(start, value)] sorted by start: value from its start until the next start.
+    0 runs are skipped, equal neighbours merged, so an all-zero list is a plain 0."""
+    runs = []
+    for a, val in points:
+        if runs and runs[-1][2] == val:
+            continue
+        if runs:
+            runs[-1][1] = a
+        runs.append([a, None, val])
+    terms = [f"{val}*gte(t,{a:.3f})" + (f"*lt(t,{b:.3f})" if b is not None else "") for a, b, val in runs if val]
+    return "+".join(terms) or "0"
+
+
+def frame_face(face, sw, sh, g):
+    """Source face box -> where it lands in the rendered 1080x1920 frame for segment g (full or split), or None."""
+    if face is None:
+        return None
+    if g.get("layout") != "split":
+        return full_face(face, sw, sh, g["zoom"])
+    cx, cy, w, h = BOT_CARD
+    fc = face_.face_in_crop(face, face_.crop_for(face, sw, sh, w / h, FACE_BIAS, g["zoom"]), sw, sh)
+    return ((cx + fc[0] * w) / W, (cy + fc[1] * h) / H, fc[2] * w / W, fc[3] * h / H)
 
 
 # ---------- exports: fast transcodes of the master out.mp4 ----------
@@ -400,7 +461,8 @@ PRESETS = [  # key, label, w, h, aspect, codec, fit default
     ("reels", "Instagram Reels", 1080, 1920, "9:16", "h264", None),
     ("tiktok", "TikTok", 1080, 1920, "9:16", "h264", None),
     ("shorts", "YouTube Shorts", 1080, 1920, "9:16", "h264", None),
-    ("feed", "Feed post 4:5", 1080, 1350, "4:5", "h264", "blur"),
+    ("feed", "Feed post 4:5", 1080, 1350, "4:5", "h264", "blur"),  # blur stays the default: face crops the master,
+                                                                     # which can cut burned-in captions and headlines
     ("square", "Square 1:1", 1080, 1080, "1:1", "h264", "blur"),
     ("landscape", "Landscape 16:9", 1920, 1080, "16:9", "h264", "blur"),
     ("uhd", "4K vertical", 2160, 3840, "9:16", "hevc", None),
@@ -443,8 +505,10 @@ def video_mbps(key, codec, w, h, quality):
     return round(H264_MBPS[quality] * (w * h / (W * H)) ** 0.75 * (0.6 if codec == "hevc" else 1), 1)
 
 
-def export_args(src: Path, out: Path, pr: dict, fit_, quality, fps, rng):
-    """ffmpeg args for one export of the master src. rng = (s, e) in output seconds or None."""
+def export_args(src: Path, out: Path, pr: dict, fit_, quality, fps, rng, faces=None):
+    """ffmpeg args for one export of the master src. rng = (s, e) in output seconds or None.
+    fit_ face: a crop that moves per segment to keep the face in frame. faces = render()'s [[out_t, box|None]];
+    a segment without a box (or no faces at all) gets the plain center crop."""
     args = [FFMPEG, "-y", "-v", "error"]
     if rng:
         args += ["-ss", f"{rng[0]:.3f}", "-t", f"{rng[1] - rng[0]:.3f}"]
@@ -458,6 +522,13 @@ def export_args(src: Path, out: Path, pr: dict, fit_, quality, fps, rng):
         vf = f"scale={w}:{h}:flags=lanczos,setsar=1{rate}"
     elif fit_ == "crop":
         vf = f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h},setsar=1{rate}"
+    elif fit_ == "face":
+        x0, y0, cw, ch = face_.crop_for(None, W, H, w / h, 0.5)
+        off = rng[0] if rng else 0.0
+        pts = [(max(0.0, t - off), face_.crop_for(tuple(b) if b else None, W, H, w / h, 0.5)[:2]) for t, b in faces or []]
+        xe = offset_expr([(t, x - x0) for t, (x, _) in pts])
+        ye = offset_expr([(t, y - y0) for t, (_, y) in pts])
+        vf = f"crop={cw}:{ch}:x='{x0}+{xe}':y='{y0}+{ye}',scale={w}:{h}:flags=lanczos,setsar=1{rate}"
     else:  # blur: a blurred, darkened fill behind the fit-scaled frame. blur at quarter size, it's soft anyway
         bw, bh = w // 8 * 2, h // 8 * 2
         vf = (f"split[bg][fg];[bg]scale={bw}:{bh}:force_original_aspect_ratio=increase,crop={bw}:{bh},boxblur=10:2,"

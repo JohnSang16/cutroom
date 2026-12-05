@@ -11,11 +11,11 @@ BASE = os.environ.get("CUTROOM_URL", "http://127.0.0.1:8787").rstrip("/")
 mcp = MCPServer("cutroom")
 
 
-def api(method, path, body=None):
+def api(method, path, body=None, timeout=60):
     req = urllib.request.Request(BASE + path, method=method, data=None if body is None else json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read() or "null")
     except urllib.error.HTTPError as e:
         raise RuntimeError(f"{method} {path} -> {e.code}: {e.read().decode()[:300]}")
@@ -27,13 +27,13 @@ def summary(p):
     """project.json minus the big lists: counts plus the parts worth reading."""
     ws = p.get("words") or []
     kept = [w["w"] for w in ws if w.get("kept")]
-    return {**{k: p.get(k) for k in ("id", "name", "status", "error", "hook", "captions", "music", "cover", "render",
+    return {**{k: p.get(k) for k in ("id", "name", "status", "error", "hook", "captions", "music", "audio", "cover", "render",
                                      "render_progress", "source", "titles", "sequences", "active_sequence",
                                      "can_undo", "can_redo", "undo_label", "exports")},
             "words": {"total": len(ws), "kept": len(kept), "kept_text": " ".join(kept)},
             "segments": p.get("segments"), "sfx": len(p.get("sfx") or []), "broll": p.get("broll"),
             "structure": {k: (p.get("structure") or {}).get(k) for k in ("score", "gaps", "suggestions")},
-            "chat": (p.get("chat") or [])[-4:]}
+            "shorts": p.get("shorts"), "chat": (p.get("chat") or [])[-4:]}
 
 
 @mcp.tool()
@@ -51,7 +51,8 @@ def get_project(id: str, full: bool = False) -> dict:
 
 @mcp.tool()
 def patch_project(id: str, patch: dict) -> dict:
-    """Partial project.json patch (words kept flags, segments, titles, captions, music, broll, sfx, cover, name). Triggers a re-render unless only name changes."""
+    """Partial project.json patch (words kept flags, segments, titles, captions incl. active_word/highlight, music,
+    audio.clean_voice off|light|normal|strong, broll, sfx, cover, name). Triggers a re-render unless only name changes."""
     return summary(api("PATCH", f"/api/projects/{id}", patch))
 
 
@@ -83,7 +84,7 @@ def list_export_presets() -> list:
 @mcp.tool()
 def export(id: str, presets: list[str], fit: str | None = None, quality: str | None = None,
            fps: int | None = None, start: float | None = None, end: float | None = None) -> dict:
-    """Queue exports of the current master render. fit crop|blur, quality high|balanced|small, start/end = output seconds range."""
+    """Queue exports of the current master render. fit crop|blur|face, quality high|balanced|small, start/end = output seconds range."""
     body = {"presets": presets, **{k: v for k, v in (("fit", fit), ("quality", quality), ("fps", fps)) if v is not None}}
     if start is not None and end is not None:
         body["range"] = {"s": start, "e": end}
@@ -122,8 +123,21 @@ def redo(id: str) -> dict:
     return summary(api("POST", f"/api/projects/{id}/redo"))
 
 
+@mcp.tool()
+def find_shorts(id: str) -> list:
+    """Find standalone short-form clips in a long take (claude, can take a minute). Returns the candidates
+    [{start, end, title, hook, why, score}] (source seconds), also stored on the project as `shorts`."""
+    return api("POST", f"/api/projects/{id}/shorts", timeout=300).get("shorts") or []
+
+
+@mcp.tool()
+def short_to_sequence(id: str, index: int) -> dict:
+    """Make shorts candidate `index` (from find_shorts) into a new active sequence cut to its range, and re-render it."""
+    return summary(api("POST", f"/api/projects/{id}/shorts/{index}/sequence"))
+
+
 TOOLS = {"list_projects", "get_project", "patch_project", "chat_note", "render", "render_status", "list_export_presets",
-         "export", "list_sequences", "create_sequence", "activate_sequence", "undo", "redo"}
+         "export", "list_sequences", "create_sequence", "activate_sequence", "undo", "redo", "find_shorts", "short_to_sequence"}
 
 if __name__ == "__main__":
     mcp.run()

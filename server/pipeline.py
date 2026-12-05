@@ -18,6 +18,7 @@ import numpy
 import chat
 import cuts
 import render
+import shorts
 import structure
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -34,6 +35,7 @@ VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 BROLL_GAP, BROLL_DUR = 2.5, 2.0
 SFX_CATS = ("transition", "suspense", "popup", "meme", "reward", "money", "wake")
 AUDIO_EXT = {".wav", ".mp3", ".m4a", ".aac", ".ogg"}
+CLEAN_VOICE_DEFAULT = "off"
 
 # ---------- storage ----------
 
@@ -88,8 +90,10 @@ def new_project(name, ext):
         "status": "processing", "error": None,
         "steps": [{"key": k, "label": l, "state": "todo"} for k, l in STEPS],
         "source": {"file": f"raw{ext}"}, "words": [], "segments": [],
-        "captions": {"enabled": True, "max_words": 3, "style": "bold", "position": 0.70},
-        "music": {"track": None, "volume": 0.12, "duck": True, "start": 0},
+        "captions": {"enabled": True, "max_words": 3, "style": "bold", "position": 0.70, "active_word": True,
+                     "highlight": render.HIGHLIGHT},
+        "audio": {"clean_voice": CLEAN_VOICE_DEFAULT},
+        "music": {"track": None, "volume": 0.25, "duck": True, "start": 0},
         "broll": [], "sfx": [], "titles": [], "keywords": [], "hook": "", "cover": {"title": "", "at": 1.2},
         "render": {"url": None, "version": 0, "seconds": None}, "chat": [],
         "notes": [], "variants": [], "approved_variant": None,
@@ -320,10 +324,11 @@ def run_render(pid):
     job = _render_jobs[pid] = {"procs": [], "cancel": False}
     p = set_step(pid, "captions", status="rendering", error=None, render_progress=0.0)
     d = pdir(pid)
-    for text, _, _ in cuts.cues(p["words"], p["segments"], int(p["captions"].get("max_words", 3))):
-        render.caption_png(text, DATA / "cache" / "captions", p["captions"].get("style", "bold"))
     track = next((t for t in music_library() if t["slug"] == (p.get("music") or {}).get("track")), None)
     music_file = MUSIC / track["file"] if track and track.get("file") and (MUSIC / track["file"]).exists() else None
+    stand_in = None if music_file or not track else stand_in_track(track.get("mood"))
+    if stand_in:
+        music_file = MUSIC / stand_in["file"]
     set_step(pid, "cover")
     src_t = cuts.to_src(float(p["cover"].get("at", 1.2)), p["segments"])
     render.make_cover(d / p["source"]["file"], src_t, p["cover"].get("title") or p.get("hook", ""), d / "cover.jpg")
@@ -332,7 +337,7 @@ def run_render(pid):
     tmp = d / "out.tmp.mp4"
     fx_files = {x["name"]: SFX / x["file"] for x in reversed(sfx_items())}
     try:
-        render.render(p, d, DATA, music_file, tmp, fx_files, lambda f: update(pid, lambda p: p.update(render_progress=round(f, 3))), job)
+        faces = render.render(p, d, DATA, music_file, tmp, fx_files, lambda f: update(pid, lambda p: p.update(render_progress=round(f, 3))), job)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
@@ -341,10 +346,11 @@ def run_render(pid):
 
     def fn(p):
         v = max((p.get("render") or {}).get("version", 0), p.get("last_version", 0)) + 1  # unique across sequences
-        p["render"] = {"url": f"/media/{pid}/out.mp4?v={v}", "version": v, "seconds": secs}
+        p["render"] = {"url": f"/media/{pid}/out.mp4?v={v}", "version": v, "seconds": secs, "faces": faces}
         p["last_version"], p["render_progress"] = v, None
         p["status"], p["error"] = "ready", None
         p["music"]["reference"] = {k: v for k, v in track.items() if k != "url"} if track and not track.get("file") else None
+        p["music"]["stand_in"] = {k: stand_in[k] for k in ("slug", "title", "mood")} if stand_in else None
         for s in p["steps"]:
             s["state"] = "done"
     v = update(pid, fn)["render"]["version"]
@@ -430,7 +436,7 @@ def apply_patch(p, patch):
             p["style_sheet"] = patch["style_sheet"]
             p["captions"] = {**(p.get("captions") or {}), **knobs}
             render_needed = True
-    for k in ("captions", "music", "cover"):
+    for k in ("captions", "music", "cover", "audio"):
         if isinstance(patch.get(k), dict) and patch[k]:
             p[k] = {**(p.get(k) or {}), **patch[k]}
             render_needed = True
@@ -635,8 +641,17 @@ def music_library():
     f = MUSIC / "library.json"
     lib = json.loads(f.read_text()) if f.exists() else []
     have = {t["slug"] for t in lib}
-    out = [{**t, "url": f"/media/music/{t['file']}"} for t in lib]
-    return out + [{**t, "url": None} for t in music_refs() if t["slug"] not in have]
+    refs = {t["slug"] for t in music_refs()}
+    kind = lambda t: "song" if t["slug"] in refs or t.get("artist") or t.get("ig_search") else "stock"  # real song vs free stock bed
+    v = lambda t: int((MUSIC / t["file"]).stat().st_mtime) if (MUSIC / t["file"]).exists() else 0
+    out = [{**t, "kind": kind(t), "url": f"/media/music/{t['file']}?v={v(t)}"} for t in lib]
+    return out + [{**t, "kind": "song", "url": None} for t in music_refs() if t["slug"] not in have]
+
+
+def stand_in_track(mood):
+    """A playable library track to hear under a reference song (no file): same mood first, else any. None if the library is empty."""
+    have = [t for t in music_library() if t.get("file") and (MUSIC / t["file"]).exists()]
+    return next((t for t in have if t.get("mood") == mood), have[0] if have else None)
 
 
 def add_track(title, src_file: Path, mood):
@@ -679,7 +694,7 @@ def sfx_items():
     for cat in SFX_CATS:
         for f in sorted((SFX / cat).glob("*")):
             if f.is_file() and f.suffix.lower() in AUDIO_EXT and not f.name.startswith("."):
-                out.append({"name": f.stem, "category": cat, "file": f"{cat}/{f.name}", "url": f"/media/sfx/{cat}/{f.name}"})
+                out.append({"name": f.stem, "category": cat, "file": f"{cat}/{f.name}", "url": f"/media/sfx/{cat}/{f.name}?v={int(f.stat().st_mtime)}"})  # ?v busts the webview cache when a file is replaced
     return out
 
 
@@ -755,7 +770,7 @@ def queue_exports(pid, body):
     prs = [render.preset(k) for k in keys if isinstance(k, str)]
     if not prs or None in prs:
         raise ValueError(f"presets must be some of {', '.join(x[0] for x in render.PRESETS)}")
-    fit = body.get("fit") if body.get("fit") in ("crop", "blur") else None
+    fit = body.get("fit") if body.get("fit") in ("crop", "blur", "face") else None
     quality = body.get("quality") if body.get("quality") in render.QUALITIES else "balanced"
     fps = body.get("fps") if body.get("fps") in (24, 25, 30) else None
     rng = body.get("range")
@@ -859,7 +874,7 @@ def run_export(pid, e):
     dur = (min(rng[1], p_dur(src)) - rng[0]) if rng else p_dur(src)
     try:
         render.run_ffmpeg(render.export_args(src, out, pr, st.get("fit"), st.get("quality", "balanced"),
-                                             st.get("fps") if st.get("fps") != 30 else None, rng),
+                                             st.get("fps") if st.get("fps") != 30 else None, rng, p["render"].get("faces")),
                           dur, lambda f: set_export(pid, e["id"], progress=round(f, 3)), job)
     except render.Cancelled:
         out.unlink(missing_ok=True)
@@ -936,7 +951,7 @@ def caption_file(p, fmt):
 # ---------- sequences: alternate cuts of the same take. top-level EDL = the active one ----------
 
 EDL = ("words", "segments", "titles", "captions", "music", "sfx", "broll", "cover", "hook", "style_sheet", "structure",
-       "approved_variant")
+       "approved_variant", "audio")
 
 
 def edl(p):
@@ -1076,12 +1091,43 @@ def delete_sequence(pid, sid):
     return update(pid, fn)
 
 
+# ---------- shorts: standalone clips of a long take, each made into its own sequence ----------
+
+def _unshort(words):
+    """Words with an earlier short's 'outside short' cuts undone, so a new short can reach past the old range."""
+    return [dict(w, kept=True, reason=None) if w.get("reason") == "outside short" else w for w in words]
+
+
+def find_shorts(pid):
+    """Claude picks candidates (shorts.py) from the active sequence's take, stored on p.shorts. Not an EDL edit."""
+    words = [w for w in _unshort(load(pid)["words"]) if w["kept"]]
+    if not words:
+        raise ValueError("no transcript yet")
+    found = shorts.find_shorts(words)
+    return update(pid, lambda p: p.update(shorts=found))
+
+
+def short_to_sequence(pid, i):
+    """New sequence (a copy of the active one) cut down to candidate i, then re-rendered. Undo in it goes back to the copy."""
+    cands = load(pid).get("shorts") or []
+    if not 0 <= i < len(cands):
+        raise KeyError(i)
+    c = cands[i]
+    new_sequence(pid, c["title"][:60] or None)
+
+    def fn(p):
+        ed = shorts.apply_short({**p, "words": _unshort(p["words"])}, c)
+        edit(p, {"words": ed["words"], "hook": ed["hook"], **({"cover": {"title": c["title"].lower()}} if c["title"] else {})}, "short")
+    update(pid, fn)
+    return request_render(pid)
+
+
 # ---------- undo / redo: EDL snapshots per sequence in history.json ----------
 
 UNDO_CAP = 50
 LABELS = {"approved_variant": "hook pick", "words": "cut words", "segments": "layout", "titles": "titles",
           "captions": "captions", "style_sheet": "style", "music": "music", "sfx": "sound effects", "broll": "b-roll",
-          "cover": "cover", "hook": "hook", "structure": "structure"}
+          "cover": "cover", "hook": "hook", "structure": "structure", "audio": "clean voice"}
 
 
 def history(p):

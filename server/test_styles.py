@@ -13,8 +13,33 @@ p = {"captions": {"enabled": True, "max_words": 3, "style": "bold", "position": 
 assert pl.apply_patch(p, {"style_sheet": "sarah"}) and p["captions"]["style"] == "pixel" and p["style_sheet"] == "sarah"
 assert not pl.apply_patch(p, {"style_sheet": "nope"}) and p["style_sheet"] == "sarah"
 
+import caption_track
+
 out = Path(tempfile.mkdtemp())
+frames = {}
 for st in render.CAPTION_STYLES:
-    assert render.caption_png("HOLY SHI-", out, st).exists()
-assert render.caption_png("HI", out, "gus") != render.caption_png("HI", out, "bold")
+    style = render.caption_style({"style": st, "active_word": True}, 1344)
+    img = caption_track._frame(["HOLY", "SHI-"], 1, {**caption_track.DEFAULT_STYLE, **style}, render.W, 240)
+    assert img.getbbox(), st  # something got drawn
+    img.save(out / f"{st}.png")
+    frames[st] = img.tobytes()
+assert frames["gus"] != frames["bold"]
+assert render.caption_style({"active_word": False}, 0)["hl"] is None
+assert render.caption_style({"active_word": True, "highlight": "red;drop"}, 0)["hl"] == render.HIGHLIGHT
 print("ok", out)
+
+# caption track position: split cues 1-2 shift, full cues stay put, all-full is a plain 0
+cues = [[("a", 0, 1)], [("b", 1, 2)], [("c", 2, 3)], [("d", 3, 4)]]
+pos = [(0, 0), (43, -200), (43, -200), (0, 5)]
+starts = [c[0][1] for c in cues]
+assert render.offset_expr([(a, x) for a, (x, _) in zip(starts, pos)]) == "43*gte(t,1.000)*lt(t,3.000)"
+assert render.offset_expr([(a, y) for a, (_, y) in zip(starts, pos)]) == "-200*gte(t,1.000)*lt(t,3.000)+5*gte(t,3.000)"
+assert render.offset_expr([(a, 0) for a in starts]) == "0"
+# face fit export: crop follows the per-segment face, no faces = plain center crop
+pr = render.preset("feed")
+vf = render.export_args(Path("m.mp4"), Path("o.mp4"), pr, "face", "balanced", None, None, [[0, [0.5, 0.3, 0.3, 0.2]], [2.0, None]])
+vf = vf[vf.index("-vf") + 1]
+assert vf.startswith("crop=1080:1350:x='0+0':y='284+-204*gte(t,0.000)*lt(t,2.000)'"), vf  # face high: crop moves up, then center
+vf = render.export_args(Path("m.mp4"), Path("o.mp4"), pr, "face", "balanced", None, None, [])
+assert "x='0+0':y='284+0'" in vf[vf.index("-vf") + 1]
+print("offset ok")

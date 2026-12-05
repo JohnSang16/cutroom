@@ -14,6 +14,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 FFMPEG = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
@@ -51,17 +52,37 @@ def _detect_pyobjc(paths):
     return res
 
 
+_compile_lock = threading.Lock()
+
+
 def _detect_swift(paths):
     CACHE.mkdir(parents=True, exist_ok=True)
     exe = CACHE / ("facedetect_" + hashlib.md5(SWIFT_SRC.encode()).hexdigest()[:8])
-    if not exe.exists():
-        src = CACHE / (exe.name + ".swift")
-        src.write_text(SWIFT_SRC)
-        r = subprocess.run(["swiftc", "-O", str(src), "-o", str(exe)], capture_output=True, text=True)
-        if r.returncode:
-            raise RuntimeError("swiftc failed: " + r.stderr[-500:])
+    with _compile_lock:
+        if not exe.exists():
+            _compile(exe)
+    if not paths:
+        return []
     out = subprocess.run([str(exe), *map(str, paths)], capture_output=True, text=True, check=True).stdout.splitlines()
     return [tuple(map(float, ln.split(","))) if ln.strip() else None for ln in out]
+
+
+def _compile(exe):
+    """swiftc once (~18s), into a temp name first so a killed compile never leaves a half-written exe."""
+    src, tmp = CACHE / (exe.name + ".swift"), exe.with_name(exe.name + ".tmp")
+    src.write_text(SWIFT_SRC)
+    r = subprocess.run(["swiftc", "-O", str(src), "-o", str(tmp)], capture_output=True, text=True)
+    if r.returncode:
+        raise RuntimeError("swiftc failed: " + r.stderr[-500:])
+    tmp.replace(exe)
+
+
+def warm():
+    """Compile the detector ahead of the first render (app startup thread). Never raises."""
+    try:
+        detect([])
+    except Exception as e:
+        print("face detect unavailable:", e)
 
 
 def detect(paths):
@@ -101,10 +122,12 @@ def face_box(video, t0, t1, samples=3):
 EYE = 0.38  # eyes sit ~38% down a Vision face rect (it spans brow to chin)
 
 
-def crop_for(face, src_w, src_h, out_aspect, bias=0.3):
-    """Largest crop of aspect `out_aspect` (w/h) in the source, positioned so the face is centered horizontally and the
-    eyes land ~1/3 from the top. face=None falls back to the old fixed bias (0 = top of frame, 0.5 = center)."""
+def crop_for(face, src_w, src_h, out_aspect, bias=0.3, zoom=1.0):
+    """Largest crop of aspect `out_aspect` (w/h) in the source (divided by `zoom` for a punch-in), positioned so the face
+    is centered horizontally and the eyes land ~1/3 from the top. face=None falls back to the old fixed bias
+    (0 = top of frame, 0.5 = center)."""
     cw, ch = (src_w, src_w / out_aspect) if src_w / src_h < out_aspect else (src_h * out_aspect, src_h)
+    cw, ch = cw / zoom, ch / zoom
     if face is None:
         x, y = (src_w - cw) / 2, (src_h - ch) * bias
     else:

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
-import { brollUrl, coverUrl } from './api'
+import { brollUrl, coverUrl, type CleanVoice } from './api'
 import { cap, fmt, fmtTC, type Cue } from './edl'
 import type { PanelProps, Selection } from './Editor'
 import EditPanel from './tools/EditPanel'
@@ -77,6 +77,11 @@ export default function Inspector(props: Props) {
             <div className="sec">
               <div className="sec-h"><span className="label">Punch-in zoom</span><Switch on={g.zoom > 1} label="Punch-in zoom" onChange={(on) => setZoom(on ? 1.12 : 1)} /></div>
               <Slider value={Math.max(1, g.zoom)} min={1} max={1.5} step={0.01} label="Zoom amount" format={(z) => `${Math.round(z * 100)}%`} onCommit={setZoom} />
+            </div>
+            <div className="sec">
+              <div className="sec-h"><span className="label">Clean voice</span><span className="meta-s">Whole reel</span></div>
+              <Seg value={p.audio?.clean_voice ?? 'off'} options={['off', 'light', 'normal', 'strong'] as CleanVoice[]} format={(v) => v[0].toUpperCase() + v.slice(1)} label="Clean voice"
+                onChange={(clean_voice) => patch({ audio: { ...p.audio, clean_voice } })} />
             </div>
           </>
         )}

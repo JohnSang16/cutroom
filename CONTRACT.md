@@ -55,13 +55,15 @@ data/
     "score": {"hook": 6, "retention": 6, "notes": "..."},
     "missing_beats": [{"kind": "rehook", "line": "planned line that was never said"}]
   },
-  "captions": {"enabled": true, "max_words": 3, "style": "bold", "position": 0.68},
+  "captions": {"enabled": true, "max_words": 3, "style": "bold", "position": 0.68, "active_word": true, "highlight": "#ffd400"},
+  "audio": {"clean_voice": "off | light | normal | strong"},
   "music": {"track": "graze-the-roof", "volume": 0.12, "duck": true, "start": 0, "reference": null},
   "sfx": [{"at": 4.2, "name": "whoosh", "gain_db": -14}],
   "broll": [{"file": "lifestyle/deadlift.mov", "at": 12.3, "dur": 2.5}],
   "hook": "here's exactly how i edit every reel with ai.",
   "cover": {"title": "how i edit reels with ai", "at": 1.2},
-  "render": {"url": "/media/a1b2c3/out.mp4?v=3", "version": 3, "seconds": 41.2},
+  "render": {"url": "/media/a1b2c3/out.mp4?v=3", "version": 3, "seconds": 41.2, "faces": [[0.0, [0.5, 0.42, 0.3, 0.2]], [3.1, null]]},
+  "shorts": [{"start": 12.4, "end": 48.0, "i0": 40, "i1": 151, "title": "why retakes win", "hook": "...", "why": "...", "score": 8}],
   "render_progress": null,
   "exports": [{"id": "e1a2b3", "preset": "feed", "label": "Feed post 4:5", "status": "queued|running|done|error|cancelled",
                "progress": 0.0, "url": "/media/a1b2c3/exports/how-i-edit-reels-feed-v3.mp4", "file": "how-i-edit-reels-feed-v3.mp4",
@@ -75,7 +77,12 @@ data/
 }
 ```
 
-- `words[].reason`: why a word was cut: `"filler" | "retake" | "false_start" | "silence" | "user"` or null when kept.
+- `words[].reason`: why a word was cut: `"filler" | "retake" | "false_start" | "silence" | "user" | "outside short"` or null when kept.
+- `captions.active_word`: highlight the word being said in `captions.highlight` (a `#rrggbb`, default `#ffd400`). new projects get true, older ones (field missing) false. either way the captions render as one alpha track (`server/caption_track.py`), off just draws no highlight.
+- `audio.clean_voice`: highpass, afftdn denoise, compressor and a static de-ess dip (`server/voice.py`) on the voice only, before music and sfx are mixed in. default `"off"` (not yet tuned by ear on a real phone take). PATCH `{"audio": {"clean_voice": "normal"}}`.
+- full layout captions move below (or above) the speaker's face when `captions.position` would cover it (`face.caption_safe_y`). split layout frames the speaker with `face.crop_for` (eyes a third down the card). the face is one Apple Vision box per take, median of 5 frames, cached in `<source>.faces.json`, found in the render worker. no face (or no detector) = the old fixed crop and the plain position.
+- `render.faces`: per output segment `[out_start, box | null]`, the face box in the rendered 1080x1920 frame (normalized cx, cy, w, h), written by each render. `fit: "face"` exports read it. empty when the take has no face.
+- `shorts`: candidates from the last POST /shorts (source seconds, snapped to word edges, non overlapping, 15 to 60s, best 6 at most, in time order). not part of the EDL, shared by all sequences.
 - `segments`: source-time ranges kept, in output order. derived from kept words + padding, but stored so zoom per segment survives.
 - `broll[].at` is output time, not source time.
 - `render.seconds`: how long the last render took.
@@ -83,7 +90,7 @@ data/
 - `render_progress`: 0..1 during the main render ffmpeg pass (about 2 writes a second), null when idle. hook variants render after the main one is ready, side by side, and don't report progress.
 - `exports`: newest first. `progress` 0..1 (about 2/s). `version` = the `render.version` it was made from (stale when older than the current render). `file`/`url` are null until done (and stay null when cancelled or errored). the file name gets `-<id>` when the plain name already exists.
 - `sequences`: alternate cuts of the same take. the top-level EDL fields (`words`, `segments`, `titles`, `captions`, `music`, `sfx`, `broll`, `cover`, `hook`, `style_sheet`, `structure`, `approved_variant`) always hold the ACTIVE one. old projects get `Sequence 01` on load.
-- `can_undo`/`can_redo`/`undo_label`: every PATCH, chat or notes edit that changes the EDL pushes the previous EDL (cap 50, per sequence, reset on switch). `undo_label` names what undo reverts: `cut words`, `music`, `captions`, `layout`, `titles`, `sound effects`, `b-roll`, `cover`, `hook`, `style`, `hook pick`, `chat edit`, `notes`. name-only PATCH isn't a step.
+- `can_undo`/`can_redo`/`undo_label`: every PATCH, chat or notes edit that changes the EDL pushes the previous EDL (cap 50, per sequence, reset on switch). `undo_label` names what undo reverts: `cut words`, `music`, `captions`, `clean voice`, `layout`, `titles`, `sound effects`, `b-roll`, `cover`, `hook`, `style`, `hook pick`, `chat edit`, `notes`, `short`. name-only PATCH isn't a step.
 - `segments[].layout`: `"full"` (default, talking head fills the frame) or `"split"`: 1080x1920 #0a0a0a dot grid, top card (40,250 1000x790) shows the b-roll active then or else `cover.jpg`, speaker in the bottom card (40,1160 1000x720), both 24px radius with a thin light border, captions centered between the cards. zoom (punch-in) works in both.
 - `segments[].title`: optional headline, bold white on a red (#d81f26) box at the top while that segment plays. split segments without a title carry the last title forward (the section headline).
 - `titles`: headlines in OUTPUT time independent of segments. while one shows it hides any segment headline under it.
@@ -101,13 +108,15 @@ data/
 | POST | /api/projects | multipart `file`, optional `name`, optional `script_slug` (400 if unknown) | project.json (status processing, pipeline auto starts) |
 | GET | /api/projects/{id} | | project.json |
 | DELETE | /api/projects/{id} | | `{ok:true}` |
-| PATCH | /api/projects/{id} | partial project.json (words kept flags, segments incl. `[{i, zoom?, layout?, title?}]` per index (title "" clears), titles (full list), captions, music, broll, sfx (full list), cover, name). remove or move one sfx by sending the edited full `sfx` list | project.json, triggers re-render unless only `name` changed |
+| PATCH | /api/projects/{id} | partial project.json (words kept flags, segments incl. `[{i, zoom?, layout?, title?}]` per index (title "" clears), titles (full list), captions, audio, music, broll, sfx (full list), cover, name). remove or move one sfx by sending the edited full `sfx` list | project.json, triggers re-render unless only `name` changed |
 | POST | /api/projects/{id}/chat | `{"message": "music too loud there"}` | project.json with new chat turn appended, re-render started |
 | POST | /api/projects/{id}/render | | project.json (status rendering) |
 | POST | /api/projects/{id}/render/cancel | | project.json. drops a queued render and kills the running ffmpeg: status back to `ready` with the old `out.mp4`, or `error` "Render cancelled" if there's none |
 | POST | /api/projects/{id}/undo, /redo | | project.json, re-render started. 409 when there's nothing to undo/redo |
+| POST | /api/projects/{id}/shorts | | project.json with `shorts` filled. claude reads the active sequence's take (words an earlier short cut as `outside short` count again) and can take a minute. 400 with no transcript, 502 when claude fails |
+| POST | /api/projects/{id}/shorts/{i}/sequence | | project.json: duplicates the active sequence into a new one named after the candidate, cuts every word outside its range (`outside short`, an undo step `short`), sets `hook` and `cover.title`, re-renders. 404 for an unknown index, 409 while rendering |
 | GET | /api/export/presets | | `[{key, label, w, h, aspect: "9:16"\|"4:5"\|"1:1"\|"16:9"\|null, codec: "h264"\|"hevc"\|"prores"\|"aac", fit: "blur"\|null, ext, est_mbps}]` in display order: reels, tiktok, shorts, feed, square, landscape, uhd (2160x3840 hevc), small (720x1280), master (prores .mov), audio (.m4a). est bytes = est_mbps * 1e6 / 8 * seconds |
-| POST | /api/projects/{id}/exports | `{"presets": [key], "fit"?: "crop"\|"blur", "quality"?: "high"\|"balanced"\|"small", "fps"?: 24\|25\|30, "range"?: {"s", "e"}}` (range in output seconds, options apply to every preset, fit only to non 9:16) | project.json with one queued record per preset. 400 on unknown preset/bad range, 409 when there's no render yet or the project is processing |
+| POST | /api/projects/{id}/exports | `{"presets": [key], "fit"?: "crop"\|"blur"\|"face", "quality"?: "high"\|"balanced"\|"small", "fps"?: 24\|25\|30, "range"?: {"s", "e"}}` (range in output seconds, options apply to every preset, fit only to non 9:16) | project.json with one queued record per preset. 400 on unknown preset/bad range, 409 when there's no render yet or the project is processing |
 | DELETE | /api/projects/{id}/exports/{eid} | | project.json. kills it if running, deletes the file and the record |
 | POST | /api/projects/{id}/exports/{eid}/cancel | | project.json, record kept with status `cancelled` |
 | POST | /api/projects/{id}/exports/{eid}/reveal | | `{ok:true}`, `open -R` on the file. 409 if not done |
@@ -138,16 +147,20 @@ sequence create/activate/delete return 409 while status is processing or renderi
 2. listen: faster-whisper (word_timestamps=True) → words.json.
 3. takes: cut fillers (um, uh, like-as-filler is out of scope), silences > 0.35s trimmed to 0.12s, and retakes: when a phrase of 3+ words repeats within ~15s, keep the later take and mark the earlier one `retake`. false starts: a short fragment (≤4 words) followed by a pause and a restart that shares its first word.
 3b. structure: claude labels the kept lines (OUTPUT times) as hook/body/rehook/cta against `server/retention.md`, names a headline per section, writes rewrite suggestions and a score, and compares against the linked script if any. without claude (or on failure, or `CUTROOM_CLAUDE=0`): first line = hook, last line = cta if it says follow/comment/save/link/subscribe, lines with but/now/second in the first 3 words or "here's the thing"/"the real reason" = rehook. gaps and clock are always computed from the sections. then auto layout: each section start segment gets `split` + its headline, segments under b-roll get `split`, and no full run lasts over ~6s, so the look changes every 3 to 6s.
-4. captions: 2 to 3 words per cue from kept words, uppercase, white with black stroke, rendered as png overlays with pillow (this ffmpeg build has NO libass and NO drawtext).
+4. captions: 2 to 3 words per cue from kept words, in the caption style's font, stroke and shadow, drawn with pillow (this ffmpeg build has NO libass and NO drawtext): one png per (cue, active word) state, cached in `data/cache/captrack`, played by the concat demuxer into ONE qtrle alpha band (`server/caption_track.py`), overlaid once with x/y expressions that move it per cue (split vs full, face safe).
 5. music: pick a track from the library by mood (claude if available, else first track; tracks with a file first, then reference list A on ties), volume 0.12, ducked under voice. moods: chill, hype, upbeat, sad, cinematic, funny, inspiring, educational, energetic, emotional, challenge, storytelling, deep. music library = `data/music/library.json` merged with `server/music_refs.json` (commercial songs as references only, never downloaded).
 5b. sfx: auto placement after layout (see `sfx` above). starter sounds are synthesized by `server/sfx_seed.py` (ffmpeg lavfi) on startup when `data/sfx` is empty.
 6. broll: optional, only if chat or user adds it.
 7. cover: frame at `cover.at`, title text burned with pillow → cover.jpg.
-8. render: ffmpeg trim/concat kept segments, punch-in zoom every ~3s alternating 1.0/1.12 on segments, overlay caption pngs, overlay broll, mix music, then mix sfx (adelay + amix, after the music duck). output 1080x1920 h264 (h264_videotoolbox) aac 48k. `split_frame.png` is reused while newer than cover.jpg.
+8. render: ffmpeg trim/concat kept segments, punch-in zoom every ~3s alternating 1.0/1.12 on segments, overlay broll, headlines, the caption track, clean the voice (`audio.clean_voice`), mix music, then mix sfx (adelay + amix, after the music duck). output 1080x1920 h264 (h264_videotoolbox) aac 48k. `split_frame.png` is reused while newer than cover.jpg.
 
 ## exports
 
-a fast transcode of the current `out.mp4` (hard linked first, so a render finishing mid-export can't swap it), one ffmpeg at a time per project on its own worker, never blocking renders. queued/running exports resume on server start. h264/hevc via videotoolbox (`-tag:v hvc1` on hevc for QuickTime/Safari), `prores_videotoolbox` 10-bit 422 for master, aac audio, `+faststart`. quality maps to bitrate: 14/8/4 Mbps at 1080x1920 (scaled by pixel count^0.75, hevc x0.6), small preset 1.6/0.9/0.6 Mbps + 96k audio (~8 MB a minute), master profile hq/standard/lt. `blur` fit = split: a quarter size scaled-to-fill copy, boxblur, darkened, scaled back up, under the fit-scaled frame. `crop` = center crop to fill.
+a fast transcode of the current `out.mp4` (hard linked first, so a render finishing mid-export can't swap it), one ffmpeg at a time per project on its own worker, never blocking renders. queued/running exports resume on server start. h264/hevc via videotoolbox (`-tag:v hvc1` on hevc for QuickTime/Safari), `prores_videotoolbox` 10-bit 422 for master, aac audio, `+faststart`. quality maps to bitrate: 14/8/4 Mbps at 1080x1920 (scaled by pixel count^0.75, hevc x0.6), small preset 1.6/0.9/0.6 Mbps + 96k audio (~8 MB a minute), master profile hq/standard/lt. `blur` fit = split: a quarter size scaled-to-fill copy, boxblur, darkened, scaled back up, under the fit-scaled frame. `crop` = center crop to fill. `face` = a crop that moves per segment to keep the face (from `render.faces`) a third down the frame, center crop where there's no face. preset fit defaults stay `blur`: exports crop the master, and a face crop on 4:5, 1:1 and especially 16:9 can cut off the burned-in captions and headlines, so face is opt-in.
+
+## mcp
+
+`server/mcp_server.py` is a stdio MCP server over this REST api (`CUTROOM_URL`, default `http://127.0.0.1:8787`): list/get/patch projects, chat notes, render + status, export presets and exports, sequences, undo/redo, `find_shorts` and `short_to_sequence`.
 
 ## chat
 
