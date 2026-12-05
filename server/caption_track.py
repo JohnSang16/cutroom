@@ -92,10 +92,13 @@ def _frame(words, active, st, W, band_h):
 
 
 LETTER_ANIMS = ("typewriter", "squeeze", "stretch", "flicker")  # docs/text-animations.md, per letter, relaid out per frame
-ANIMATIONS = ("none", "pop", "bounce", "fade", "karaoke") + LETTER_ANIMS
+ANIMATIONS = ("none", "pop", "bounce", "fade", "karaoke", "rise", "blur") + LETTER_ANIMS
 TYPE_STEP, TYPE_PER = 0.066, 0.166  # typewriter: glyph swap tick, time per letter slot
 SPRINGS = {"pop": (0.75, 12, 200), "bounce": (0.45, 8, 180)}  # (start scale, damping, stiffness), mass 1
 FADE = 0.2
+# adapted from openreel-video (MIT, Augani): packages/core/src/text/text-animation.ts "rise" and "blur" entrances.
+# (seconds, slide px at size 96, start scale, blur px at size 96), ease out cubic on slide/scale, linear on blur
+GLIDES = {"rise": (0.65, 36, 0.88, 8), "blur": (0.5, 0, 1.0, 10)}
 
 
 def spring(t, damping, stiffness, mass=1.0):
@@ -106,8 +109,18 @@ def spring(t, damping, stiffness, mass=1.0):
     return 1 - math.exp(-z * w0 * t) * (math.cos(wd * t) + z * w0 / wd * math.sin(wd * t))
 
 
-def entry_curve(anim, fps):
-    """Per frame (scale, alpha) of a cue's entry until it settles; [] for presets that don't animate."""
+def entry_curve(anim, fps, size=96):
+    """Per frame (scale, alpha) of a cue's entry until it settles, (scale, alpha, dy, blur) for GLIDES;
+    [] for presets that don't animate. size: font px, GLIDES distances scale with it."""
+    if anim in GLIDES:
+        secs, dist, s0, bl = GLIDES[anim]
+        n, k = max(1, round(secs * fps)), size / 96
+        out = []
+        for f in range(n):
+            p = f / n
+            e = 1 - (1 - p) ** 3
+            out.append((s0 + (1 - s0) * e, e, dist * k * (1 - e), bl * k * (1 - p)))
+        return out
     if anim == "fade":
         n = max(1, round(FADE * fps))
         return [(1.0, f / n) for f in range(n)]
@@ -236,8 +249,9 @@ def entry_len(anim, words, fps, budget=None):
     return len(entry_curve(anim, fps)), 1.0
 
 
-def _anim_frame(img, scale, alpha):
-    """The settled band scaled about its ink center and faded. Cheap: a resize of the rendered PNG, no relayout."""
+def _anim_frame(img, scale, alpha, dy=0.0, blur=0.0):
+    """The settled band scaled about its ink center, faded, moved down dy px and blurred. Cheap: a resize of the
+    rendered PNG, no relayout."""
     box = img.getbbox()
     out = Image.new("RGBA", img.size, (0, 0, 0, 0))
     if not box or scale <= 0.02:
@@ -245,10 +259,21 @@ def _anim_frame(img, scale, alpha):
     ink = img.crop(box)
     w, h = max(1, round(ink.width * scale)), max(1, round(ink.height * scale))
     ink = ink.resize((w, h), Image.BILINEAR)
+    if blur >= 0.5:
+        pad = math.ceil(blur * 2)
+        ink = _pad(ink, pad).filter(ImageFilter.GaussianBlur(blur))
     if alpha < 1:
         ink.putalpha(ink.getchannel("A").point(lambda v: round(v * alpha)))
-    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2 + dy
+    w, h = ink.size
     out.paste(ink, (round(cx - w / 2), round(cy - h / 2)), ink)
+    return out
+
+
+def _pad(img, pad):
+    """img on a transparent canvas `pad` px larger on every side, so a blur doesn't clip at the ink box."""
+    out = Image.new("RGBA", (img.width + 2 * pad, img.height + 2 * pad), (0, 0, 0, 0))
+    out.paste(img, (pad, pad))
     return out
 
 
@@ -292,7 +317,7 @@ def render_track(cues, total, style=None, out=None, W=1080, H=1920, fps=30, work
     anim = st.get("anim") if st.get("anim") in ANIMATIONS else "none"
     if anim == "karaoke":
         st = {**st, "active_scale": 1.12}
-    curve, sk, prev = entry_curve(anim, fps), _key(st, W, band_h), None
+    curve, sk, prev = entry_curve(anim, fps, st["size"]), _key(st, W, band_h), None
 
     def state_png(ci, wi):
         key = (ci, wi)
@@ -419,6 +444,13 @@ if __name__ == "__main__":
     assert 1.04 < max(v for v, _ in pop) < 1.08 and 1.15 < max(v for v, _ in bounce) < 1.25, (pop, bounce)
     assert pop[0][0] == 0.75 and len(pop) < 30 and entry_curve("none", 30) == entry_curve("karaoke", 30) == []
     assert [a for _, a in entry_curve("fade", 30)] == [0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6]
+    rise = entry_curve("rise", 30)
+    assert len(rise) == 20 and rise[0] == (0.88, 0.0, 36.0, 8.0) and all(a[2] >= b[2] for a, b in zip(rise, rise[1:]))
+    assert entry_curve("rise", 30, 192)[0][2] == 72.0 and entry_curve("blur", 30)[0][3] == 10.0
+    band = _frame(["RISE"], None, DEFAULT_STYLE, 1080, 240)
+    moved = _anim_frame(band, *rise[5]).getbbox()
+    assert moved and moved[1] > band.getbbox()[1], (moved, band.getbbox())  # starts lower, then rises into place
+    assert _anim_frame(band, *entry_curve("blur", 30)[3]).getbbox()[0] < band.getbbox()[0]  # blur spreads past the ink
     for anim in ("pop", "karaoke"):
         c = Path(tempfile.mkdtemp())
         s = time.time()
