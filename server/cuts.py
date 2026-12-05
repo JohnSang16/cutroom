@@ -3,6 +3,8 @@ import re
 
 FILLERS = {"um", "umm", "uh", "uhh", "uhm", "er", "erm", "ah", "hmm", "hm", "mm"}
 PAD = 0.06          # padding around kept words, small so cuts land on word edges
+END_PAD = 0.15      # sentence-final words ring out a bit longer (whisper ends land early)
+TAIL = 0.6          # the last kept word of the take gets this much tail, so the final word isn't clipped
 MERGE = 0.15        # padded gaps under this are merged
 PAUSE = 0.35        # a gap longer than this is a pause (trimmed out of the cut)
 RETAKE_WINDOW = 15.0
@@ -126,17 +128,20 @@ def lines(words):
     return out + [cur] if cur else out
 
 
-def build_segments(words):
+def build_segments(words, dur=None):
     """Source ranges from kept words: padded, clamped so padding never leaks into a cut word,
-    merged across short gaps, never across a cut word. Long pauses fall out as segment gaps."""
+    merged across short gaps, never across a cut word. Long pauses fall out as segment gaps.
+    The last kept word gets TAIL and sentence ends END_PAD, clamped to the next word and `dur` (source length)."""
     segs = []
+    last = max((k for k, w in enumerate(words) if w["kept"]), default=-1)
     for k, w in enumerate(words):
         if not w["kept"]:
             continue
         prev = words[k - 1] if k else None
         nxt = words[k + 1] if k + 1 < len(words) else None
+        pad = TAIL if k == last else END_PAD if w["w"].rstrip()[-1:] in ".?!" else PAD
         s = max(w["s"] - PAD, prev["e"] if prev else 0.0, 0.0)
-        e = min(w["e"] + PAD, nxt["s"] if nxt else w["e"] + PAD)
+        e = min(w["e"] + pad, nxt["s"] if nxt else w["e"] + pad, dur if dur else w["e"] + pad)
         if segs and prev and prev["kept"] and s - segs[-1]["e"] < MERGE:
             segs[-1]["e"] = round(e, 3)
         else:
@@ -237,7 +242,7 @@ if __name__ == "__main__":
     segs = build_segments(ws)
     assert len(segs) == 2, segs
     gap_out = out_duration(segs)
-    assert gap_out < (ws[-1]["e"] - ws[0]["s"]) - 1.5, gap_out
+    assert gap_out < (ws[-1]["e"] + TAIL - ws[0]["s"]) - 1.5, gap_out
 
     # cut words never leak into segments, and mapping round-trips
     ws = mark_cuts(mk("so um this"))
@@ -272,4 +277,15 @@ if __name__ == "__main__":
     # two short lines that share nothing are not variants
     ws = mark_cuts(mk("i quit my job. pasta is great. then the body. more body.", gaps={4: 1.5, 7: 1.5}))
     assert hook_candidates(ws) == [], hook_candidates(ws)
+    # tails: the take's last word rings out (clamped to the source), sentence ends a little, mid words stay tight
+    ws = mark_cuts(mk("we made it. so money."))
+    segs = build_segments(ws, dur=ws[-1]["e"] + 0.3)
+    assert segs[-1]["e"] == round(ws[-1]["e"] + 0.3, 3), segs
+    assert build_segments(ws)[-1]["e"] == round(ws[-1]["e"] + TAIL, 3)
+    ws = mark_cuts(mk("one. um two", gaps={1: 1.0}))
+    segs = build_segments(ws)
+    assert segs[0]["e"] == round(ws[0]["e"] + END_PAD, 3) and to_out(ws[1]["s"] + 0.01, segs) is None, segs
+    ws = mark_cuts(mk("so um this"))
+    assert build_segments(ws)[0]["e"] <= ws[1]["s"]  # no tail leaks into the cut filler
+
     print("cuts ok")
