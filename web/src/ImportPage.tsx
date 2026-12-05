@@ -44,7 +44,10 @@ export default function ImportPage({ onCancel }: { onCancel: () => void }) {
   useEffect(() => { localStorage.setItem('cutroom.importFavs', JSON.stringify(favs)) }, [favs])
 
   const shown = useMemo(() => (list?.entries ?? [])
-    .filter((e) => !q.trim() || e.name.toLowerCase().includes(q.trim().toLowerCase()))
+    .filter((e) => {  // every word must match the name or the type, so "video", "mov" or "videos 10-05" all work
+      const hay = `${e.name} ${e.kind} ${e.kind}s`.toLowerCase()
+      return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w))
+    })
     .sort((a, b) => Number(b.kind === 'dir') - Number(a.kind === 'dir') || a.name.localeCompare(b.name)), [list, q])
   const files = shown.filter((e) => e.kind !== 'dir')
   const fav = favs.some((f) => f.path === path)
@@ -129,7 +132,7 @@ export default function ImportPage({ onCancel }: { onCancel: () => void }) {
         <div className="imp-body" onClick={(e) => e.target === e.currentTarget && setPicked([])}>
           {failed && <div className="empty">{failed}</div>}
           {!list && !failed && <div className="imp-grid" style={{ ['--tile' as string]: `${size}px` }}>{[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="tile skeleton" />)}</div>}
-          {list && !shown.length && <div className="empty">{q ? 'Nothing matches' : 'No videos in this folder'}</div>}
+          {list && !shown.length && <div className="empty">{q ? <>Nothing matches "{q}" <button className="pill ghost" onClick={() => setQ('')}>Clear search</button></> : 'No videos in this folder'}</div>}
           {list && view === 'grid' && (
             <div className="imp-grid" style={{ ['--tile' as string]: `${size}px` }} onClick={(e) => e.target === e.currentTarget && setPicked([])}>
               {shown.map((x) => (
