@@ -8,7 +8,7 @@ everything lives inside this repo. data dir: `data/` (gitignored).
 
 ```
 data/
-  projects/<id>/raw.<ext>       uploaded take
+  projects/<id>/raw.<ext>       uploaded take, or a symlink to the imported local file (cloud files are copied)
   projects/<id>/project.json    full state (shape below)
   projects/<id>/words.json      whisper word timestamps
   projects/<id>/out.mp4         latest render
@@ -17,7 +17,12 @@ data/
   projects/<id>/sequences/<sid>.json/.mp4   inactive sequences: EDL snapshot + its last render
   projects/<id>/history.json            undo/redo stacks for the active sequence
   music/<slug>.mp3 + music/library.json
-  sfx/<category>/<name>.wav     sound effects (categories: transition, suspense, popup, meme, reward, money, wake)
+  sfx/<category>/<name>.wav     sound effects (categories: transition, suspense, popup, ui, meme, reward, money, wake)
+  study/<sid>/recipe.json       measured edit of a studied reel (POST /api/study/{sid}/recipe)
+  cache/fs/                     import browser: probe.json (durations by path, size, mtime) and thumbs/
+  cache/mattes/                 person mattes per segment for behind titles (ffv1 gray .mkv)
+  cache/sfx_catalog.json        per sfx file role, lufs, peak, dur, by (file, size, mtime)
+  cache/lufs.json               integrated loudness of takes and music sections
   broll/<anything>              user drops files here
 ```
 
@@ -43,8 +48,9 @@ data/
   ],
   "source": {"file": "raw.mov", "duration": 132.4, "width": 1080, "height": 1920, "fps": 30},
   "words": [{"i": 0, "w": "this", "s": 0.75, "e": 0.91, "kept": true, "reason": null}],
-  "segments": [{"s": 0.70, "e": 4.10, "zoom": 1.0, "layout": "split", "title": "The Hourglass Effect"}],
-  "titles": [{"at": 24.0, "dur": 3.0, "text": "The Tactical Method Of Writing Rehooks"}],
+  "segments": [{"s": 0.70, "e": 4.10, "zoom": 1.0, "layout": "split", "title": "The Hourglass Effect",
+                "x": 0, "y": 0, "scale": 1.0, "rotation": 0, "opacity": 1.0, "fit": "fill"}],
+  "titles": [{"at": 24.0, "dur": 3.0, "text": "The Tactical Method Of Writing Rehooks", "x": 0, "y": 0, "animation": "none", "behind": false}],
   "script_slug": "the-hourglass-effect",
   "structure": {
     "source": "claude | heuristic",
@@ -55,10 +61,13 @@ data/
     "score": {"hook": 6, "retention": 6, "notes": "..."},
     "missing_beats": [{"kind": "rehook", "line": "planned line that was never said"}]
   },
-  "captions": {"enabled": true, "max_words": 3, "style": "bold", "position": 0.68, "active_word": true, "highlight": "#ffd400"},
+  "captions": {"enabled": true, "max_words": 3, "style": "bold", "position": 0.68, "active_word": true, "highlight": "#ffd400",
+               "animation": "pop", "x": 0, "y": 0},
   "audio": {"clean_voice": "off | light | normal | strong"},
-  "music": {"track": "graze-the-roof", "volume": 0.12, "duck": true, "start": 0, "reference": null},
-  "sfx": [{"at": 4.2, "name": "whoosh", "gain_db": -14}],
+  "music": {"track": "graze-the-roof", "volume": 0.25, "duck": true, "start": 0, "reference": null},
+  "import_settings": {"cut": true, "hooks": true, "captions": true, "language": "en", "mood": "hype"},
+  "recipe": {"study": "ffff0001", "applied": "iso"},
+  "sfx": [{"at": 4.2, "name": "whoosh", "gain_db": -14}, {"at": 0.47, "name": "apple-phone-typing", "gain_db": -4, "pair": true}],
   "broll": [{"file": "lifestyle/deadlift.mov", "at": 12.3, "dur": 2.5}],
   "hook": "here's exactly how i edit every reel with ai.",
   "cover": {"title": "how i edit reels with ai", "at": 1.2},
@@ -67,16 +76,30 @@ data/
   "render_progress": null,
   "exports": [{"id": "e1a2b3", "preset": "feed", "label": "Feed post 4:5", "status": "queued|running|done|error|cancelled",
                "progress": 0.0, "url": "/media/a1b2c3/exports/how-i-edit-reels-feed-v3.mp4", "file": "how-i-edit-reels-feed-v3.mp4",
+               "path": "/Users/me/Movies/cutroom/how-i-edit-reels-feed-v3.mp4",
                "size_bytes": 0, "seconds": 0.0, "error": null, "created": "iso", "version": 3,
-               "settings": {"fit": "blur", "quality": "balanced", "fps": 30, "range": null, "w": 1080, "h": 1350, "codec": "h264",
+               "settings": {"fit": "blur", "quality": "balanced", "fps": 30, "range": null, "w": 1080, "h": 1350, "codec": "h264", "dir": "/Users/me/Movies/cutroom", "name": null,
                             "sequence": {"id": "s1", "name": "Sequence 01"}}}],
   "sequences": [{"id": "s1", "name": "Sequence 01", "created": "iso", "updated": "iso"}],
   "active_sequence": "s1",
   "can_undo": false, "can_redo": false, "undo_label": null,
+  "notes": [{"id": "n1", "at": 4.2, "track": "video|broll|captions|voice|music|sfx|cover", "text": "punch in harder here",
+             "status": "open|done", "reply": "", "version": null}],
+  "variants": [{"id": "v1", "label": "Most creators lose their viewers...", "text": "full hook line", "hook_words": [0, 9],
+                "seconds": 2.9, "score": 5, "pattern": "the reason (diagnosis) | null", "note": "one line why",
+                "render": {"url": "/media/a1b2c3/variant_v1.mp4?v=1", "version": 1}}],
+  "approved_variant": null,
   "chat": [{"role": "user|assistant", "text": "..."}]
 }
 ```
 
+- `segments[]` clip transform (Edit page Properties): `x`, `y` px offset from center, `scale` (1.0 = the layout's normal size, times the punch in `zoom`), `rotation` degrees, `opacity` 0..1 (over black), `fit` `"fill"` (cover, default) or `"fit"` (whole frame, black bars). applied in the per segment filter chain; split segments transform the speaker inside the bottom card. a segment with every field at its default renders exactly as before, and PATCH drops fields set back to their default. not yet followed by `render.faces` / face safe captions (those use zoom only).
+- `captions.animation`: `"none" | "pop" | "bounce" | "fade" | "karaoke" | "typewriter" | "squeeze" | "stretch" | "flicker"`, default `"pop"` (new projects store it, a missing field means pop too). pop/bounce: closed form damped spring on the cue's entry (pop from 0.75, damping 12, stiffness 200, peaks ~1.06; bounce from 0.45, damping 8, stiffness 180, peaks ~1.2). fade: 200 ms. karaoke: the active word drawn 112%, no entry motion. the four letter animations follow `docs/text-animations.md` (typewriter random glyph slots 166 ms per letter, squeeze tracking 125 px to 0 over 820 ms, stretch per letter scaleX 3.5 / scaleY 0.72 to 1 easeOutExpo with the monitor flicker, flicker per letter seeded opacity walk over 1.4 s), sped up to fit 70% of a short cue. only a cue's entry frames are extra PNGs (cached), the rest of the cue reuses its static PNG. `captions.x` / `captions.y`: px nudge added to the automatic placement.
+- `titles[]`: `x`/`y` px nudge, `animation` (same values, default `"none"`; karaoke = none; the letter animations draw the title as a plain white 240 px word centered at y 453 like the reference reel, not the red box), `behind: true` draws the title as one giant white uppercase word a third down the frame BEHIND the speaker: a Vision person matte (`VNGeneratePersonSegmentationRequest`, compiled swift helper like face.py) per segment, 15 fps, cached in `data/cache/mattes`, run through the same geometry chain as the video. at most one behind title on screen (PATCH clears `behind` on a later overlapping one). falls back to the normal red headline when the title touches a split segment or segmentation fails / finds nobody (the failure is cached per segment).
+- `sfx[].pair`: sounds paired with a letter animated title (`docs/text-animations.md`): typewriter `ui/apple-phone-typing` at -30 ms plus one `ui/key-N` click (rotating key-1..8) per later word of the typed text, squeeze `ui/grip` at +85 ms, stretch `ui/monitor-character-display` at -40 ms (another run every 4 letters), flicker `transition/glitch-3` at 0. they skip the density cap and are re-placed whenever a titles PATCH comes without an `sfx` list. captions with letter animations get no paired sounds (too many).
+- `import_settings`: what the Import page asked for (POST /api/projects `settings`), read by the pipeline: `cut: false` keeps retakes and fillers (pauses are still trimmed), `hooks: false` skips hook variants, `captions: false` sets `captions.enabled` false, `clean_voice` goes to `audio.clean_voice`, `mood` (a music mood, "auto" = claude/heuristic) picks the track, `language` (ISO code, "auto" = detect) goes to whisper.
+- `recipe`: the last study recipe applied (POST apply-recipe).
+- `exports[].path`: where the finished file was put in `settings.dir` (hard link, copy across volumes), null when there was no dir or the copy failed (the project copy in `exports/` is always made). reveal opens `path` when it exists. delete removes the project copy and the record, never the file in `dir` (that's the user's deliverable).
 - `words[].reason`: why a word was cut: `"filler" | "retake" | "false_start" | "silence" | "user" | "outside short"` or null when kept.
 - `captions.active_word`: highlight the word being said in `captions.highlight` (a `#rrggbb`, default `#ffd400`). new projects get true, older ones (field missing) false. either way the captions render as one alpha track (`server/caption_track.py`), off just draws no highlight.
 - `audio.clean_voice`: highpass, afftdn denoise, compressor and a static de-ess dip (`server/voice.py`) on the voice only, before music and sfx are mixed in. default `"off"` (not yet tuned by ear on a real phone take). PATCH `{"audio": {"clean_voice": "normal"}}`.
@@ -91,12 +114,15 @@ data/
 - `exports`: newest first. `progress` 0..1 (about 2/s). `version` = the `render.version` it was made from (stale when older than the current render). `file`/`url` are null until done (and stay null when cancelled or errored). the file name gets `-<id>` when the plain name already exists.
 - `sequences`: alternate cuts of the same take. the top-level EDL fields (`words`, `segments`, `titles`, `captions`, `music`, `sfx`, `broll`, `cover`, `hook`, `style_sheet`, `structure`, `approved_variant`) always hold the ACTIVE one. old projects get `Sequence 01` on load.
 - `can_undo`/`can_redo`/`undo_label`: every PATCH, chat or notes edit that changes the EDL pushes the previous EDL (cap 50, per sequence, reset on switch). `undo_label` names what undo reverts: `cut words`, `music`, `captions`, `clean voice`, `layout`, `titles`, `sound effects`, `b-roll`, `cover`, `hook`, `style`, `hook pick`, `chat edit`, `notes`, `short`. name-only PATCH isn't a step.
+- `notes`: pinned review notes (frame.io style). `at` is OUTPUT time, `track` the timeline row it was pinned on (`cover` = the cover, no lane). PATCH sends the full list and never re-renders. POST `/notes/send` makes ONE claude call for every open note, each with its context (`chat.note_context`: kept words within +-3s, the segment index/layout/zoom/title, the caption cue, sfx within 1.5s, b-roll and titles showing, music state), claude answers `{patch, replies: {note_id: text}}`, the patch is applied, each answered note becomes `done` with its `reply` and `version` = the render it lands in, then one re-render. notes claude didn't answer stay open.
+- `variants`: hook variants (the video factory). found after the take cuts by `cuts.hook_candidates`: (a) a retake cluster at the start (earlier takes cut as retake before the first kept line, each is a candidate, plus that line), or (b) 2 to 5 one-sentence lines said back to back with pauses over 1.2s before a longer body, sharing a content word (same idea). `hook_words` = inclusive word index range. all candidates are scored in ONE claude call against `server/hooks.md` + `retention.md` (0..10, closest pattern, one line note), heuristic hook score from structure.py without claude. the main EDL keeps the best (later take wins ties), the other attempts are cut as `retake`. each variant renders once to `variant_<id>.mp4` after the first main render: same render path and settings, only the kept hook range differs (the main hook's file is a copy of out.mp4). their bodies are not re-rendered after later edits. empty when the take has one hook.
+- `approved_variant`: null until one is approved. PATCH `{"approved_variant": "v2"}` (or chat: "make variant 2 the main one") swaps that hook into the main EDL (`pipeline.hook_edit`: segment looks carried by source time, output-time sfx/b-roll/titles after the hook shifted by the length change, hook section and its headline follow) and re-renders main. export is gated in the ui until a variant is approved when `variants` is not empty.
 - `segments[].layout`: `"full"` (default, talking head fills the frame) or `"split"`: 1080x1920 #0a0a0a dot grid, top card (40,250 1000x790) shows the b-roll active then or else `cover.jpg`, speaker in the bottom card (40,1160 1000x720), both 24px radius with a thin light border, captions centered between the cards. zoom (punch-in) works in both.
 - `segments[].title`: optional headline, bold white on a red (#d81f26) box at the top while that segment plays. split segments without a title carry the last title forward (the section headline).
 - `titles`: headlines in OUTPUT time independent of segments. while one shows it hides any segment headline under it.
 - `music.start`: seconds into the track where the song section starts (default 0). the render seeks the music input there (`-ss` before `-i`, still looped and ducked). PATCH `{"music": {"start": 65}}` or chat ("use the chorus, starting at 1:05").
 - `music.reference`: set by each render when the picked track is a reference entry (no file): the track object (`title`, `artist?`, `mood`, `ig_search`). the render mixes no music then; the ui shows a small hint to add it in the Instagram app (or attach a real file via upload or link). null otherwise.
-- `sfx`: sound effects in OUTPUT time, `name` from GET /api/sfx, `gain_db` applied to the file (default -14, sits under the voice). auto placed after layout (whoosh on zoom/layout changes, impact on headline starts, register on money words, a riser ending on each rehook start, ding/puff from the claude structure pass), then capped: 1 per 2s, 6 per 30s, priority impact > riser > register > ding > puff > whoosh. a words PATCH re-places them. rubric: `server/sfx.md`.
+- `sfx`: sound effects in OUTPUT time, `name` from GET /api/sfx, `gain_db` applied to the file (default -14 for hand placed ones). auto placed after layout (whoosh on full/split switches, impact on headline starts, register on money words, a riser hitting on each rehook start, ding/puff from the claude structure pass), then capped: 2s apart, at most 3 per 30s and 0.9 per 10s over the reel, priority impact > riser > register > ding > puff > whoosh. measured rules (docs/oss-review.md round 2): the file's peak lands one frame after its picture event (`at` = event + 1/30 - peak), 2 to 3 variants per sound rotate (`<base>-*` files of the same role that peak at the same relative spot), and `gain_db` puts the hit's loudness (`lufs`) under the speaker's level (95th percentile momentary loudness of the take): ui 14 dB, whoosh 12, reward 12, riser 10, impact 8, meme 3. a words PATCH re-places them. rubric: `server/sfx.md`.
 - `script_slug`: the planned script (POST /api/script) this take was recorded from, set by the upload form.
 - `structure`: retention analysis in OUTPUT time, written by the structure step. `clock` is per second: seconds since the last hook/rehook. `gaps`: stretches over 25s without a hook or rehook (the video start counts as an anchor). `sections[].i0/i1` are word indexes, so a words PATCH recomputes section times, clock and gaps without claude. `missing_beats` is only filled when `script_slug` is set. rubric: `server/retention.md`.
 
@@ -105,21 +131,25 @@ data/
 | method | path | body | returns |
 |---|---|---|---|
 | GET | /api/projects | | `[{id,name,status,created,render,cover_url}]` |
-| POST | /api/projects | multipart `file`, optional `name`, optional `script_slug` (400 if unknown) | project.json (status processing, pipeline auto starts) |
+| POST | /api/projects | multipart `file`, optional `name`, optional `script_slug` (400 if unknown); or JSON `{"path": "<video inside home>", "name"?, "script_slug"?, "settings"?: {cut, hooks, captions, clean_voice, mood, language}}` | project.json (status processing, pipeline auto starts). a local path is read in place (raw.<ext> is a symlink, delete only removes the link); a path under ~/Library/CloudStorage is copied in the background. 403 outside the home dir (symlinks resolved), 400 not a video file |
+| GET | /api/fs/places | | `[{label, path, kind: "local"\|"cloud"}]`: Home, Desktop, Documents, Downloads, Movies, Pictures (those that exist), then every ~/Library/CloudStorage entry labelled "Google Drive", "OneDrive", "Dropbox", ... (a second account of a kind gets "(account)") |
+| GET | /api/fs/list?path= | | `{path, parent, entries: [{name, path, kind: "dir"\|"video"\|"audio", size, mtime, duration}]}`, dirs first then files, by name, hidden files skipped. path defaults to home; parent null at home. duration from ffprobe, cached by (path, size, mtime); a listing spends at most ~4s on new probes, the rest are null until the next call or a thumb. 403 outside home, 404 not a folder |
+| GET | /api/fs/thumb?path= | | image/jpeg, one frame 480 wide at 10% in (max 1s), cached in data/cache/fs/thumbs (records the duration too). 403 outside home, 404 not a video |
 | GET | /api/projects/{id} | | project.json |
 | DELETE | /api/projects/{id} | | `{ok:true}` |
-| PATCH | /api/projects/{id} | partial project.json (words kept flags, segments incl. `[{i, zoom?, layout?, title?}]` per index (title "" clears), titles (full list), captions, audio, music, broll, sfx (full list), cover, name). remove or move one sfx by sending the edited full `sfx` list | project.json, triggers re-render unless only `name` changed |
+| PATCH | /api/projects/{id} | partial project.json (words kept flags, segments incl. `[{i, zoom?, layout?, title?}]` per index (title "" clears), titles (full list), captions, audio, music, broll, sfx (full list), cover, name, notes (full list, no re-render), approved_variant). remove or move one sfx by sending the edited full `sfx` list | project.json, triggers re-render unless only `name` changed |
 | POST | /api/projects/{id}/chat | `{"message": "music too loud there"}` | project.json with new chat turn appended, re-render started |
+| POST | /api/projects/{id}/notes/send | | project.json, open notes answered and one re-render started. 400 when no note is open, 502 when claude fails (notes stay open) |
 | POST | /api/projects/{id}/render | | project.json (status rendering) |
 | POST | /api/projects/{id}/render/cancel | | project.json. drops a queued render and kills the running ffmpeg: status back to `ready` with the old `out.mp4`, or `error` "Render cancelled" if there's none |
 | POST | /api/projects/{id}/undo, /redo | | project.json, re-render started. 409 when there's nothing to undo/redo |
 | POST | /api/projects/{id}/shorts | | project.json with `shorts` filled. claude reads the active sequence's take (words an earlier short cut as `outside short` count again) and can take a minute. 400 with no transcript, 502 when claude fails |
 | POST | /api/projects/{id}/shorts/{i}/sequence | | project.json: duplicates the active sequence into a new one named after the candidate, cuts every word outside its range (`outside short`, an undo step `short`), sets `hook` and `cover.title`, re-renders. 404 for an unknown index, 409 while rendering |
 | GET | /api/export/presets | | `[{key, label, w, h, aspect: "9:16"\|"4:5"\|"1:1"\|"16:9"\|null, codec: "h264"\|"hevc"\|"prores"\|"aac", fit: "blur"\|null, ext, est_mbps}]` in display order: reels, tiktok, shorts, feed, square, landscape, uhd (2160x3840 hevc), small (720x1280), master (prores .mov), audio (.m4a). est bytes = est_mbps * 1e6 / 8 * seconds |
-| POST | /api/projects/{id}/exports | `{"presets": [key], "fit"?: "crop"\|"blur"\|"face", "quality"?: "high"\|"balanced"\|"small", "fps"?: 24\|25\|30, "range"?: {"s", "e"}}` (range in output seconds, options apply to every preset, fit only to non 9:16) | project.json with one queued record per preset. 400 on unknown preset/bad range, 409 when there's no render yet or the project is processing |
+| POST | /api/projects/{id}/exports | `{"presets": [key], "fit"?: "crop"\|"blur"\|"face", "quality"?: "high"\|"balanced"\|"small", "fps"?: 24\|25\|30, "range"?: {"s", "e"}, "dir"?: str, "name"?: str}` (range in output seconds, options apply to every preset, fit only to non 9:16. `dir` default `~/Movies/cutroom`, must be inside home. `name` = file name stem, `<name>-<preset>` when several presets are exported, `-<id>` added when the file exists) | project.json with one queued record per preset. 400 on unknown preset/bad range/dir outside home, 409 when there's no render yet or the project is processing |
 | DELETE | /api/projects/{id}/exports/{eid} | | project.json. kills it if running, deletes the file and the record |
 | POST | /api/projects/{id}/exports/{eid}/cancel | | project.json, record kept with status `cancelled` |
-| POST | /api/projects/{id}/exports/{eid}/reveal | | `{ok:true}`, `open -R` on the file. 409 if not done |
+| POST | /api/projects/{id}/exports/{eid}/reveal | | `{ok:true}`, `open -R` on the file in `dir` (else the project copy). 409 if not done |
 | GET | /api/projects/{id}/captions.srt, /captions.vtt | | the burned-in caption cues (output time, `captions.max_words`), as an attachment |
 | POST | /api/projects/{id}/sequences | `{"name"?, "from"?: sid}` | project.json: duplicates `from` (default active) as "Sequence NN" with its render, makes it active |
 | POST | /api/projects/{id}/sequences/{sid}/activate | | project.json. stashes the active one, loads sid; re-renders only if sid has no render file |
@@ -131,8 +161,10 @@ data/
 | GET | /api/scripts | | saved scripts, newest first |
 | GET | /api/music | | `[{slug,title,mood,file,url,artist?,ig_search?,source?}]`: library.json tracks, then `server/music_refs.json` reference entries (`source: "reference"`, no `file`, `url` null) not yet attached |
 | POST | /api/music | `{"url": "https://youtube..."}` or multipart `file` + optional `mood`, `title` | track. a title matching a reference entry attaches the mp3 to it |
-| GET | /api/sfx | | `[{name,category,file,url}]` |
+| GET | /api/sfx | | `[{name,category,file,url,role,lufs,dur,peak}]`. `role`: whoosh\|impact\|riser\|ui\|reward\|meme (meme and ui folders as is, then name words: riser, whoosh/swoosh/flashback, shutter/click/flash/glitch/pop = ui, impact/boom/hit, ding/register/coin = reward, then the folder default). `lufs`: loudest EBU R128 momentary loudness of the file (padded so a short click is measured). `peak`: seconds to its loudest sample. measured at request time, cached by (file, size, mtime) in data/cache, so replaced files are picked up |
 | POST | /api/sfx | multipart `file` (wav/mp3/m4a/aac/ogg) + `category` | item |
+| POST | /api/study/{sid}/recipe | | the study (GET /api/studies/{sid} shape) plus `recipe`, saved to `data/study/<sid>/recipe.json` (GET /api/studies/{sid} returns it as `recipe` too). measured: `cuts` (scene score > 0.3 plus frame difference jumps, frame/fps rounded down), `punch_ins` `[{at, zoom}]` (a jump where the next frame is a scaled crop of the previous one, 1.05 to 1.5 around 9 centers; <1 = zoom out), `shot_median`, `sfx` `[{at, role, level_db, dur, centroid}]` (high band spectral flux onsets in pauses between whisper words, guarded 80 ms before and 150 ms after each word, that stand 4x over the bed; role from rise before the onset, length, centroid, flatness; level RMS dB vs the voice's 95th percentile), `music` `{bpm, level_db, mood}` (bpm from the autocorrelation of the low band onset envelope, null without a clear pulse; level = median RMS in the pauses vs the voice), `voice_db`, `captions` (null without claude), `source` "measured" or "measured+claude" (claude only reclassifies hit roles, drops music beats, names the caption look and music mood). whisper words are cached in the study dir: ~19s on a 2 min reel the first time, ~2.5s after. 404 unknown study / no video |
+| POST | /api/projects/{id}/apply-recipe | `{"study": sid}` | project.json, re-render started. one undo step labelled `recipe`: segment zooms alternate 1.0 / the median punch in zoom at the reference's punch in rate (all 1.0 when it had none), caption style/max_words/position/animation, music volume from the reference level (0.25 = 21 dB under the voice; a bed under -35 dB is treated as no music, volume untouched) and a library track of its mood, sfx re-placed with its density (clamped to 0.4..0.9 per 10s) and its per role level under the voice. 404 without a recipe, 409 while processing |
 | GET | /api/broll | | `[{file,folder,kind:"image|video",url}]` |
 | POST | /api/broll | multipart `file`, `folder` | item |
 | GET | /media/... | | static files from `data/` (`/media/<id>/out.mp4`, `/media/music/x.mp3`, `/media/broll/...`, `/media/sfx/<category>/<name>.wav`) |
@@ -148,11 +180,11 @@ sequence create/activate/delete return 409 while status is processing or renderi
 3. takes: cut fillers (um, uh, like-as-filler is out of scope), silences > 0.35s trimmed to 0.12s, and retakes: when a phrase of 3+ words repeats within ~15s, keep the later take and mark the earlier one `retake`. false starts: a short fragment (≤4 words) followed by a pause and a restart that shares its first word.
 3b. structure: claude labels the kept lines (OUTPUT times) as hook/body/rehook/cta against `server/retention.md`, names a headline per section, writes rewrite suggestions and a score, and compares against the linked script if any. without claude (or on failure, or `CUTROOM_CLAUDE=0`): first line = hook, last line = cta if it says follow/comment/save/link/subscribe, lines with but/now/second in the first 3 words or "here's the thing"/"the real reason" = rehook. gaps and clock are always computed from the sections. then auto layout: each section start segment gets `split` + its headline, segments under b-roll get `split`, and no full run lasts over ~6s, so the look changes every 3 to 6s.
 4. captions: 2 to 3 words per cue from kept words, in the caption style's font, stroke and shadow, drawn with pillow (this ffmpeg build has NO libass and NO drawtext): one png per (cue, active word) state, cached in `data/cache/captrack`, played by the concat demuxer into ONE qtrle alpha band (`server/caption_track.py`), overlaid once with x/y expressions that move it per cue (split vs full, face safe).
-5. music: pick a track from the library by mood (claude if available, else first track; tracks with a file first, then reference list A on ties), volume 0.12, ducked under voice. moods: chill, hype, upbeat, sad, cinematic, funny, inspiring, educational, energetic, emotional, challenge, storytelling, deep. music library = `data/music/library.json` merged with `server/music_refs.json` (commercial songs as references only, never downloaded).
+5. music: pick a track from the library by mood (import `mood` setting, else claude, else first track; tracks with a file first, then reference list A on ties), volume 0.25, ducked under voice (sidechaincompress threshold 0.05 ratio 4 attack 20 release 400). each render also matches the track's loudness to the voice: the section that plays (music.start for the reel's length) is measured (integrated LUFS, cached), and a gain puts it 16 dB under the take's integrated loudness at volume 0.25 (volume still scales it). measured 2026-12-05 on six library tracks: 20.0 to 21.1 dB under the voice after the duck (before the gain: 7.6 to 21.7 depending on the track's mastering, freedom's quiet intro was 10 dB under its whole file loudness). moods: chill, hype, upbeat, sad, cinematic, funny, inspiring, educational, energetic, emotional, challenge, storytelling, deep. music library = `data/music/library.json` merged with `server/music_refs.json` (commercial songs as references only, never downloaded).
 5b. sfx: auto placement after layout (see `sfx` above). starter sounds are synthesized by `server/sfx_seed.py` (ffmpeg lavfi) on startup when `data/sfx` is empty.
 6. broll: optional, only if chat or user adds it.
 7. cover: frame at `cover.at`, title text burned with pillow → cover.jpg.
-8. render: ffmpeg trim/concat kept segments, punch-in zoom every ~3s alternating 1.0/1.12 on segments, overlay broll, headlines, the caption track, clean the voice (`audio.clean_voice`), mix music, then mix sfx (adelay + amix, after the music duck). output 1080x1920 h264 (h264_videotoolbox) aac 48k. `split_frame.png` is reused while newer than cover.jpg.
+8. render: ffmpeg trim/concat kept segments (each with its clip transform and, for a behind title, the giant word composited under the person matte), punch-in zoom every ~3s alternating 1.0/1.12 on segments, overlay broll, headlines, the caption track, clean the voice (`audio.clean_voice`), mix music, then mix sfx (adelay + amix, after the music duck). output 1080x1920 h264 (h264_videotoolbox) aac 48k. `split_frame.png` is reused while newer than cover.jpg.
 
 ## exports
 
