@@ -7,6 +7,8 @@ Source: https://github.com/Augani/openreel-video. Rewritten in Python for cutroo
 - `server/caption_track.py` `GLIDES` (rise and blur caption entries): `packages/core/src/text/text-animation.ts`, `text-animation-presets.ts`
 - `server/reframe.py` (face path smoothing): `packages/core/src/ai/subject-reframe.ts`
 - `server/qc.py` (loudness and caption checks): `packages/core/src/audio/loudness/loudness-compliance.ts`, `packages/core/src/captions/caption-qc.ts`
+- `web/src/MenuBar.tsx`, `web/src/menus.json` (menu bar layout): `apps/web/src/components/editor/EditorMenuBar.tsx`
+- `web/src/tools/TextPresets.tsx` (text presets, saved styles), `QcPanel.tsx`, `MarkersPanel.tsx`, `MediaPanel.tsx`, `EffectsPanel.tsx` and `server/render.py` `EFFECTS`: `apps/web/src/components/editor/WorkspaceTextPanel.tsx`, `CaptionQcPanel.tsx`, `MarkersPanel.tsx`, `AssetsPanel.tsx`, `panels/EffectsTransitionsPanel.tsx` (layout and lists only, rewritten)
 
 ```
 MIT License

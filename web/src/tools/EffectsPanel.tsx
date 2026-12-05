@@ -2,7 +2,7 @@ import { Sparkles } from 'lucide-react'
 import { EFFECTS, type Effect } from '../api'
 import type { PanelProps, Selection } from '../Editor'
 
-// per clip effects, after openreel-video's effects panel (MIT, Augani). the render maps each to ffmpeg (render.py EFFECTS)
+// per clip effects, adapted from openreel-video (MIT, Augani), its effects panel. the render maps each to ffmpeg (render.py EFFECTS)
 const INFO: Record<Effect, [string, string]> = {
   blur: ['Blur', 'Gaussian blur, for a background b-roll feel'], vignette: ['Vignette', 'Darkens the corners'],
   sharpen: ['Sharpen', 'Crisper detail on soft phone footage'], bw: ['Black and white', 'Drops all color'],

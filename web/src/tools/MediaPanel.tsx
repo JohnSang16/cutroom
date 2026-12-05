@@ -8,7 +8,7 @@ import type { PanelProps } from '../Editor'
 type Kind = 'all' | 'video' | 'audio' | 'image'
 type Item = { key: string; name: string; kind: Exclude<Kind, 'all'>; thumb?: string; meta: string; use?: () => void; useLabel?: string }
 
-/** project media bin with All, Video, Audio, Images chips, after openreel-video's AssetsPanel (MIT, Augani). holds the take, b-roll and music */
+/** project media bin with All, Video, Audio, Images chips, adapted from openreel-video (MIT, Augani), its AssetsPanel. holds the take, b-roll and music */
 export default function MediaPanel({ p, patch, time }: PanelProps) {
   const [broll, setBroll] = useState<BrollItem[] | null>(null)
   const [music, setMusic] = useState<Track[]>([])

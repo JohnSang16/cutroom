@@ -3,7 +3,7 @@ import type { Marker } from '../api'
 import { fmtTC } from '../edl'
 import type { PanelProps } from '../Editor'
 
-/** markers in output time, after openreel-video's MarkersPanel (MIT, Augani): add at playhead, rename, jump, delete. M adds one too */
+/** markers in output time, adapted from openreel-video (MIT, Augani), its MarkersPanel: add at playhead, rename, jump, delete. M adds one too */
 export const withMarker = (ms: Marker[] | undefined, at: number): Marker[] => [...(ms ?? []), { at: +at.toFixed(3), text: '' }].sort((a, b) => a.at - b.at)
 
 export default function MarkersPanel({ p, patch, time, seek }: PanelProps) {

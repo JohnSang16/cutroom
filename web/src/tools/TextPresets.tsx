@@ -3,7 +3,7 @@ import { Bookmark, Plus, Trash2 } from 'lucide-react'
 import type { Captions, CaptionAnim, Title } from '../api'
 import type { PanelProps, Selection } from '../Editor'
 
-// title presets, each with its entry animation, after openreel-video's WorkspaceTextPanel presets (MIT, Augani)
+// title presets, each with its entry animation, adapted from openreel-video (MIT, Augani), its WorkspaceTextPanel presets
 const PRESETS: { name: string; text: string; animation: CaptionAnim; dur: number; behind?: boolean; y?: number }[] = [
   { name: 'Headline', text: 'The one thing nobody tells you', animation: 'pop', dur: 3 },
   { name: 'Chapter', text: 'Step one', animation: 'rise', dur: 2.5 },

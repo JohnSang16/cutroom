@@ -628,7 +628,7 @@ def color(g):
     return {"saturation": min(max(s, 0.0), 2.0), "temperature": min(max(t, -100.0), 100.0)}
 
 
-# per clip effects (segments[].effects, names in order), after openreel-video's effects list (MIT, Augani):
+# per clip effects (segments[].effects, names in order), adapted from openreel-video (MIT, Augani), its effects list:
 # Gaussian blur, Vignette, Sharpen, Black & white, LUT warm, plus cool and film looks
 EFFECTS = {
     "blur": "gblur=sigma=14",

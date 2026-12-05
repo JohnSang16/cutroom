@@ -8,7 +8,7 @@ const MENUS = spec.menus as [string, Item[]][]
 export const cmd = (name: string) => dispatchEvent(new CustomEvent('cutroom:cmd', { detail: name }))
 const desktop = () => 'pywebview' in window
 
-/** File Edit Clip Sequence View Window Help, like OpenReel's and Premiere's. hidden in the desktop app, which has the native one */
+/** File Edit Clip Sequence View Window Help, adapted from openreel-video (MIT, Augani), its EditorMenuBar. hidden in the desktop app, which has the native one */
 export default function MenuBar() {
   const [open, setOpen] = useState<string | null>(null)
   const [native, setNative] = useState(desktop)

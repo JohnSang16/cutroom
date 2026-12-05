@@ -6,7 +6,7 @@ import type { PanelProps } from '../Editor'
 
 const NAMES: Record<string, string> = { loudness: 'Loudness', true_peak: 'True peak' }
 
-/** server/qc.py on the latest render: loudness vs the reel target, caption reading speed, flicker, overlaps. after openreel-video's CaptionQcPanel (MIT, Augani) */
+/** server/qc.py on the latest render: loudness vs the reel target, caption reading speed, flicker, overlaps. adapted from openreel-video (MIT, Augani), its CaptionQcPanel */
 export default function QcPanel({ p, seek }: PanelProps) {
   const [qc, setQc] = useState<Qc | null>(null)
   const [err, setErr] = useState<string | null>(null)

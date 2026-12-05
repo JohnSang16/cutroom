@@ -50,3 +50,32 @@ Value: H/M/L for talking head reels. Effort: S (under an hour), M (a session), L
 5. **0.2 s dissolve on jump cuts** (`server/render.py`): per segment streams joined with `xfade` only where both sides are the same layout (a jump cut), hard cuts elsewhere. Needs an EDL flag per cut (`"transition": "dissolve"`), default off.
 6. **10 ms audio fades at every cut** (`server/cuts.py` / `server/render.py`): `afade` in and out per kept audio segment before concat.
 7. **Timeline keys** (`web/src/Timeline.tsx`): `S` split at playhead, `M` marker, shift+delete ripple delete.
+
+## Left pane (2026-12-05)
+
+Read from `apps/web/src/components/editor/EditorActionRail.tsx` (the icon rail), `AssetsPanel.tsx` (the switch that renders each section) and the panels it loads. Rail in source: Media, Audio, Text and captions, Effects, Transitions, Graphics, AI generate, Recipes, Markers, Media browser, Metadata, Comments, Versions, plus the Assistant chat toggle on top and the settings icon at the bottom.
+
+| openreel panel | what it offers | cutroom |
+|---|---|---|
+| Assistant | agent chat that edits the timeline | already had it (Chat.tsx, `claude -p`). kept |
+| Media: Project | bin of imported files, grid or list, search, sort, Video/Audio/Image filter, import, relink | **built**: Project media tab (`tools/MediaPanel.tsx`), All/Video/Audio/Images chips, holds the take, b-roll and music, Add media uploads to b-roll (images, video) or music (audio), insert at playhead or use as music |
+| Media: Stock | Pexels/Pixabay style stock search | skipped, needs api keys, b-roll folder covers it |
+| Media: Recordings | screen and camera recorder | skipped, John records on his phone |
+| Audio: Music, Sound FX | library with preview, mood, waveform, add | already had (MusicPanel, SfxPanel). kept |
+| Audio: Voiceover, Text to speech | record a voiceover, TTS | skipped, talking head reels have the voice already |
+| Text: Text | add plain text, title presets (Bold title, Chapter one, Minimal, Breaking), lower thirds | **built**: Text presets (`tools/TextPresets.tsx`): headline pop, chapter rise, calm fade, punch word bounce, typed, soft focus blur, behind you, lower third rise. each lands at the playhead as a title with its animation, then the existing titles list |
+| Text: Captions | caption style cards, translate | already had (StyleList, CaptionsPanel). moved under Text |
+| Text: Transcript | transcript editing | already had (Transcript.tsx). also its own rail tab |
+| Text: QC | caption reading speed, rows, durations, gaps | **built**: QC tab (`tools/QcPanel.tsx`) over `GET /api/projects/{id}/qc`, runs `qc.loudness(out.mp4)` and `qc.captions` on every new render, rows seek to the issue |
+| Text: Saved styles | save a text style by name, reuse it | **built**: Saved styles tab, saves the current caption knobs by name in localStorage, click applies |
+| Effects | 40 or so: pixelate, mirror, LUT warm, brightness, contrast, saturation, black and white, sepia, temperature, tint, hue, gaussian/motion/radial blur, sharpen, vignette, film grain, glow, chroma key, looks (cinematic punch, golden hour, retro grain, VHS ...) | **built**: Effects tab (`tools/EffectsPanel.tsx`), `segments[].effects` with blur, vignette, sharpen, black and white, warm, cool, film, ffmpeg filters in `render.EFFECTS`, applied to the selected clips or the clip under the playhead. saturation and temperature were already in Properties |
+| Transitions | dissolves, wipes at cuts | skipped here, queued 5 above (0.2 s dissolve) |
+| Graphics: Shapes, Overlays, Stickers, Brand, Templates | rectangle, rounded, circle, triangle, line, arrow, star, speech bubble, 3D meshes; overlay and sticker packs; brand kit | **skipped**: a shape overlay needs a new drawn layer in render.py's overlay chain plus a canvas preview and Properties, not cheap. a rectangle or arrow callout is the next thing to add if wanted (an `overlays[]` list drawn with ffmpeg `drawbox` and a PNG arrow) |
+| Draw | freehand drawing on the frame | skipped |
+| AI generate, Recipes | image and video generation, saved multi step edits | skipped; cutroom's auto edit and Study a reel recipes cover recipes |
+| Markers | add at playhead, rename, colors, filter, export | **built**: M or Clip > Add marker, Markers tab (`tools/MarkersPanel.tsx`, rename, jump, delete), green ticks on the timeline ruler, `p.markers` (PATCH, no re-render). colors and export skipped |
+| Media browser | browse a folder or card | skipped, the Import page already browses disks |
+| Metadata, Comments, Versions | clip metadata, collab comments, named snapshots | skipped; notes and sequences cover comments and versions |
+| Settings (bottom icon) | project resolution, frame rate, aspect, sample rate, background; shortcuts; account | already had as Sequence settings. now also in the menu bar |
+
+Menu bar: `web/src/menus.json` drives both the in-page bar (`MenuBar.tsx`, browser only) and the native macOS menu (`server/desktop.py`, pywebview 6.2 `webview.start(menu=...)`; our Edit and View items merge into pywebview's default Edit and View menus). Sequence has Sequence settings…, New sequence (duplicate), Render, Add edit at playhead (⇧⌘K), Punch ins on or off. No snap toggle: cutroom's timeline has no snapping.
