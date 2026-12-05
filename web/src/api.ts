@@ -218,8 +218,9 @@ export const thumbUrl = (path: string) => (MOCK ? mockThumb(path) : `/api/fs/thu
 
 // the fs routes are new, so accept either a flat list or a grouped object, and `type` or `kind`
 function normPlaces(r: Place[] | Record<string, Omit<Place, 'group'>[]>): Place[] {
-  if (Array.isArray(r)) return r
-  return Object.entries(r).flatMap(([g, xs]) => (xs ?? []).map((x) => ({ ...x, group: g as Place['group'] })))
+  type Raw = Partial<Place> & { label?: string; kind?: Place['group'] }
+  const flat: Raw[] = Array.isArray(r) ? r : Object.entries(r).flatMap(([g, xs]) => (xs ?? []).map((x) => ({ ...x, group: g as Place['group'] })))
+  return flat.map((x) => ({ name: x.name ?? x.label ?? x.path!.split('/').pop()!, path: x.path!, group: x.group ?? x.kind ?? 'local' }))
 }
 function normList(r: FsList | FsEntry[] | { items?: FsEntry[] }, path: string): FsList {
   const raw = (Array.isArray(r) ? r : (r as FsList).entries ?? (r as { items?: FsEntry[] }).items ?? []) as (FsEntry & { type?: string; is_dir?: boolean })[]
