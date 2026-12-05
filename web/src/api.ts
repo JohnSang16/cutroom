@@ -1,20 +1,25 @@
-import { mockBrollUrl, mockCaptions, mockCover, mockHandle, mockUpload } from './mock'
+import { mockBrollUrl, mockCaptions, mockCover, mockHandle, mockThumb, mockUpload } from './mock'
 
 export type Status = 'idle' | 'processing' | 'rendering' | 'ready' | 'error'
 export type Reason = 'filler' | 'retake' | 'false_start' | 'silence' | 'user' | 'outside short'
 export interface Step { key: string; label: string; state?: 'done' | 'active' | 'todo' }
 export interface Word { i: number; w: string; s: number; e: number; kept: boolean; reason: Reason | null }
-export interface Segment { s: number; e: number; zoom: number }
-export interface Captions { enabled: boolean; max_words: number; style: string; position: number; active_word?: boolean; highlight?: string }
+export type ClipFit = 'fill' | 'fit'
+/** clip transform (v3): x/y px offset from center, scale 1 = fill, rotation deg, opacity 0..1 */
+export interface Segment { s: number; e: number; zoom: number; layout?: 'full' | 'split'; title?: string; x?: number; y?: number; scale?: number; rotation?: number; opacity?: number; fit?: ClipFit }
+export type CaptionAnim = 'none' | 'pop' | 'bounce' | 'fade' | 'karaoke'
+export interface Title { at: number; dur: number; text: string; behind?: boolean; x?: number; y?: number; animation?: CaptionAnim }
+export interface Captions { enabled: boolean; max_words: number; style: string; position: number; active_word?: boolean; highlight?: string; animation?: CaptionAnim }
 export type CleanVoice = 'off' | 'light' | 'normal' | 'strong'
 export interface Audio { clean_voice: CleanVoice }
 /** a standalone clip found in a long take, times in SOURCE seconds */
 export interface Short { start: number; end: number; i0: number; i1: number; title: string; hook: string; why: string; score: number }
 export interface Music { track: string | null; volume: number; duck: boolean; start?: number; reference?: Track | null }
 export interface SfxCue { at: number; name: string; gain_db: number }
-export interface SfxItem { name: string; category: string; file: string; url: string }
+export type SfxRole = 'whoosh' | 'impact' | 'riser' | 'ui' | 'reward' | 'meme'
+export interface SfxItem { name: string; category: string; file: string; url: string; role?: SfxRole; lufs?: number }
 export interface BrollClip { file: string; at: number; dur: number }
-export interface Render { url: string; version: number; seconds: number }
+export interface Render { url: string; version: number; seconds: number; faces?: [number, number[] | null][] }
 export interface ChatTurn { role: 'user' | 'assistant'; text: string }
 export type NoteTrack = 'video' | 'broll' | 'captions' | 'voice' | 'music' | 'sfx' | 'cover'
 export interface Note { id: string; at: number; track: NoteTrack; text: string; status: 'open' | 'done'; reply: string; version: number | null }
@@ -31,7 +36,7 @@ export interface ExportRecord {
   size_bytes: number; seconds: number; error: string | null; created: string; version: number
   settings: { fit: Fit | null; quality: Quality; fps: number; range: { s: number; e: number } | null; w: number | null; h: number | null; codec: string; sequence?: { id: string; name: string } }
 }
-export interface ExportBody { presets: string[]; fit?: Fit; quality?: Quality; fps?: number; range?: { s: number; e: number } }
+export interface ExportBody { presets: string[]; fit?: Fit; quality?: Quality; fps?: number; range?: { s: number; e: number }; dir?: string; name?: string }
 export interface Sequence { id: string; name: string; created: string; updated: string }
 export interface Keyword { at: number; word: string; matched: boolean | string | null }
 export interface Project {
@@ -44,6 +49,7 @@ export interface Project {
   source: { file: string; duration: number; width: number; height: number; fps: number } | null
   words: Word[]
   segments: Segment[]
+  titles?: Title[]
   captions: Captions
   music: Music
   audio?: Audio
@@ -75,6 +81,19 @@ export interface ProjectSummary {
 export interface StyleSheet { name: string; knobs: Pick<Captions, 'max_words' | 'style' | 'position'> }
 export interface Track { slug: string; title: string; mood: string; file?: string; url: string | null; artist?: string; ig_search?: string; source?: string; kind?: 'song' | 'stock' }
 export interface BrollItem { file: string; folder: string; kind: 'image' | 'video'; url: string }
+/** import browser (v3), all paths inside the home dir */
+export interface Place { name: string; path: string; group: 'favorites' | 'local' | 'cloud' }
+export interface FsEntry { name: string; path: string; kind: 'dir' | 'video' | 'audio'; size?: number; mtime?: number; duration?: number | null }
+export interface FsList { path: string; entries: FsEntry[] }
+/** what a reference reel measures (study v2), saved as data/study/<sid>/recipe.json */
+export interface Recipe {
+  cuts?: number[]; punch_ins?: { at: number; zoom?: number }[]
+  sfx?: { at: number; role: SfxRole; level_db?: number }[]
+  music?: { bpm?: number | null; level_db?: number | null } | null
+  captions?: { max_words?: number; style?: string; case?: string; position?: number; animation?: CaptionAnim } | null
+}
+export interface Study { id: string; url: string; created: string; status: 'running' | 'ready' | 'partial' | 'error'; step?: string | null; title?: string; creator?: string; duration?: number | null; hook?: string | null; topic?: string | null; error?: string | null; recipe?: Recipe | null }
+export interface ImportSettings { cut: boolean; hooks: boolean; captions: boolean; clean_voice: CleanVoice; mood: string; language: string }
 
 export let MOCK = new URLSearchParams(location.search).has('mock')
 
@@ -150,6 +169,14 @@ export const api = {
     return req<SfxItem>('POST', '/api/sfx', f)
   },
   broll: () => req<BrollItem[]>('GET', '/api/broll'),
+  places: () => req<Place[] | Record<string, Omit<Place, 'group'>[]>>('GET', '/api/fs/places').then(normPlaces),
+  ls: (path = '') => req<FsList | FsEntry[]>('GET', `/api/fs/list?path=${encodeURIComponent(path)}`).then((r) => normList(r, path)),
+  importFile: (path: string, name: string, settings: ImportSettings) =>
+    req<Project>('POST', '/api/projects', { path, name, settings, ...(savedPlan() ? { script_slug: savedPlan()!.slug } : {}) }),
+  studies: () => req<Study[]>('GET', '/api/studies'),
+  study: (url: string) => req<{ id: string; status: string }>('POST', '/api/study', { url }),
+  recipe: (sid: string) => req<{ recipe: Recipe } & Partial<Study>>('POST', `/api/study/${sid}/recipe`),
+  applyRecipe: (id: string, study: string) => req<Project>('POST', `/api/projects/${id}/apply-recipe`, { study }),
   addBroll: (file: File, folder: string) => {
     const f = new FormData()
     f.append('file', file)
@@ -186,6 +213,19 @@ export const coverUrl = (p: Project) =>
   MOCK ? mockCover(p.cover.title || p.name, p.id) : `/media/${p.id}/cover.jpg?v=${p.render?.version ?? 0}`
 
 export const captionsUrl = (p: Project, ext: 'srt' | 'vtt') => (MOCK ? mockCaptions(p, ext) : `/api/projects/${p.id}/captions.${ext}`)
+
+export const thumbUrl = (path: string) => (MOCK ? mockThumb(path) : `/api/fs/thumb?path=${encodeURIComponent(path)}`)
+
+// the fs routes are new, so accept either a flat list or a grouped object, and `type` or `kind`
+function normPlaces(r: Place[] | Record<string, Omit<Place, 'group'>[]>): Place[] {
+  if (Array.isArray(r)) return r
+  return Object.entries(r).flatMap(([g, xs]) => (xs ?? []).map((x) => ({ ...x, group: g as Place['group'] })))
+}
+function normList(r: FsList | FsEntry[] | { items?: FsEntry[] }, path: string): FsList {
+  const raw = (Array.isArray(r) ? r : (r as FsList).entries ?? (r as { items?: FsEntry[] }).items ?? []) as (FsEntry & { type?: string; is_dir?: boolean })[]
+  const entries = raw.map((e) => ({ ...e, kind: (e.is_dir || e.type === 'dir' ? 'dir' : e.kind ?? e.type ?? 'video') as FsEntry['kind'] }))
+  return { path: Array.isArray(r) ? path : (r as FsList).path ?? path, entries }
+}
 
 export const brollUrl = (file: string) => (MOCK ? mockBrollUrl(file) : `/media/broll/${file}`)
 

@@ -1,5 +1,5 @@
 // fake backend used with ?mock=1 or when the api is unreachable
-import type { StyleSheet, BrollItem, ExportBody, ExportPreset, ExportRecord, Keyword, Project, ProjectSummary, Reason, Segment, Short, Status, Step, Track, Word } from './api'
+import type { StyleSheet, BrollItem, ExportBody, ExportPreset, ExportRecord, FsEntry, ImportSettings, Keyword, Place, Project, ProjectSummary, Reason, Recipe, Segment, SfxItem, Short, Status, Step, Study, Track, Word } from './api'
 import { buildCues, outSegments, outWords } from './edl'
 import frame from './assets/frame.jpg'
 import thumb2 from './assets/thumb2.jpg'
@@ -74,7 +74,7 @@ export function segmentsFrom(words: Word[]): Segment[] {
     prevE = w.e
   }
   if (cur) segs.push(cur)
-  return segs.map((g, i) => ({ ...g, zoom: i % 2 ? 1.12 : 1 }))
+  return segs.map((g, i) => ({ ...g, zoom: i % 2 ? 1.12 : 1, layout: i % 4 === 3 ? 'split' : 'full' }))
 }
 
 const KEYWORD_LIST: [string, string | false][] = [
@@ -91,13 +91,56 @@ function keywordsFor(p: Project): Keyword[] {
 }
 
 const TRACKS: Track[] = [
-  { slug: 'graze-the-roof', title: 'graze the roof', mood: 'upbeat', file: 'graze-the-roof.mp3', url: '' },
-  { slug: 'low-tide', title: 'low tide', mood: 'chill', file: 'low-tide.mp3', url: '' },
-  { slug: 'paper-planes', title: 'paper planes', mood: 'hopeful', file: 'paper-planes.mp3', url: '' },
-  { slug: 'night-drive', title: 'night drive', mood: 'moody', file: 'night-drive.mp3', url: '' },
-  { slug: 'glass-hours', title: 'glass hours', mood: 'cinematic', file: 'glass-hours.mp3', url: '' },
-  { slug: 'small-wins', title: 'small wins', mood: 'upbeat', file: 'small-wins.mp3', url: '' },
-  { slug: 'soft-focus', title: 'soft focus', mood: 'chill', file: 'soft-focus.mp3', url: '' },
+  { slug: 'graze-the-roof', title: 'graze the roof', artist: 'plants vs zombies', mood: 'upbeat', file: 'graze-the-roof.mp3', url: '', kind: 'song' },
+  { slug: 'sweater-weather', title: 'sweater weather', artist: 'the neighbourhood', mood: 'chill', url: null, ig_search: 'sweater weather the neighbourhood', source: 'reference', kind: 'song' },
+  { slug: 'night-drive', title: 'night drive', mood: 'cinematic', file: 'night-drive.mp3', url: '', kind: 'song' },
+  { slug: 'low-tide', title: 'low tide', mood: 'chill', file: 'low-tide.mp3', url: '', kind: 'stock' },
+  { slug: 'paper-planes', title: 'paper planes', mood: 'inspiring', file: 'paper-planes.mp3', url: '', kind: 'stock' },
+  { slug: 'glass-hours', title: 'glass hours', mood: 'cinematic', file: 'glass-hours.mp3', url: '', kind: 'stock' },
+  { slug: 'small-wins', title: 'small wins', mood: 'upbeat', file: 'small-wins.mp3', url: '', kind: 'stock' },
+  { slug: 'soft-focus', title: 'soft focus', mood: 'chill', file: 'soft-focus.mp3', url: '', kind: 'stock' },
+]
+
+const SFX: SfxItem[] = ([
+  ['whoosh', 'transition', 'whoosh', -21], ['swipe', 'transition', 'whoosh', -22], ['boom', 'meme', 'meme', -12], ['bruh', 'meme', 'meme', -14],
+  ['hit', 'popup', 'impact', -16], ['riser', 'suspense', 'riser', -20], ['click', 'popup', 'ui', -24], ['ding', 'reward', 'reward', -18], ['register', 'money', 'reward', -17],
+] as const).map(([name, category, role, lufs]) => ({ name, category, role, lufs, file: `${category}/${name}.wav`, url: '' }))
+
+// a fake home dir for the import browser
+const HOME = '/Users/you'
+const FS: Record<string, FsEntry[]> = {}
+const dir = (path: string, names: string[]) => (FS[path] = names.map((n, i): FsEntry => {
+  const isDir = !/\.\w+$/.test(n)
+  const audio = /\.(mp3|m4a|wav)$/.test(n)
+  return { name: n, path: `${path}/${n}`, kind: isDir ? 'dir' : audio ? 'audio' : 'video', size: isDir ? undefined : (40 + i * 37) * 1e6, mtime: Date.now() / 1000 - i * 86400, duration: isDir ? null : 60 * (8 + ((i * 13) % 50)) + i * 7 }
+}))
+dir(HOME, ['Desktop', 'Documents', 'Downloads', 'Movies', 'Music', 'Pictures'])
+dir(`${HOME}/Downloads`, ['videos', 'recording 2026-11-30.mov', 'voice memo.m4a'])
+dir(`${HOME}/Downloads/videos`, ['2026-10-02 16-33-08.mov', '2026-10-03 18-52-10.mov', '2026-10-04 21-09-07.mov', '2026-10-05 23-01-12.mov',
+  '2026-10-07 01-23-42.mov', '2026-10-07 22-30-38.mov', '2026-10-08 04-43-12.mov', '2026-10-08 15-12-11.mov', '2026-10-09 09-02-55.mov', '2026-10-10 20-14-30.mov'])
+dir(`${HOME}/Movies`, ['cutroom', 'day 41 raw.mov', 'day 40 raw.mov'])
+dir(`${HOME}/Movies/cutroom`, [])
+dir(`${HOME}/Desktop`, ['screen recording 2026-12-04.mov'])
+for (const d of ['Documents', 'Music', 'Pictures']) dir(`${HOME}/${d}`, [])
+const PLACES: Place[] = [
+  ...['Home', 'Desktop', 'Documents', 'Downloads', 'Movies', 'Pictures'].map((n): Place => ({ name: n, path: n === 'Home' ? HOME : `${HOME}/${n}`, group: 'local' })),
+  { name: 'Google Drive', path: `${HOME}/Library/CloudStorage/GoogleDrive`, group: 'cloud' },
+  { name: 'OneDrive', path: `${HOME}/Library/CloudStorage/OneDrive`, group: 'cloud' },
+]
+dir(`${HOME}/Library/CloudStorage/GoogleDrive`, ['takes'])
+dir(`${HOME}/Library/CloudStorage/GoogleDrive/takes`, ['hook test a.mov', 'hook test b.mov'])
+dir(`${HOME}/Library/CloudStorage/OneDrive`, [])
+export const mockThumb = (path: string) => PHOTOS[[...path].reduce((a, c) => a + c.charCodeAt(0), 0) % PHOTOS.length]
+
+const RECIPE: Recipe = {
+  cuts: [1.2, 2.9, 4.1, 6.0, 7.4, 9.8, 11.1, 13.6, 15.0, 17.2, 19.9, 21.3],
+  punch_ins: [{ at: 4.1, zoom: 1.15 }, { at: 9.8, zoom: 1.2 }, { at: 15.0, zoom: 1.15 }],
+  sfx: [{ at: 4.13, role: 'whoosh', level_db: -12 }, { at: 9.83, role: 'impact', level_db: -8 }, { at: 15.03, role: 'ui', level_db: -14 }],
+  music: { bpm: 118, level_db: -18 }, captions: { max_words: 2, style: 'bold', case: 'upper', animation: 'pop' },
+}
+const STUDIES: Study[] = [
+  { id: 'st41a', url: 'https://www.instagram.com/reel/abc', created: new Date(Date.now() - 2 * 86400e3).toISOString(), status: 'ready', title: 'how i got 3 offers', creator: 'sajjaad', duration: 34, hook: 'nobody tells you this about internships', topic: 'career' },
+  { id: 'st41b', url: 'https://www.tiktok.com/@x/video/1', created: new Date(Date.now() - 5 * 86400e3).toISOString(), status: 'partial', title: 'day in my life swe', creator: 'avani', duration: 52, hook: null, topic: 'vlog', error: 'claude is off, transcript and frames saved' },
 ]
 
 export const mockBrollUrl = (file: string) => BROLL.find((b) => b.file === file)?.url ?? thumb2
@@ -127,7 +170,7 @@ type Mock = Project & {
 const store = new Map<string, Mock>()
 const RENDER_MS = 3500
 
-const EDL = ['words', 'segments', 'captions', 'music', 'audio', 'sfx', 'broll', 'cover', 'hook', 'style_sheet', 'keywords', 'approved_variant'] as const
+const EDL = ['words', 'segments', 'titles', 'captions', 'music', 'audio', 'sfx', 'broll', 'cover', 'hook', 'style_sheet', 'keywords', 'approved_variant'] as const
 const LABELS: Record<string, string> = { audio: 'clean voice', words: 'cut words', segments: 'clips', captions: 'captions', music: 'music', sfx: 'sound effects', broll: 'b-roll', cover: 'cover', style_sheet: 'style', titles: 'titles' }
 const snap = (p: Project, render = false): Snap =>
   JSON.parse(JSON.stringify(Object.fromEntries([...EDL, ...(render ? ['render'] : [])].map((k) => [k, p[k as keyof Project]]))))
@@ -225,7 +268,8 @@ function makeProject(id: string, name: string, status: Status, daysAgo: number):
     steps: STEPS.map((s) => ({ ...s, state: 'done' })),
     source: { file: 'raw.mov', duration: +(words[words.length - 1].e + 1.8).toFixed(1), width: 1080, height: 1920, fps: 30 },
     words, segments: segmentsFrom(words),
-    captions: { enabled: true, max_words: 3, style: 'bold', position: 0.68, active_word: true, highlight: '#ffd400' },
+    titles: [{ at: 0.4, dur: 3.2, text: 'How I edit with AI' }, { at: 24, dur: 3, text: 'The tactical method of writing rehooks' }, { at: 38, dur: 2.4, text: 'RETAKES', behind: true, animation: 'pop' }],
+    captions: { enabled: true, max_words: 3, style: 'bold', position: 0.68, active_word: true, highlight: '#ffd400', animation: 'pop' },
     music: { track: 'graze-the-roof', volume: 0.12, duck: true },
     audio: { clean_voice: 'off' },
     broll: [{ file: 'lifestyle/headphones.jpg', at: 21.4, dur: 2.5 }, { file: 'screen/terminal.mov', at: 33.2, dur: 2.5 }],
@@ -339,7 +383,41 @@ export async function mockHandle(method: string, path: string, body: unknown): P
   if (method === 'GET' && path === '/api/styles') return STYLE_SHEETS
   if (method === 'GET' && path === '/api/music') return TRACKS
   if (method === 'GET' && path === '/api/broll') return BROLL
-  if (method === 'GET' && path === '/api/sfx') return []
+  if (method === 'GET' && path === '/api/sfx') return SFX
+  const [route, qs] = path.split('?')
+  const qp = new URLSearchParams(qs ?? '').get('path') || HOME
+  if (method === 'GET' && route === '/api/fs/places') return PLACES
+  if (method === 'GET' && route === '/api/fs/list') {
+    if (!qp.startsWith(HOME)) throw new Error('outside your home folder')
+    if (!FS[qp]) throw new Error('folder not found')
+    return { path: qp, entries: FS[qp] }
+  }
+  if (method === 'POST' && path === '/api/projects') {
+    const b = body as { path: string; name?: string; settings?: ImportSettings }
+    if (!b.path?.startsWith(HOME)) throw new Error('outside your home folder')
+    await wait(500)
+    const id = Math.random().toString(36).slice(2, 8)
+    const np = makeProject(id, b.name || b.path.split('/').pop()!.replace(/\.[^.]+$/, ''), 'processing', 0)
+    if (b.settings) { np.captions.enabled = b.settings.captions; np.audio = { clean_voice: b.settings.clean_voice } }
+    np._freeze = false; np._t0 = Date.now(); setProgress(np, 0)
+    store.set(id, np)
+    return clone(np)
+  }
+  if (method === 'GET' && path === '/api/studies') return STUDIES
+  if (method === 'POST' && path === '/api/study') {
+    const st: Study = { id: Math.random().toString(36).slice(2, 8), url: (body as { url: string }).url, created: new Date().toISOString(), status: 'ready', title: 'reel from link', creator: '', duration: 28 }
+    await wait(900)
+    STUDIES.unshift(st)
+    return { id: st.id, status: 'running' }
+  }
+  const rec = path.match(/^\/api\/study\/(\w+)\/recipe$/)
+  if (rec && method === 'POST') {
+    const st = STUDIES.find((x) => x.id === rec[1])
+    if (!st) throw new Error('study not found')
+    await wait(1200)
+    st.recipe = RECIPE
+    return { ...st, recipe: RECIPE }
+  }
   if (method === 'GET' && path === '/api/export/presets') return PRESETS
   if (method === 'POST' && path === '/api/music') {
     const url = (body as { url: string }).url
@@ -369,7 +447,7 @@ export async function mockHandle(method: string, path: string, body: unknown): P
     const slug = (p.cover.title || p.name).replace(/\W+/g, '-').toLowerCase()
     const add = b.presets.map((key): ExportRecord => {
       const pr = PRESETS.find((x) => x.key === key)!
-      const file = `${slug}-${key}-v${p.render!.version}.${pr.ext}`
+      const file = b.name ? `${b.name.replace(/\.\w+$/, '')}${b.presets.length > 1 ? `-${key}` : ''}.${pr.ext}` : `${slug}-${key}-v${p.render!.version}.${pr.ext}`
       return {
         id: Math.random().toString(36).slice(2, 8), preset: key, label: pr.label, status: 'queued', progress: 0, url: `/media/${p.id}/exports/${file}`, file,
         size_bytes: 0, seconds: 0, error: null, created: new Date().toISOString(), version: p.render!.version,
@@ -439,6 +517,16 @@ export async function mockHandle(method: string, path: string, body: unknown): P
     pushUndo(p, 'chat edit')
     const reply = chatReply(p, msg)
     p.chat.push({ role: 'user', text: msg }, { role: 'assistant', text: reply })
+    startRender(p)
+    return clone(p)
+  }
+  if (method === 'POST' && path.endsWith('/apply-recipe')) {
+    const st = STUDIES.find((x) => x.id === (body as { study: string }).study)
+    if (!st?.recipe) throw new Error('measure the reference first')
+    pushUndo(p, 'recipe')
+    const c = st.recipe.captions
+    if (c) p.captions = { ...p.captions, ...(c.max_words ? { max_words: c.max_words } : {}), ...(c.style ? { style: c.style } : {}), ...(c.animation ? { animation: c.animation } : {}) }
+    p.sfx = outSegments(p.segments).filter((_, i) => i % 3 === 1).map((g, i) => ({ at: +(g.os + 1 / 30).toFixed(3), name: ['whoosh', 'hit', 'click'][i % 3], gain_db: -14 }))
     startRender(p)
     return clone(p)
   }
