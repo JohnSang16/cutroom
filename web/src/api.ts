@@ -99,7 +99,8 @@ export interface Recipe {
   captions?: { max_words?: number; style?: string; case?: string; position?: number; animation?: CaptionAnim } | null
 }
 export interface Study { id: string; url: string; created: string; status: 'running' | 'ready' | 'partial' | 'error'; step?: string | null; title?: string; creator?: string; duration?: number | null; hook?: string | null; topic?: string | null; error?: string | null; recipe?: Recipe | null }
-export interface ImportSettings { cut: boolean; hooks: boolean; captions: boolean; clean_voice: CleanVoice; mood: string; language: string }
+export type AutoStep = 'cut' | 'broll' | 'captions' | 'music' | 'punch' | 'headlines' | 'sfx' | 'edit_type' | 'all'
+export interface ImportSettings { mode?: 'raw' | 'auto'; cut: boolean; hooks: boolean; captions: boolean; clean_voice: CleanVoice; mood: string; language: string }
 
 export let MOCK = new URLSearchParams(location.search).has('mock')
 
@@ -162,6 +163,7 @@ export const api = {
   styles: () => req<StyleSheet[]>('GET', '/api/styles'),
   music: () => req<Track[]>('GET', '/api/music'),
   addMusic: (url: string) => req<Track>('POST', '/api/music', { url }),
+  auto: (id: string, steps: AutoStep[]) => req<Project>('POST', `/api/projects/${id}/auto`, { steps }),
   peaks: (slug: string) => req<{ peaks: number[]; duration: number }>('GET', `/api/music/${slug}/peaks`),
   attachMusic: (file: File, title: string) => {
     const f = new FormData()

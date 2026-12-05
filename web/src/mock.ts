@@ -404,6 +404,11 @@ export async function mockHandle(method: string, path: string, body: unknown): P
     const id = Math.random().toString(36).slice(2, 8)
     const np = makeProject(id, b.name || b.path.split('/').pop()!.replace(/\.[^.]+$/, ''), 'processing', 0)
     if (b.settings) { np.captions.enabled = b.settings.captions; np.audio = { clean_voice: b.settings.clean_voice } }
+    if (b.settings?.mode !== 'auto') {  // raw: the plain take
+      for (const w of np.words) { w.kept = true; w.reason = null }
+      np.segments = [{ s: 0, e: np.words.at(-1)?.e ?? 10, zoom: 1 }]
+      np.captions.enabled = false; np.music.track = null; np.sfx = []; np.broll = []; np.titles = []; np.variants = []
+    }
     np._freeze = false; np._t0 = Date.now(); setProgress(np, 0)
     store.set(id, np)
     return clone(np)
@@ -515,6 +520,19 @@ export async function mockHandle(method: string, path: string, body: unknown): P
     if (b.words) { p.segments = segmentsFrom(p.words); p.keywords = keywordsFor(p) }
     if (b.sequence_settings?.punch_ins === false) p.segments = p.segments.map((g) => ({ ...g, zoom: 1 }))
     if (sheet || Object.keys(b).some((k) => k !== 'name' && k !== 'notes')) startRender(p)
+    return clone(p)
+  }
+  if (method === 'POST' && path.endsWith('/auto')) {
+    const steps = (body as { steps: string[] }).steps
+    const all = steps.includes('all')
+    pushUndo(p, steps.length > 1 || all ? 'auto edit' : steps[0])
+    await wait(600)
+    if (all || steps.includes('cut')) { p.words = buildWords(); p.segments = segmentsFrom(p.words) }
+    if (all || steps.includes('captions')) p.captions.enabled = true
+    if (all || steps.includes('music')) p.music.track = 'graze-the-roof'
+    if (all || steps.includes('punch')) p.segments = p.segments.map((g, i) => ({ ...g, zoom: i % 3 === 2 ? 1.12 : g.zoom }))
+    if (all || steps.includes('sfx')) p.sfx = [{ at: 0.4, name: 'whoosh', gain_db: -14 }, { at: 6.2, name: 'hit', gain_db: -12 }]
+    startRender(p)
     return clone(p)
   }
   if (method === 'POST' && path.endsWith('/chat')) {

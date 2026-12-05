@@ -268,7 +268,7 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
               })}
             </nav>
             <div className="panel-body" key={left}>
-              {left === 'assistant' && <Chat p={p} send={sendChat} sendNotes={sendNotes} seek={seek} />}
+              {left === 'assistant' && <Chat p={p} send={sendChat} sendNotes={sendNotes} seek={seek} run={run} />}
               {left === 'transcript' && <Transcript p={p} ow={ow} best={best} kw={kw} time={time} playing={playing} patch={patch} seek={seek} duration={duration} />}
               {left === 'captions' && <div className="scroll"><StyleList p={p} patch={patch} /><CaptionsPanel {...panelProps} /></div>}
               {left === 'graphics' && <div className="scroll"><TitlesPanel {...panelProps} select={select} /></div>}

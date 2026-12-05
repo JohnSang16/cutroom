@@ -177,6 +177,20 @@ def reprocess(pid: str):
     return get(pid)
 
 
+@app.post("/api/projects/{pid}/auto")
+def auto_edit(pid: str, body: dict):
+    """run auto edit steps on a raw (or any) project: {"steps": ["cut", "captions", ...] | ["all"]}"""
+    steps = body.get("steps") if isinstance(body.get("steps"), list) else []
+    if not steps or not set(steps) <= {*pl.AUTO_STEPS, "all"}:
+        raise HTTPException(400, f"steps: any of {', '.join(pl.AUTO_STEPS)} or all")
+    if get(pid).get("status") in ("processing", "rendering"):
+        raise HTTPException(409, "wait for the current edit to finish")
+    try:
+        return pl.run_auto(pid, steps)
+    except RuntimeError as e:
+        raise HTTPException(409, str(e))
+
+
 @app.post("/api/projects/{pid}/render")
 def rerender(pid: str):
     get(pid)

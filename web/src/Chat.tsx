@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Sparkles } from 'lucide-react'
-import type { Project } from './api'
+import { ArrowUp, ChevronDown, Sparkles, Wand2 } from 'lucide-react'
+import { api, type AutoStep, type Project } from './api'
+import type { RunFn } from './Editor'
 import { cap, fmtShort, seqName } from './edl'
 
 // assistant panel layout (empty state, suggestion chips, composer with context pills) adapted from openreel-video (MIT, Augani)
@@ -11,8 +12,32 @@ const CHIPS: [string, string][] = [
   ['Make a hook variant', 'Make a new hook variant for the first 3 seconds'],
 ]
 
-export default function Chat({ p, send, sendNotes, seek }: {
-  p: Project; send: (m: string) => Promise<void>; sendNotes: () => Promise<void>; seek: (t: number) => void
+const AUTO: [AutoStep, string][] = [['cut', 'Cut retakes and fillers'], ['captions', 'Add captions'], ['music', 'Pick music'], ['sfx', 'Add sound effects'],
+  ['punch', 'Punch ins'], ['headlines', 'Headlines'], ['broll', 'B-roll']]
+
+/** one auto edit capability per button, each one undo step and a re-render (POST /auto) */
+function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
+  const [open, setOpen] = useState(localStorage.getItem('cutroom.autoedit') !== '0')
+  const busy = p.status === 'processing' || p.status === 'rendering'
+  const go = (steps: AutoStep[]) => run(() => api.auto(p.id, steps))
+  return (
+    <div className="autoedit">
+      <button className="autoedit-h" aria-expanded={open} onClick={() => { localStorage.setItem('cutroom.autoedit', open ? '0' : '1'); setOpen(!open) }}>
+        <Wand2 size={13} strokeWidth={1.5} />Auto edit<ChevronDown size={13} strokeWidth={1.5} className="chev" />
+      </button>
+      {open && (
+        <div className="autoedit-b">
+          {AUTO.map(([k, label]) => <button key={k} className="chip" disabled={busy} onClick={() => go([k])}>{label}</button>)}
+          {p.edit_type && <button className="chip" disabled={busy} onClick={() => go(['edit_type'])}>Apply {p.edit_type.type}</button>}
+          <button className="pill primary sm" disabled={busy} onClick={() => go(['all'])}>Do everything</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default function Chat({ p, send, sendNotes, seek, run }: {
+  p: Project; send: (m: string) => Promise<void>; sendNotes: () => Promise<void>; seek: (t: number) => void; run: RunFn
 }) {
   const [text, setText] = useState('')
   const [waiting, setWaiting] = useState(false)
@@ -38,6 +63,7 @@ export default function Chat({ p, send, sendNotes, seek }: {
   return (
     <div className="assist">
       <div className="notes-h"><span>Assistant</span><span className="meta-s">{open > 0 && `${open} open ${open === 1 ? 'note' : 'notes'}`}</span></div>
+      <AutoEdit p={p} run={run} />
       <div className="notes" ref={list}>
         {empty && (
           <div className="assist-empty">

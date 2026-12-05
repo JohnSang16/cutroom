@@ -109,6 +109,8 @@ def import_settings(p, st):
     import voice
     st = st if isinstance(st, dict) else {}
     keep = {k: bool(st[k]) for k in ("cut", "hooks", "captions") if isinstance(st.get(k), bool)}
+    if st.get("mode") in ("raw", "auto"):  # raw: transcribe only, the plain take; auto edit steps run later from the Edit page
+        keep["mode"] = st["mode"]
     if isinstance(st.get("language"), str) and re.fullmatch(r"[a-z]{2,3}", st["language"]):
         keep["language"] = st["language"]
     if st.get("mood") in chat.MOODS:
@@ -272,6 +274,8 @@ def run_full(pid):
         w["i"] = k
     (d / "words.json").write_text(json.dumps(words))
     p = set_step(pid, "takes")
+    if opts.get("mode") == "raw":
+        return run_raw(pid, words, meta)
 
     cuts.mark_cuts(words)
     no_speech = sum(w["e"] - w["s"] for w in words) < 0.02 * meta["duration"]  # screen recording without a mic, etc.
@@ -324,6 +328,95 @@ def run_full(pid):
         p["sfx"] = structure.auto_sfx(p, sfx_catalog(), hints, project_voice(p), **edit_types.sfx_args(p))
     update(pid, fn2)
     run_render(pid)
+
+
+def run_raw(pid, words, meta):
+    """Raw import: every word kept, one full segment at 100%, no captions, music, sfx, b-roll, headlines or hook
+    variants. The edit type is detected (heuristic) but not applied. Renders the plain take."""
+    for w in words:
+        w["kept"], w["reason"] = True, None
+    seg = [{"s": 0.0, "e": round(meta["duration"], 3), "zoom": 1.0}]
+
+    def fn(p):
+        p.update(words=words, segments=seg, hook="", variants=[], approved_variant=None, sfx=[], broll=[], titles=[], keywords=[])
+        p["captions"]["enabled"] = False
+        p["music"]["track"] = None
+        p["edit_type"] = edit_types.detect(p)
+        p["cover"] = {"title": p["cover"].get("title") or "", "at": min(1.2, max(meta["duration"] - 0.1, 0))}
+        p.pop("structure", None)
+    update(pid, fn)
+    run_render(pid)
+
+
+AUTO_STEPS = ("cut", "broll", "captions", "music", "punch", "headlines", "sfx", "edit_type")
+AUTO_LABELS = {"cut": "cut retakes and fillers", "broll": "b-roll", "captions": "captions", "music": "music", "punch": "punch ins",
+               "headlines": "headlines", "sfx": "sound effects", "edit_type": "edit type"}
+
+
+def auto_steps(p, steps, st=None):
+    """Run auto edit capabilities on p in place, in AUTO_STEPS order. st: a structure_pass result computed outside the
+    project lock (needed by punch/headlines/sfx/edit_type when p has none). "all" = every step but edit_type (its
+    recipe already drives captions, music, punch ins and sfx levels)."""
+    steps = [s for s in AUTO_STEPS if s in steps or ("all" in steps and s != "edit_type")]
+    words, rec = p["words"], edit_types.recipe(p) or {}
+    for s in steps:
+        if s == "cut":
+            if sum(w["e"] - w["s"] for w in words) > 0.5:  # no speech: nothing to cut by, keep the take
+                cuts.mark_cuts(words)
+                p["segments"] = cuts.build_segments(words) or p["segments"]
+                p.pop("structure", None)  # sections were measured on the old cut
+        elif s == "broll":
+            p["broll"], p["keywords"] = auto_broll(heuristic_keywords(words), words, p["segments"])
+        elif s == "captions":
+            p["captions"] = {**p["captions"], **rec.get("captions", {}), "enabled": True}
+        elif s == "music":
+            pick = edit_types.pick_track(music_library(), rec.get("mood")) or next(iter(music_library()), None)
+            p["music"] = {**p["music"], "track": pick["slug"] if pick else None, **({"volume": rec["volume"]} if rec else {})}
+        else:
+            if not isinstance(p.get("structure"), dict) and st:
+                p["structure"] = {k: v for k, v in st.items() if k != "sfx_hints"}
+            if not isinstance(p.get("structure"), dict):
+                continue
+            if s in ("punch", "headlines"):
+                tmp = json.loads(json.dumps(p["segments"]))
+                structure.auto_layout(tmp, p["structure"]["sections"], words, p.get("broll"), **edit_types.layout_args(p))
+                for g, t in zip(p["segments"], tmp):
+                    if s == "punch":
+                        g["zoom"] = max(g.get("zoom", 1.0), t.get("zoom", 1.0))
+                    elif t.get("title"):
+                        g["title"] = t["title"]
+            elif s == "sfx":
+                p["sfx"] = structure.auto_sfx(p, sfx_catalog(), (st or {}).get("sfx_hints", ()), project_voice(p), **edit_types.sfx_args(p))
+            elif s == "edit_type":
+                edit_types.apply(p, sfx_catalog(), project_voice(p), music_library())
+    return steps
+
+
+def run_auto(pid, steps):
+    """POST /auto: the steps as one undo step, then a re-render. The structure pass (maybe claude) runs before the lock."""
+    p = load(pid)
+    if p["status"] in ("processing", "rendering"):
+        raise RuntimeError("busy")
+    need_st = any(s in steps for s in ("all", "punch", "headlines", "sfx", "edit_type")) and (
+        "cut" in steps or "all" in steps or not isinstance(p.get("structure"), dict))
+    st = None
+    if need_st:
+        q = json.loads(json.dumps(p))
+        if "cut" in steps or "all" in steps:
+            auto_steps(q, ["cut"])
+        st = structure_pass(q)
+    done = []
+
+    def fn(p):
+        before = edl(p)
+        done[:] = auto_steps(p, steps, st)
+        if edl(p) != before:
+            h = history(p)
+            h["undo"].append({"label": "auto edit" if len(done) > 1 else AUTO_LABELS[done[0]], "edl": before})
+            h["redo"] = []
+            save_history(p, h)
+    update(pid, fn)
+    return request_render(pid)
 
 
 def structure_pass(p):

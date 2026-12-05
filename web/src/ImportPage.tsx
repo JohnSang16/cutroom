@@ -182,7 +182,11 @@ export default function ImportPage({ onCancel }: { onCancel: () => void }) {
               {LANGS.map((l) => <option key={l}>{l}</option>)}
             </select>
           </Section>
-          <Section name="Auto edit">
+          <Section name="Edit">
+            <Seg value={set.mode ?? 'raw'} options={['raw', 'auto'] as ('raw' | 'auto')[]} format={(v) => (v === 'raw' ? 'Raw' : 'Auto edit')} label="Import mode" onChange={(mode) => setSet({ ...set, mode })} />
+            <span className="meta-s">{(set.mode ?? 'raw') === 'raw' ? 'Transcribe only, the plain take at 100%. Run auto edit steps from the Assistant.' : 'Cut, captions, music, punch ins, headlines and sound effects right away.'}</span>
+          </Section>
+          {set.mode === 'auto' && <Section name="Auto edit">
             <Toggle name="Cut retakes and fillers" on={set.cut} onChange={(cut) => setSet({ ...set, cut })} />
             <Toggle name="Hook variants" on={set.hooks} onChange={(hooks) => setSet({ ...set, hooks })} />
             <Toggle name="Captions" on={set.captions} onChange={(captions) => setSet({ ...set, captions })} />
@@ -192,7 +196,7 @@ export default function ImportPage({ onCancel }: { onCancel: () => void }) {
             <select className="input" value={set.mood} onChange={(e) => setSet({ ...set, mood: e.target.value })} aria-label="Music mood">
               {MOODS.map((m) => <option key={m} value={m}>{m === 'auto' ? 'Pick for me' : cap(m)}</option>)}
             </select>
-          </Section>
+          </Section>}
         </div>
       </aside>
 

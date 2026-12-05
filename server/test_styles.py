@@ -79,6 +79,10 @@ q = pl.import_settings({"captions": {"enabled": True}, "audio": {"clean_voice": 
 assert q["captions"]["enabled"] is False and q["audio"]["clean_voice"] == "normal"
 assert q["import_settings"] == {"cut": False, "hooks": False, "captions": False, "language": "en", "mood": "hype"}, q
 assert pl.import_settings({"captions": {}, "audio": {}}, {"language": "auto", "mood": "auto", "clean_voice": "loud"})["import_settings"] == {}
+assert pl.import_settings({"captions": {}, "audio": {}}, {"mode": "raw"})["import_settings"]["mode"] == "raw"
+ws = [{"i": i, "w": w, "s": i * 0.4, "e": i * 0.4 + 0.3, "kept": True, "reason": None} for i, w in enumerate("so um this is it".split())]
+ap = {"words": ws, "segments": [{"s": 0, "e": 2.0, "zoom": 1.0}], "captions": {"enabled": False}, "music": {}, "broll": []}
+assert pl.auto_steps(ap, ["captions", "cut"]) == ["cut", "captions"] and ap["captions"]["enabled"] and not ws[1]["kept"]
 print("import settings ok")
 
 # sfx roles: folder first for memes, then name words, then the folder default
