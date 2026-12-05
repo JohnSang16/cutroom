@@ -139,10 +139,11 @@ body.resizing { user-select: none; }
 .mon-head .meta { color: var(--t3); font-size: 11.5px; }
 .stage { flex: 1; min-height: 0; margin: 8px 8px 0; border-radius: 10px; display: grid; place-items: center; background: #000; position: relative; overflow: hidden; }
 .stage.zoomed { overflow: auto; place-items: safe center; }
-.frame { flex: none; height: calc((100% - 30px) * var(--fit, 1)); aspect-ratio: 9 / 16; position: relative; overflow: hidden; border-radius: 8px; background: #050505; }
+.frame { flex: none; height: calc((100% - 30px) * var(--fit, 1)); aspect-ratio: 9 / 16; position: relative; border-radius: 8px; background: #050505; }
+.clipbox { position: absolute; inset: 0; overflow: hidden; border-radius: 8px; }
 .frame img, .frame video, .frame-empty { width: 100%; height: 100%; object-fit: cover; display: block; }
 .mock-frame { transition: transform 200ms var(--ease); }
-.frame.is-dim > img, .frame.is-dim > video { filter: brightness(.45); }
+.frame.is-dim .clipbox > img, .frame.is-dim .clipbox > video { filter: brightness(.45); }
 .cap { position: absolute; left: 4%; right: 4%; text-align: center; transform: translateY(-50%); color: #fff; pointer-events: none;
   font: 900 21px/1.05 -apple-system, "SF Pro Display", "Helvetica Neue", sans-serif; letter-spacing: .01em; -webkit-text-stroke: 5px #000; paint-order: stroke fill; }
 .cap-gus { font-weight: 800; font-size: 22px; -webkit-text-stroke: 0; text-shadow: 0 2px 6px rgba(0, 0, 0, .6); }
@@ -859,3 +860,16 @@ button.aclip { text-align: left; }
 .st-row { display: grid; grid-template-columns: minmax(0, 1fr) 160px 100px 140px; gap: 12px; align-items: center; height: 38px; padding: 0 12px; border-radius: 10px; color: var(--t1); }
 .st-row:hover, .st-row.on { background: var(--panel); }
 .st-row-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* on-canvas transform box (Transform.tsx), adapted from openreel-video (MIT, Augani) */
+.xf { position: absolute; z-index: 3; box-shadow: 0 0 0 1px var(--acc); pointer-events: none; }
+.xf-body { position: absolute; inset: 0; pointer-events: auto; cursor: move; touch-action: none; }
+.xf.locked .xf-body { cursor: default; }
+.xf-h { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; background: #fff; box-shadow: 0 0 0 1px var(--acc); border-radius: 2px; pointer-events: auto; touch-action: none; }
+.xf-nw { left: 0; top: 0; cursor: nwse-resize; } .xf-n { left: 50%; top: 0; width: 18px; margin-left: -9px; cursor: ns-resize; } .xf-ne { left: 100%; top: 0; cursor: nesw-resize; }
+.xf-e { left: 100%; top: 50%; height: 18px; margin-top: -9px; cursor: ew-resize; } .xf-se { left: 100%; top: 100%; cursor: nwse-resize; }
+.xf-s { left: 50%; top: 100%; width: 18px; margin-left: -9px; cursor: ns-resize; } .xf-sw { left: 0; top: 100%; cursor: nesw-resize; }
+.xf-w { left: 0; top: 50%; height: 18px; margin-top: -9px; cursor: ew-resize; }
+.xf-move { position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: var(--acc); color: var(--ink); display: grid; place-items: center; pointer-events: auto; cursor: move; touch-action: none; }
+.xf-lock { position: absolute; left: 50%; top: 10px; width: 26px; height: 22px; margin-left: -13px; border-radius: 6px; background: var(--acc); color: var(--ink); display: grid; place-items: center; pointer-events: auto; }
+.xf.locked { box-shadow: 0 0 0 1px var(--t3); } .xf.locked .xf-lock { background: var(--raised2); color: var(--t1); }

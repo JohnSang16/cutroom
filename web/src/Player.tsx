@@ -6,6 +6,8 @@ import { clearLive, liveStyle, useLive } from './live'
 import { RenderBar, type InOut, type PatchFn, type RunFn } from './Editor'
 import { MOCK_FRAME } from './mock'
 import Hooks from './Hooks'
+import Transform from './Transform'
+import type { Selection } from './Editor'
 
 export type Media = Pick<HTMLVideoElement, 'currentTime' | 'paused' | 'play' | 'pause' | 'playbackRate'>
 
@@ -49,13 +51,15 @@ interface Props {
   fs: boolean
   inOut: InOut
   setInOut: (v: InOut) => void
+  sel: Selection
+  select: (s: Selection) => void
 }
 
 const FITS = [{ v: 0.5, label: '50%' }, { v: 0.75, label: '75%' }, { v: 1, label: 'Fit' }, { v: 1.5, label: '150%' }, { v: 2, label: '200%' }, { v: 3, label: '300%' }]
 const clampFit = (v: number) => Math.round(Math.min(4, Math.max(0.25, v)) * 100) / 100
 const ic = { size: 15, strokeWidth: 1.5 }
 
-export default function Player({ p, media, time, playing, duration, segs, cues, onToggle, onSeek, safe, onSafe, patch, run, fs, inOut, setInOut }: Props) {
+export default function Player({ p, media, time, playing, duration, segs, cues, onToggle, onSeek, safe, onSafe, patch, run, fs, inOut, setInOut, sel, select }: Props) {
   const video = useRef<HTMLVideoElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const resume = useRef(0)
@@ -114,7 +118,9 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
       </div>
       <Hooks p={p} patch={patch} preview={preview} setPreview={(u) => { setPreview(u); if (u) setTimeout(() => { resume.current = 0; video.current?.play()?.catch(() => {}) }, 50) }} />
       <div ref={stage} className={`stage ${fs ? 'fs' : ''} ${fit > 1 ? 'zoomed' : ''}`} onDoubleClick={(e) => e.currentTarget === document.fullscreenElement && document.exitFullscreen()}>
-        <div ref={frame} className={`frame ${busy || p.status === 'error' ? 'is-dim' : ''}`} style={{ ['--fit' as string]: fit }}>
+        <div ref={frame} className={`frame ${busy || p.status === 'error' ? 'is-dim' : ''}`} style={{ ['--fit' as string]: fit }}
+          onClick={() => seg && !preview && select({ kind: 'segment', i: segs.indexOf(seg) })}>
+          <div className="clipbox">
           {MOCK ? (
             <img className="mock-frame" src={MOCK_FRAME} alt="" style={look || undefined} />
           ) : !p.render?.url ? <div className="frame-empty" /> : (
@@ -122,6 +128,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
               onLoadedMetadata={(e) => { e.currentTarget.currentTime = resume.current }}
               onEmptied={() => { resume.current = time }} />
           )}
+          </div>
           {MOCK && title?.behind && <div className="mock-behind">{title.text}</div>}
           {MOCK && title && !title.behind && <div className="mock-title">{title.text}</div>}
           {safe && <SafeZones />}
@@ -129,6 +136,9 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
             <div className={`cap cap-${p.captions.style}`} style={capStyle}>{p.captions.style === 'bold' ? cue.text.toUpperCase() : cue.text}</div>
           )}
           {busy && <Progress p={p} firstRun={firstRun} run={run} />}
+          {seg && !preview && sel?.kind === 'segment' && segs[sel.i] === seg && (
+            <Transform g={seg} i={sel.i} frame={frame} onCommit={(part) => patch({ segments: p.segments.map((s, j) => (j === sel.i ? { ...s, ...part } : s)) })} />
+          )}
           {p.status === 'error' && (
             <div className="frame-overlay" role="alert">
               <div className="overlay-card">

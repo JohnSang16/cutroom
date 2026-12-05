@@ -261,7 +261,7 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
 
           <section className="panel monitor-panel" aria-label="Program monitor">
             <Player p={p} media={media} time={time} playing={playing} duration={duration} segs={segs} cues={cues} fs={fs} inOut={inOut} setInOut={setInOut}
-              onToggle={toggle} onSeek={seek} safe={safe} onSafe={() => setSafe((s) => !s)} patch={patch} run={run} />
+              sel={sel} select={select} onToggle={toggle} onSeek={seek} safe={safe} onSafe={() => setSafe((s) => !s)} patch={patch} run={run} />
           </section>
 
           <Inspector {...panelProps} sel={sel} setSel={setSel} cues={cues} hidden={!!lay.hideR} />
