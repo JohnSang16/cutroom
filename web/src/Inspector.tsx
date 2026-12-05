@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { AudioLines, ChevronDown, Clapperboard, Film, Image, Link2, Music, Scan, Square, Type, Volume2, X } from 'lucide-react'
+import { AudioLines, ChevronDown, Film, Image, Music, RotateCcw, Scan, Square, Type, Volume2, X } from 'lucide-react'
 import { brollUrl, coverUrl, type CaptionAnim, type CleanVoice, type Segment, type Title } from './api'
-import { cap, fmt, fmtTC, seqName, type Cue } from './edl'
+import { cap, fmt, fmtTC, type Cue } from './edl'
 import type { PanelProps, Selection } from './Editor'
 import { setLive, type LiveKey } from './live'
 import EditPanel from './tools/EditPanel'
@@ -71,6 +71,35 @@ export function Num({ value, onCommit, onLive, label, step = 1, k = 1, min = -In
   )
 }
 
+const CLIP_TABS = ['video', 'audio', 'speed', 'color'] as const
+type ClipTab = (typeof CLIP_TABS)[number]
+
+/** OpenReel's slider plus box: the range previews live while dragging, both commit on release. shown = value * k */
+function SlideNum({ value, onCommit, onLive, label, k = 1, min, max }: {
+  value: number; onCommit: (v: number) => void; onLive?: (v: number) => void; label: string; k?: number; min: number; max: number
+}) {
+  const [v, setV] = useState(Math.round(value * k))
+  useEffect(() => setV(Math.round(value * k)), [value, k])
+  const commit = () => v !== Math.round(value * k) && onCommit(v / k)
+  return (
+    <span className="slidenum">
+      <input type="range" className="slider" min={min} max={max} step={1} value={v} aria-label={label} style={{ ['--p' as string]: `${((v - min) / (max - min)) * 100}%` }}
+        onChange={(e) => { setV(+e.target.value); onLive?.(+e.target.value / k) }} onPointerUp={commit} onKeyUp={commit} />
+      <span className="box"><Num label={label} value={value} k={k} min={min} max={max} onLive={onLive} onCommit={onCommit} /></span>
+    </span>
+  )
+}
+
+export const KEYS: [string, [string, string[]][]][] = [
+  ['Playback', [['Play or pause', ['Space']], ['Pause', ['K']], ['Back 5 seconds', ['J']], ['Play, press again to speed up', ['L']],
+    ['Step one frame', ['←', '→']], ['Step one second', ['⇧', '← →']], ['Safe zones', ['G']]]],
+  ['Edit', [['Undo', ['⌘', 'Z']], ['Redo', ['⇧', '⌘', 'Z']], ['Cut or keep a word', ['Click']], ['Cut a range of words', ['⇧', 'Click']],
+    ['Seek to a word', ['⌘', 'Click']], ['Remove selected sound effect', ['Delete']], ['Clear selection', ['Esc']]]],
+  ['Timeline', [['Mark in', ['I']], ['Mark out', ['O']], ['Fullscreen', ['⇧', '⌘', 'F']], ['Maximize panel', ['`']], ['Pin a note at the playhead', ['N']], ['Pin a note on a track', ['⌥', 'Click']], ['Zoom', ['⌘', 'Scroll']]]],
+  ['Help', [['Show shortcuts', ['?']]]],
+]
+const SHOWN = ['Play or pause', 'Pause', 'Back 5 seconds', 'Step one frame', 'Mark in', 'Mark out', 'Undo', 'Clear selection', 'Pin a note at the playhead', 'Fullscreen']
+
 /** a collapsible properties group, open state kept per name */
 function Group({ name, children, right }: { name: string; children: ReactNode; right?: ReactNode }) {
   const key = `cutroom.props.${name}`
@@ -124,6 +153,8 @@ function CleanVoiceRow({ p, patch }: Pick<Props, 'p' | 'patch'>) {
 export default function Inspector(props: Props) {
   const { p, patch, sel, setSel, cues, segs, hidden } = props
   const g = sel?.kind === 'segment' ? segs[sel.i] : null
+  const [tab, setTab] = useState<ClipTab>(() => CLIP_TABS.find((t) => t === localStorage.getItem('cutroom.cliptab')) ?? 'video')
+  const pickTab = (t: ClipTab) => { localStorage.setItem('cutroom.cliptab', t); setTab(t) }
   const b = sel?.kind === 'broll' ? p.broll[sel.i] : null
   const cue = sel?.kind === 'cue' ? cues[sel.i] : null
   const titles = p.titles ?? []
@@ -141,40 +172,67 @@ export default function Inspector(props: Props) {
   return (
     <aside hidden={hidden} className="panel right-panel" aria-label="Properties">
       <div className="ptabs">
-        <button className="on">Properties</button>
+        <button className="on">{g ? 'Clip' : 'Properties'}</button>
         <span className="sp" />
         {sel && <button className="ib" aria-label="Clear selection" title="Clear selection (Esc)" onClick={() => setSel(null)}><X {...ic} /></button>}
       </div>
       <div className="props" key={`${sel?.kind}${sel?.i}`}>
         {g && sel && (
           <>
-            <Head icon={<div className="th" style={{ backgroundImage: p.render ? `url("${coverUrl(p)}")` : undefined }} />}
-              name={`Clip ${sel.i + 1}`} meta={`V1, ${fmtTC(g.os)}, ${(g.oe - g.os).toFixed(1)}s`} />
-            <Group name="Clip transform">
-              <div className="fillfit" role="radiogroup" aria-label="Fill or fit">
-                {(['fill', 'fit'] as const).map((f) => (
-                  <button key={f} role="radio" aria-checked={(g.fit ?? 'fill') === f} className={(g.fit ?? 'fill') === f ? 'is-on' : ''} onClick={() => setSeg({ fit: f })}>
-                    {f === 'fill' ? <Square {...ic} /> : <Scan {...ic} />}{cap(f)}
-                  </button>
-                ))}
-              </div>
-              <Row k="Position"><Num label="Position X" value={g.x ?? 0} onLive={live('x', 0)} unit=" X" onCommit={(x) => setSeg({ x })} /><Num label="Position Y" value={g.y ?? 0} onLive={live('y', 0)} unit=" Y" onCommit={(y) => setSeg({ y })} /></Row>
-              <Row k="Scale"><Num label="Scale" value={g.scale ?? 1} onLive={live('scale', 1)} k={100} min={10} max={400} unit=" %" onCommit={(scale) => setSeg({ scale })} /><Link2 size={13} strokeWidth={1.5} className="linked" aria-label="Width and height linked" /></Row>
-              <Row k="Rotation"><Num label="Rotation" value={g.rotation ?? 0} onLive={live('rotation', 0)} min={-180} max={180} unit=" °" onCommit={(rotation) => setSeg({ rotation })} /></Row>
-              <Row k="Opacity"><Num label="Opacity" value={g.opacity ?? 1} onLive={live('opacity', 1)} k={100} min={0} max={100} unit=" %" onCommit={(opacity) => setSeg({ opacity })} /></Row>
-              <Row k="Speed"><Num label="Speed" value={g.speed ?? 1} k={100} min={25} max={400} unit=" %" onLive={live('speed', 1)} onCommit={(speed) => setSeg({ speed })} /></Row>
-              <Row k="Punch in"><Num label="Punch-in zoom" value={Math.max(1, g.zoom)} k={100} min={100} max={150} unit=" %" onCommit={(zoom) => setSeg({ zoom })} /></Row>
-            </Group>
-            <Group name="Layout">
-              <Seg value={g.layout ?? 'full'} options={['full', 'split'] as ('full' | 'split')[]} format={(v) => (v === 'full' ? 'Full frame' : 'Split cards')} label="Layout" onChange={(layout) => setSeg({ layout })} />
-              <span className="label">Headline</span>
-              <TextField value={g.title ?? ''} label="Headline" placeholder="No headline" onCommit={(title) => setSeg({ title })} />
-            </Group>
-            <Group name="Audio"><CleanVoiceRow p={p} patch={patch} /></Group>
-            <Group name="Time">
-              <Row k="In"><span className="tc pv-t">{fmtTC(g.s)}</span></Row>
-              <Row k="Out"><span className="tc pv-t">{fmtTC(g.e)}</span></Row>
-            </Group>
+            <div className="ptabs sub" role="tablist">
+              {CLIP_TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => pickTab(t)}>{cap(t)}</button>)}
+            </div>
+            <div className="phead">
+              <div className="th wide" style={{ backgroundImage: p.render ? `url("${coverUrl(p)}")` : undefined }} />
+              <div><b>{p.source?.file?.split('/').pop() ?? `Clip ${sel.i + 1}`}</b><span className="tc">V1 · {fmtTC(g.s)} → {fmtTC(g.e)}</span></div>
+              <button className="ib" aria-label="Reset clip" title="Reset transform, color and speed"
+                onClick={() => setSeg({ x: 0, y: 0, scale: 1, rotation: 0, opacity: 1, fit: 'fill', saturation: 1, temperature: 0, speed: 1 })}><RotateCcw {...ic} /></button>
+            </div>
+            {tab === 'video' && (
+              <>
+                <Group name="Transform">
+                  <div className="fillfit" role="radiogroup" aria-label="Fill or fit">
+                    {(['fill', 'fit'] as const).map((f) => (
+                      <button key={f} role="radio" aria-checked={(g.fit ?? 'fill') === f} className={(g.fit ?? 'fill') === f ? 'is-on' : ''} onClick={() => setSeg({ fit: f })}>
+                        {f === 'fill' ? <Square {...ic} /> : <Scan {...ic} />}{cap(f)}
+                      </button>
+                    ))}
+                  </div>
+                  <Row k="Position"><span className="box"><i>X</i><Num label="Position X" value={g.x ?? 0} onLive={live('x', 0)} onCommit={(x) => setSeg({ x })} /></span><span className="box"><i>Y</i><Num label="Position Y" value={g.y ?? 0} onLive={live('y', 0)} onCommit={(y) => setSeg({ y })} /></span></Row>
+                  <Row k="Scale"><span className="box grow"><Num label="Scale" value={g.scale ?? 1} onLive={live('scale', 1)} k={100} min={10} max={400} unit=" %" onCommit={(scale) => setSeg({ scale })} /></span></Row>
+                  <Row k="Rotation"><span className="box grow"><Num label="Rotation" value={g.rotation ?? 0} onLive={live('rotation', 0)} min={-180} max={180} digits={1} unit="°" onCommit={(rotation) => setSeg({ rotation })} /></span></Row>
+                  <Row k="Opacity"><SlideNum label="Opacity" value={g.opacity ?? 1} k={100} min={0} max={100} onLive={live('opacity', 1)} onCommit={(opacity) => setSeg({ opacity })} /></Row>
+                </Group>
+                <Group name="Punch in">
+                  <Row k="Zoom"><span className="box grow"><Num label="Punch-in zoom" value={Math.max(1, g.zoom)} k={100} min={100} max={150} unit=" %" onCommit={(zoom) => setSeg({ zoom })} /></span></Row>
+                </Group>
+                <Group name="Layout">
+                  <Seg value={g.layout ?? 'full'} options={['full', 'split'] as ('full' | 'split')[]} format={(v) => (v === 'full' ? 'Full frame' : 'Split cards')} label="Layout" onChange={(layout) => setSeg({ layout })} />
+                  <span className="label">Headline</span>
+                  <TextField value={g.title ?? ''} label="Headline" placeholder="No headline" onCommit={(title) => setSeg({ title })} />
+                </Group>
+              </>
+            )}
+            {tab === 'audio' && (
+              <Group name="Audio">
+                <CleanVoiceRow p={p} patch={patch} />
+                <span className="meta-s">Clip volume isn’t separate yet: your take plays at one level, music and sound effects have their own.</span>
+              </Group>
+            )}
+            {tab === 'speed' && (
+              <Group name="Speed">
+                <Row k="Speed"><SlideNum label="Speed" value={g.speed ?? 1} k={100} min={25} max={400} onLive={live('speed', 1)} onCommit={(speed) => setSeg({ speed })} /></Row>
+                <Seg value={g.speed ?? 1} options={[0.5, 1, 1.5, 2]} format={(v) => `${v}x`} label="Speed presets" onChange={(speed) => setSeg({ speed })} />
+                <span className="meta-s">Pitch is kept. Length on the timeline follows.</span>
+              </Group>
+            )}
+            {tab === 'color' && (
+              <Group name="Color correction">
+                <Row k="Saturation"><SlideNum label="Saturation" value={g.saturation ?? 1} k={100} min={0} max={200} onLive={live('saturation', 1)} onCommit={(saturation) => setSeg({ saturation })} /></Row>
+                <Row k="Temperature"><SlideNum label="Temperature" value={g.temperature ?? 0} min={-100} max={100} onCommit={(temperature) => setSeg({ temperature })} /></Row>
+                <span className="meta-s">Warm is positive. Temperature shows after the render.</span>
+              </Group>
+            )}
           </>
         )}
 
@@ -254,7 +312,14 @@ export default function Inspector(props: Props) {
 
         {!sel && (
           <>
-            <Head icon={<span className="pico"><Clapperboard {...ic} /></span>} name={seqName(p)} meta="Sequence settings" />
+            <div className="nosel"><b>Nothing selected</b><span>Select a clip, title or sound to edit it here.</span></div>
+            <div className="keys-list">
+              <span className="label caps">Keyboard shortcuts</span>
+              {KEYS.flatMap(([, rows]) => rows).filter(([w]) => SHOWN.includes(w)).map(([what, keys]) => (
+                <div key={what} className="sheet-r"><span>{what}</span><span className="keys">{keys.map((k) => <kbd key={k}>{k}</kbd>)}</span></div>
+              ))}
+              <span className="meta-s">Press ? for all of them.</span>
+            </div>
             <Group name="Sequence">
               <Row k="Frame size"><span className="pv-t">1080 x 1920</span></Row>
               <Row k="Frame rate"><span className="pv-t">{p.source?.fps ?? 30} fps</span></Row>

@@ -91,7 +91,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
   // mock only: the real video is already rendered with the transform baked in
   const mseg = seg && live && segs[live.i] === seg ? { ...seg, ...live.cur } : seg
   const look = mseg && { transform: `translate(${((mseg.x ?? 0) / 1080) * 100}%, ${((mseg.y ?? 0) / 1920) * 100}%) scale(${1.12 * (mseg.zoom ?? 1) * (mseg.scale ?? 1)}) rotate(${mseg.rotation ?? 0}deg)`,
-    opacity: mseg.opacity ?? 1, objectFit: mseg.fit === 'fit' ? 'contain' as const : 'cover' as const }
+    opacity: mseg.opacity ?? 1, filter: `saturate(${mseg.saturation ?? 1}) sepia(${Math.max(0, mseg.temperature ?? 0) / 300})`, objectFit: mseg.fit === 'fit' ? 'contain' as const : 'cover' as const }
   const stop = (e: React.MouseEvent) => e.preventDefault()
   const stage = useRef<HTMLDivElement>(null)
   // ctrl/cmd + wheel (and trackpad pinch) zooms the monitor, like premiere; plain wheel pans when zoomed in

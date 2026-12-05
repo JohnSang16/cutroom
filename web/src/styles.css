@@ -873,3 +873,26 @@ button.aclip { text-align: left; }
 .xf-move { position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: var(--acc); color: var(--ink); display: grid; place-items: center; pointer-events: auto; cursor: move; touch-action: none; }
 .xf-lock { position: absolute; left: 50%; top: 10px; width: 26px; height: 22px; margin-left: -13px; border-radius: 6px; background: var(--acc); color: var(--ink); display: grid; place-items: center; pointer-events: auto; }
 .xf.locked { box-shadow: 0 0 0 1px var(--t3); } .xf.locked .xf-lock { background: var(--raised2); color: var(--t1); }
+
+/* properties v4, layout after openreel-video (MIT, Augani): clip tabs, boxed values, slider plus box */
+.ptabs.sub { height: 34px; padding: 0 8px; }
+.ptabs.sub > button:not(.ib) { height: 34px; }
+.phead > div:nth-child(2) { flex: 1; min-width: 0; }
+.phead > div:nth-child(2) .tc { font-size: 10.5px; }
+.phead .th.wide { width: 52px; height: 32px; }
+.box { height: 26px; min-width: 64px; border-radius: 6px; background: var(--page); box-shadow: inset 0 0 0 1px var(--hair2); display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 0 8px; font-family: var(--mono); font-size: 11.5px; }
+.box > i { font-style: normal; color: var(--t3); margin-right: auto; }
+.box.grow { min-width: 136px; }
+.box .num-v { color: var(--t1); }
+.box:focus-within { box-shadow: inset 0 0 0 1px var(--acc); }
+.box .num-in { width: 56px; text-align: right; }
+.slidenum { display: flex; align-items: center; gap: 10px; width: 160px; }
+.slidenum .box { min-width: 52px; }
+.nosel { padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 3px; border-bottom: 1px solid var(--hair); }
+.nosel b { font-weight: 600; font-size: 13px; }
+.nosel span { color: var(--t2); font-size: 12px; }
+.keys-list { padding: 12px 16px; border-bottom: 1px solid var(--hair); display: flex; flex-direction: column; }
+.keys-list .caps { font-size: 11.5px; font-weight: 600; color: var(--t3); margin-bottom: 6px; }
+.keys-list .sheet-r { height: 28px; border: 0; color: var(--t1); font-size: 12px; }
+.keys-list .meta-s { margin-top: 6px; }
+.phead > div:nth-child(2) .tc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }

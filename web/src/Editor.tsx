@@ -6,7 +6,7 @@ import { StyleList } from './tools/StylePicker'
 import Player, { type Media } from './Player'
 import Timeline from './Timeline'
 import Transcript from './Transcript'
-import Inspector from './Inspector'
+import Inspector, { KEYS } from './Inspector'
 import Chat from './Chat'
 import TopBar, { type Page } from './TopBar'
 import ImportPage from './ImportPage'
@@ -354,15 +354,6 @@ export function RenderBar({ p, run }: { p: Project; run: RunFn }) {
     </span>
   )
 }
-
-const KEYS: [string, [string, string[]][]][] = [
-  ['Playback', [['Play or pause', ['Space']], ['Pause', ['K']], ['Back 5 seconds', ['J']], ['Play, press again to speed up', ['L']],
-    ['Step one frame', ['←', '→']], ['Step one second', ['⇧', '← →']], ['Safe zones', ['G']]]],
-  ['Edit', [['Undo', ['⌘', 'Z']], ['Redo', ['⇧', '⌘', 'Z']], ['Cut or keep a word', ['Click']], ['Cut a range of words', ['⇧', 'Click']],
-    ['Seek to a word', ['⌘', 'Click']], ['Remove selected sound effect', ['Delete']], ['Clear selection', ['Esc']]]],
-  ['Timeline', [['Mark in', ['I']], ['Mark out', ['O']], ['Fullscreen', ['⇧', '⌘', 'F']], ['Maximize panel', ['`']], ['Pin a note at the playhead', ['N']], ['Pin a note on a track', ['⌥', 'Click']], ['Zoom', ['⌘', 'Scroll']]]],
-  ['Help', [['Show shortcuts', ['?']]]],
-]
 
 function Shortcuts({ onClose }: { onClose: () => void }) {
   return (
