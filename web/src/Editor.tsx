@@ -11,6 +11,7 @@ import Chat from './Chat'
 import TopBar, { type Page } from './TopBar'
 import ImportPage from './ImportPage'
 import ExportPage from './ExportPage'
+import SeqSettingsDialog, { openSeqSettings } from './SeqSettings'
 import { Gutter, px, useLayout, type Layout } from './Resize'
 import CaptionsPanel from './tools/CaptionsPanel'
 import MusicPanel from './tools/MusicPanel'
@@ -49,6 +50,8 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
   const [playing, setPlaying] = useState(false)
   const [safe, setSafe] = useState(q.has('safe'))
   const [help, setHelp] = useState(q.has('keys'))
+  const [seqOpen, setSeqOpen] = useState(q.has('seqset'))
+  useEffect(() => { const f = () => setSeqOpen(true); addEventListener('cutroom:seqsettings', f); return () => removeEventListener('cutroom:seqsettings', f) }, [])
   const [fs, setFs] = useState(q.has('fs'))  // fallback fullscreen overlay, the real one is the element api
   const [inOut, setInOut] = useState<InOut>({ i: null, o: null })
   const [lay, setLay, resetLay] = useLayout()
@@ -159,6 +162,7 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
       if (t.closest('input, textarea, select, [contenteditable="true"]')) return
       const k = e.key.toLowerCase()
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && k === 'f') { e.preventDefault(); return fullscreen() }
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.code === 'Digit9') { e.preventDefault(); return openSeqSettings() }
       if ((e.metaKey || e.ctrlKey) && !e.altKey && k === 'z') { e.preventDefault(); return e.shiftKey ? redo() : undo() }
       if (e.metaKey || e.ctrlKey || e.altKey || page === 'import') return
       if (e.key === '?') return setHelp((h) => !h)
@@ -306,6 +310,7 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
         </main>
       )}
       {help && <Shortcuts onClose={() => setHelp(false)} />}
+      {seqOpen && <SeqSettingsDialog p={p} patch={patch} onClose={() => setSeqOpen(false)} />}
     </div>
   )
 }

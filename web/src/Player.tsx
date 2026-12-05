@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { AlertCircle, ArrowLeftToLine, ArrowRightToLine, Camera, Check, ChevronDown, Frame, Menu, Pause, Play, RotateCw, StepBack, StepForward } from 'lucide-react'
 import { api, MOCK, toast, type Project } from './api'
-import { cap, fmtTC, outToSrc, seqName, type Cue, type OutSeg } from './edl'
+import { cap, fmtTC, outToSrc, seqName, seqSettings, type Cue, type OutSeg } from './edl'
 import { clearLive, liveStyle, useLive } from './live'
 import { RenderBar, type InOut, type PatchFn, type RunFn } from './Editor'
 import { MOCK_FRAME } from './mock'
@@ -78,6 +78,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
     return () => fake.pause()
   }, [duration, media, p.render?.url])
 
+  const ss = seqSettings(p), size: [number, number] = [ss.w, ss.h]
   const seg = segs.find((g) => time >= g.os && time < g.oe)
   const live = useLive()
   const liveOn = !MOCK && live && seg && segs[live.i] === seg ? live : null
@@ -90,7 +91,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
   const title = (p.titles ?? []).find((t) => time >= t.at && time < t.at + t.dur)
   // mock only: the real video is already rendered with the transform baked in
   const mseg = seg && live && segs[live.i] === seg ? { ...seg, ...live.cur } : seg
-  const look = mseg && { transform: `translate(${((mseg.x ?? 0) / 1080) * 100}%, ${((mseg.y ?? 0) / 1920) * 100}%) scale(${1.12 * (mseg.zoom ?? 1) * (mseg.scale ?? 1)}) rotate(${mseg.rotation ?? 0}deg)`,
+  const look = mseg && { transform: `translate(${(((mseg.x ?? 0) + ss.x) / ss.w) * 100}%, ${(((mseg.y ?? 0) + ss.y) / ss.h) * 100}%) scale(${(ss.punch_ins ? mseg.zoom ?? 1 : 1) * (mseg.scale ?? 1) * ss.scale}) rotate(${mseg.rotation ?? 0}deg)`,
     opacity: mseg.opacity ?? 1, filter: `saturate(${mseg.saturation ?? 1}) sepia(${Math.max(0, mseg.temperature ?? 0) / 300})`, objectFit: mseg.fit === 'fit' ? 'contain' as const : 'cover' as const }
   const stop = (e: React.MouseEvent) => e.preventDefault()
   const stage = useRef<HTMLDivElement>(null)
@@ -118,13 +119,13 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
       </div>
       <Hooks p={p} patch={patch} preview={preview} setPreview={(u) => { setPreview(u); if (u) setTimeout(() => { resume.current = 0; video.current?.play()?.catch(() => {}) }, 50) }} />
       <div ref={stage} className={`stage ${fs ? 'fs' : ''} ${fit > 1 ? 'zoomed' : ''}`} onDoubleClick={(e) => e.currentTarget === document.fullscreenElement && document.exitFullscreen()}>
-        <div ref={frame} className={`frame ${busy || p.status === 'error' ? 'is-dim' : ''}`} style={{ ['--fit' as string]: fit }}
+        <div ref={frame} className={`frame ${busy || p.status === 'error' ? 'is-dim' : ''}`} style={{ ['--fit' as string]: fit, aspectRatio: `${ss.w} / ${ss.h}`, ...(ss.w > ss.h ? { height: 'auto', width: `calc((100% - 30px) * ${fit})` } : {}) }}
           onClick={() => seg && !preview && select({ kind: 'segment', i: segs.indexOf(seg) })}>
           <div className="clipbox">
           {MOCK ? (
             <img className="mock-frame" src={MOCK_FRAME} alt="" style={look || undefined} />
           ) : !p.render?.url ? <div className="frame-empty" /> : (
-            <video ref={video} src={preview ?? p.render.url} playsInline preload="auto" style={liveOn && !preview ? liveStyle(liveOn, seg!) : undefined}
+            <video ref={video} src={preview ?? p.render.url} playsInline preload="auto" style={liveOn && !preview ? liveStyle(liveOn, seg!, size) : undefined}
               onLoadedMetadata={(e) => { e.currentTarget.currentTime = resume.current }}
               onEmptied={() => { resume.current = time }} />
           )}
@@ -137,7 +138,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
           )}
           {busy && <Progress p={p} firstRun={firstRun} run={run} />}
           {seg && !preview && sel?.kind === 'segment' && segs[sel.i] === seg && (
-            <Transform g={seg} i={sel.i} frame={frame} onCommit={(part) => patch({ segments: p.segments.map((s, j) => (j === sel.i ? { ...s, ...part } : s)) })} />
+            <Transform size={size} g={seg} i={sel.i} frame={frame} onCommit={(part) => patch({ segments: p.segments.map((s, j) => (j === sel.i ? { ...s, ...part } : s)) })} />
           )}
           {p.status === 'error' && (
             <div className="frame-overlay" role="alert">
@@ -161,7 +162,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
           <ChevronDown size={13} strokeWidth={1.5} />
         </label>
         <span style={{ flex: 1 }} />
-        <span className="meta-s">{p.source?.fps ?? 30} fps, 1080 x 1920</span>
+        <span className="meta-s">{ss.fps} fps, {ss.w} x {ss.h}</span>
         <span className="tc tc-total">{fmtTC(duration)}</span>
       </div>
       <Scrub time={time} duration={duration} onSeek={onSeek} inOut={inOut} />

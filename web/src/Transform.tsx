@@ -5,13 +5,13 @@ import { setLive, useLive, type LiveKey } from './live'
 
 // on-canvas transform box for the selected clip: drag to move (x/y), corners and edges to scale.
 // adapted from openreel-video (MIT, Augani): the 8 handle box, center move handle and lock over the program monitor
-// ponytail: the box is the 1080x1920 frame times scale, so a "fit" clip's letterbox bars count as clip area
+// ponytail: the box is the sequence frame times scale, so a "fit" clip's letterbox bars count as clip area
 
 const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const
 const DEF: Partial<Record<LiveKey, number>> = { x: 0, y: 0, scale: 1, rotation: 0 }
 
-export default function Transform({ g, i, frame, onCommit }: {
-  g: Segment; i: number; frame: RefObject<HTMLDivElement>; onCommit: (part: Partial<Segment>) => void
+export default function Transform({ g, i, frame, onCommit, size: [W, H] }: {
+  g: Segment; i: number; frame: RefObject<HTMLDivElement>; onCommit: (part: Partial<Segment>) => void; size: [number, number]
 }) {
   const live = useLive()
   const [locked, setLocked] = useState(false)
@@ -24,8 +24,8 @@ export default function Transform({ g, i, frame, onCommit }: {
     if (locked || e.button) return
     e.currentTarget.setPointerCapture(e.pointerId)
     const r = frame.current!.getBoundingClientRect()
-    const cx = r.left + r.width / 2 + (x / 1080) * r.width, cy = r.top + r.height / 2 + (y / 1920) * r.height
-    drag.current = { mode, x0: e.clientX, y0: e.clientY, v: { x, y, scale, k: 1080 / r.width }, cx, cy, d0: Math.hypot(e.clientX - cx, e.clientY - cy) || 1 }
+    const cx = r.left + r.width / 2 + (x / W) * r.width, cy = r.top + r.height / 2 + (y / H) * r.height
+    drag.current = { mode, x0: e.clientX, y0: e.clientY, v: { x, y, scale, k: W / r.width }, cx, cy, d0: Math.hypot(e.clientX - cx, e.clientY - cy) || 1 }
   }
   const move = (e: React.PointerEvent) => {
     const d = drag.current
@@ -48,7 +48,7 @@ export default function Transform({ g, i, frame, onCommit }: {
 
   return (
     <div className={`xf ${locked ? 'locked' : ''}`} onClick={(e) => e.stopPropagation()}
-      style={{ left: `${50 + (x / 1080) * 100}%`, top: `${50 + (y / 1920) * 100}%`, width: `${scale * 100}%`, height: `${scale * 100}%`, transform: `translate(-50%, -50%) rotate(${rot}deg)` }}>
+      style={{ left: `${50 + (x / W) * 100}%`, top: `${50 + (y / H) * 100}%`, width: `${scale * 100}%`, height: `${scale * 100}%`, transform: `translate(-50%, -50%) rotate(${rot}deg)` }}>
       <div className="xf-body" onPointerDown={start('move')} onPointerMove={move} onPointerUp={end} />
       {!locked && HANDLES.map((h) => (
         <i key={h} className={`xf-h xf-${h}`} onPointerDown={start('scale')} onPointerMove={move} onPointerUp={end} aria-hidden />

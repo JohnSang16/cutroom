@@ -57,6 +57,13 @@ assert render.color_chain({}) == "" and render.color_chain({"saturation": 5, "te
 import caption_track
 ws = [{"w": w, "s": i, "e": i + 0.5, "kept": True} for i, w in enumerate(["so", "um,", "yes"])]
 assert [t for g in caption_track.word_cues(ws, [{"s": 0, "e": 9, "zoom": 1}], 3, drop_fillers=True) for t, *_ in g] == ["so", "yes"]
+assert render.seq_settings({}) == render.SEQ_DEFAULT
+assert render.clean_seq({"w": 1919, "h": 100, "fps": 29.9, "sample_rate": 1}) == {**render.SEQ_DEFAULT, "w": 1920, "h": 240, "fps": 29.97, "sample_rate": 48000}
+assert pl.apply_patch(q := {"sequence_settings": None}, {"sequence_settings": {"w": 1080, "h": 1080}}) and q["sequence_settings"]["h"] == 1080
+assert not pl.apply_patch(q, {"sequence_settings": {"h": 1080}})
+assert render.clean_seq({"punch_ins": False})["punch_ins"] is False and render.seq_settings({})["scale"] == 1.0
+q2 = {"segments": [{"s": 0, "e": 1, "zoom": 1.12}]}
+assert pl.apply_patch(q2, {"sequence_settings": {"punch_ins": False}}) and q2["segments"][0]["zoom"] == 1.0
 print("xform ok")
 
 # titles: nudge/animation/behind kept only when set, one behind at a time

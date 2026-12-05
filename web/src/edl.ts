@@ -1,4 +1,4 @@
-import type { Keyword, Project, Segment, Word } from './api'
+import type { Keyword, Project, SeqSettings, Segment, Word } from './api'
 
 export interface OutSeg extends Segment { os: number; oe: number }
 export interface OutWord extends Word { os: number; oe: number }
@@ -123,3 +123,9 @@ export function fmtTC(t: number, fps = 30) {
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 export const fmtBytes = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(b < 1e7 ? 1 : 0)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`)
+
+export const SEQ_DEFAULT: Required<SeqSettings> = { w: 1080, h: 1920, fps: 30, sample_rate: 48000, scale: 1, x: 0, y: 0, punch_ins: true }
+/** the active sequence's frame and rates, defaults when unset */
+export const seqSettings = (p: Project): Required<SeqSettings> => ({ ...SEQ_DEFAULT, ...(p.sequence_settings ?? {}) })
+const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a)
+export const aspect = (w: number, h: number) => { const g = gcd(w, h) || 1; return `${w / g}:${h / g}` }

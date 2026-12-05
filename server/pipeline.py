@@ -440,6 +440,14 @@ def run_render(pid):
 def apply_patch(p, patch):
     """Merge an allowed partial project.json into p. Returns True if a re-render is needed."""
     render_needed = False
+    if isinstance(patch.get("sequence_settings"), dict):
+        ss = render.clean_seq({**render.seq_settings(p), **patch["sequence_settings"]})
+        if ss != render.seq_settings(p):
+            p["sequence_settings"] = ss
+            if not ss["punch_ins"]:  # punch ins off: every clip back to the plain fill
+                for g in p["segments"]:
+                    g["zoom"] = 1.0
+            render_needed = True
     if isinstance(patch.get("notes"), list):  # notes alone never re-render
         p["notes"] = [n for n in (clean_note(x) for x in patch["notes"]) if n]
     vid = patch.get("approved_variant")
@@ -1115,7 +1123,8 @@ def run_export(pid, e):
     dur = (min(rng[1], p_dur(src)) - rng[0]) if rng else p_dur(src)
     try:
         render.run_ffmpeg(render.export_args(src, out, pr, st.get("fit"), st.get("quality", "balanced"),
-                                             st.get("fps") if st.get("fps") != 30 else None, rng, p["render"].get("faces")),
+                                             st.get("fps") if st.get("fps") != 30 else None, rng, p["render"].get("faces"),
+                                             (render.seq_settings(p)["w"], render.seq_settings(p)["h"])),
                           dur, lambda f: set_export(pid, e["id"], progress=round(f, 3)), job)
     except render.Cancelled:
         out.unlink(missing_ok=True)
@@ -1215,7 +1224,7 @@ def caption_file(p, fmt):
 # ---------- sequences: alternate cuts of the same take. top-level EDL = the active one ----------
 
 EDL = ("words", "segments", "titles", "captions", "music", "sfx", "broll", "cover", "hook", "style_sheet", "structure",
-       "approved_variant", "audio", "edit_type")
+       "approved_variant", "audio", "edit_type", "sequence_settings")
 
 
 def edl(p):
@@ -1392,7 +1401,7 @@ UNDO_CAP = 50
 LABELS = {"approved_variant": "hook pick", "words": "cut words", "segments": "layout", "titles": "titles",
           "captions": "captions", "style_sheet": "style", "music": "music", "sfx": "sound effects", "broll": "b-roll",
           "cover": "cover", "hook": "hook", "structure": "structure", "audio": "clean voice",
-          "edit_type": "edit type"}
+          "edit_type": "edit type", "sequence_settings": "sequence settings"}
 
 
 def history(p):

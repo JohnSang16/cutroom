@@ -4,6 +4,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -15,6 +16,9 @@ import face as face_
 import voice
 
 W, H, FPS = 1080, 1920, 30
+SR = 48000  # audio sample rate
+SEQ_DEFAULT = {"w": 1080, "h": 1920, "fps": 30, "sample_rate": 48000, "scale": 1.0, "x": 0.0, "y": 0.0, "punch_ins": True}
+FPS_OK, SR_OK = (24, 25, 29.97, 30, 60), (44100, 48000)
 FONT = "/System/Library/Fonts/HelveticaNeue.ttc"  # index 1 = Bold
 SAFE_W = int(W * 0.8)   # caption box max width
 SAFE_CX = int(W * 0.46)  # nudged left to clear the like/comment/share column
@@ -62,7 +66,7 @@ def font(size, style=None):
 HIGHLIGHT = "#ffd400"  # active word color default (captions.highlight)
 
 
-def caption_style(cap, y, cx=SAFE_CX):
+def caption_style(cap, y, cx=None):
     """captions dict -> caption_track style. active_word off renders the same track without a highlight."""
     st = CAPTION_STYLES.get(cap.get("style")) or CAPTION_STYLES["bold"]
     hl = str(cap.get("highlight") or HIGHLIGHT)
@@ -70,7 +74,7 @@ def caption_style(cap, y, cx=SAFE_CX):
     return {"font": file or FONT, "index": 0 if file or cap.get("style") == "regular" else 1, "var": st["var"] if file else None,
             "size": st["size"], "stroke": st["stroke"], "stroke_color": "#000000", "shadow": st["shadow"], "color": "#ffffff",
             "hl": (hl if re.fullmatch(r"#[0-9a-fA-F]{6}", hl) else HIGHLIGHT) if cap.get("active_word") else None,
-            "upper": not st["lower"], "y": y, "cx": cx, "max_w": SAFE_W / W,
+            "upper": not st["lower"], "y": y, "cx": SAFE_CX if cx is None else cx, "max_w": SAFE_W / W,
             "anim": cap.get("animation") if cap.get("animation") in caption_track.ANIMATIONS else "pop"}
 
 
@@ -323,7 +327,60 @@ def run_ffmpeg(args, dur, progress=None, job=None):
             raise RuntimeError("ffmpeg failed: " + err.read().decode(errors="replace").strip()[-1500:])
 
 
-def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, sfx_files: dict | None = None,
+def seq_settings(p):
+    """A project's sequence settings, cleaned (see clean_seq)."""
+    return clean_seq(p.get("sequence_settings") or {})
+
+
+def clean_seq(d):
+    """A sequence settings dict cleaned: even w/h 240..4096, fps and sample rate from the allowed lists."""
+    s = {**SEQ_DEFAULT, **d}
+    even = lambda v, d: max(240, min(4096, round(num(v, d) / 2) * 2))
+    fps = num(s["fps"], 30)
+    return {"w": even(s["w"], 1080), "h": even(s["h"], 1920), "fps": min(FPS_OK, key=lambda f: abs(f - fps)),
+            "sample_rate": int(s["sample_rate"]) if num(s["sample_rate"]) in SR_OK else 48000,
+            "scale": min(max(num(s["scale"], 1.0), 0.1), 4.0), "x": num(s["x"]), "y": num(s["y"]), "punch_ins": s["punch_ins"] is not False}
+
+
+_frame_gate = threading.Condition()
+_frame_users = [None, 0]  # (settings key, renders using it)
+
+
+def render(p: dict, *args, **kw):
+    """_render with the frame globals (W, H, FPS, SR, card and title positions) set from p's sequence settings.
+    ponytail: module globals, so renders with different settings take turns; same settings (hook variants) run together.
+    A non 9:16 frame draws every segment full frame and skips behind the speaker titles (the split cards and the giant
+    word are laid out for 9:16); those titles fall back to headlines."""
+    global W, H, FPS, SR, SAFE_W, SAFE_CX, TOP_CARD, BOT_CARD, CAP_Y_SPLIT, HEAD_Y, TEXT_Y
+    ss = seq_settings(p)
+    key = tuple(ss.values())
+    with _frame_gate:
+        _frame_gate.wait_for(lambda: _frame_users[1] == 0 or _frame_users[0] == key)
+        if _frame_users[1] == 0:
+            w, h = ss["w"], ss["h"]
+            kx, ky = w / 1080, h / 1920
+            W, H, FPS, SR = w, h, ss["fps"], ss["sample_rate"]
+            SAFE_W, SAFE_CX = int(W * 0.8), int(W * 0.46)
+            TOP_CARD = tuple(round(v * k) // 2 * 2 for v, k in zip((40, 250, 1000, 790), (kx, ky, kx, ky)))
+            BOT_CARD = tuple(round(v * k) // 2 * 2 for v, k in zip((40, 1160, 1000, 720), (kx, ky, kx, ky)))
+            CAP_Y_SPLIT = (TOP_CARD[1] + TOP_CARD[3] + BOT_CARD[1]) // 2
+            HEAD_Y, TEXT_Y = round(150 * ky), round(453 * ky)
+        _frame_users[:] = [key, _frame_users[1] + 1]
+    try:
+        if (ss["scale"], ss["x"], ss["y"], ss["punch_ins"]) != (1.0, 0.0, 0.0, True):  # sequence frame: on top of every clip
+            p = {**p, "segments": [{**g, "scale": num(g.get("scale", 1.0), 1.0) * ss["scale"], "x": num(g.get("x")) + ss["x"],
+                                    "y": num(g.get("y")) + ss["y"], **({} if ss["punch_ins"] else {"zoom": 1.0})} for g in p["segments"]]}
+        if abs(ss["w"] / ss["h"] - 9 / 16) > 0.01:
+            p = {**p, "segments": [{**g, "layout": "full"} for g in p["segments"]],
+                 "titles": [{**t, "behind": False} for t in p.get("titles") or []]}
+        return _render(p, *args, **kw)
+    finally:
+        with _frame_gate:
+            _frame_users[1] -= 1
+            _frame_gate.notify_all()
+
+
+def _render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, sfx_files: dict | None = None,
            progress=None, job=None, music_gain_db=0.0):
     """One ffmpeg pass: per-segment seeked inputs -> scale/crop/zoom -> concat -> broll -> captions -> music -> sfx.
     sfx_files: {name: path} for p.sfx. progress/job: see run_ffmpeg. music_gain_db: the track's loudness match
@@ -390,7 +447,7 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, 
                    f"[fg{k}][m{k}]alphamerge[fa{k}]", f"[bt{k}][fa{k}]overlay=0:0:enable='{en}',format=yuv420p[v{k}]"]
         if color_chain(g):
             fc.append(f"[v{k}]{color_chain(g)}[v{k}c]")
-        fc.append(f"[{k}:a]aresample=48000,aformat=channel_layouts=stereo{',' + cuts.atempo(sp) if sp != 1 else ''}[a{k}]")
+        fc.append(f"[{k}:a]aresample={SR},aformat=channel_layouts=stereo{',' + cuts.atempo(sp) if sp != 1 else ''}[a{k}]")
     args += frames
     fc.append("".join(f"[v{k}{'c' if color_chain(g) else ''}][a{k}]" for k, g in enumerate(segs)) + f"concat=n={n}:v=1:a=1[vc][ac]")
     v, idx = "vc", n + nf
@@ -494,7 +551,7 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, 
     m = p.get("music") or {}
     if music_file:
         args += ["-stream_loop", "-1", "-ss", f"{max(0.0, float(m.get('start') or 0)):.3f}", "-i", str(music_file)]  # music.start = song section
-        fc.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,volume={float(m.get("volume", 0.25)):.3f}"
+        fc.append(f"[{idx}:a]aresample={SR},aformat=channel_layouts=stereo,volume={float(m.get("volume", 0.25)):.3f}"
                   + (f",volume={music_gain_db:.2f}dB" if music_gain_db else "") + "[mv]")
         if m.get("duck", True):
             fc.append(f"[{a}]asplit=2[voice][side]")
@@ -510,14 +567,14 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, 
     for k, (x, f) in enumerate(fx):
         ms = round(float(x["at"]) * 1000)
         args += ["-i", str(f)]
-        fc.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,volume={float(x.get('gain_db', -14)):.1f}dB,adelay={ms}:all=1[sx{k}]")
+        fc.append(f"[{idx}:a]aresample={SR},aformat=channel_layouts=stereo,volume={float(x.get('gain_db', -14)):.1f}dB,adelay={ms}:all=1[sx{k}]")
         idx += 1
     if fx:
         fc.append(f"[{a}]" + "".join(f"[sx{k}]" for k in range(len(fx))) + f"amix=inputs={len(fx) + 1}:duration=first:normalize=0[asx]")
         a = "asx"
 
     # ig plays reels near -14 LUFS, -1 dBTP (docs/editing-research.md). loudnorm upsamples to 192k, back to 48k for aac
-    fc.append(f"[{a}]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[aout]")
+    fc.append(f"[{a}]loudnorm=I=-14:TP=-1.5:LRA=11,aresample={SR}[aout]")
     a = "aout"
     args += ["-filter_complex", ";".join(fc), "-map", f"[{v}]", "-map", f"[{a}]", "-t", f"{total:.3f}",
              "-c:v", "h264_videotoolbox", "-b:v", "8M", "-pix_fmt", "yuv420p", "-r", str(FPS),
@@ -692,7 +749,7 @@ def video_mbps(key, codec, w, h, quality):
     return round(H264_MBPS[quality] * (w * h / (W * H)) ** 0.75 * (0.6 if codec == "hevc" else 1), 1)
 
 
-def export_args(src: Path, out: Path, pr: dict, fit_, quality, fps, rng, faces=None):
+def export_args(src: Path, out: Path, pr: dict, fit_, quality, fps, rng, faces=None, master=(1080, 1920)):
     """ffmpeg args for one export of the master src. rng = (s, e) in output seconds or None.
     fit_ face: a crop that moves per segment to keep the face in frame. faces = render()'s [[out_t, box|None]];
     a segment without a box (or no faces at all) gets the plain center crop."""
@@ -704,6 +761,7 @@ def export_args(src: Path, out: Path, pr: dict, fit_, quality, fps, rng, faces=N
     if pr["codec"] == "aac":
         return args + ["-vn", "-c:a", "aac", "-b:a", ak, "-movflags", "+faststart", str(out)]
     w, h = pr["w"], pr["h"]
+    W, H = master  # the master's frame (sequence settings), not the render globals
     rate = f",fps={fps}" if fps else ""
     if w * H == h * W:  # same aspect as the master: plain scale
         vf = f"scale={w}:{h}:flags=lanczos,setsar=1{rate}"

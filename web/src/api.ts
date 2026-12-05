@@ -6,6 +6,7 @@ export interface Step { key: string; label: string; state?: 'done' | 'active' | 
 export interface Word { i: number; w: string; s: number; e: number; kept: boolean; reason: Reason | null }
 export type ClipFit = 'fill' | 'fit'
 /** clip transform (v3): x/y px offset from center, scale 1 = fill, rotation deg, opacity 0..1 */
+export interface SeqSettings { w: number; h: number; fps: number; sample_rate: number; scale?: number; x?: number; y?: number; punch_ins?: boolean }
 export interface Segment { s: number; e: number; zoom: number; layout?: 'full' | 'split'; title?: string; x?: number; y?: number; scale?: number; rotation?: number; opacity?: number; fit?: ClipFit; speed?: number; saturation?: number; temperature?: number }
 export type CaptionAnim = 'none' | 'pop' | 'bounce' | 'fade' | 'karaoke' | 'typewriter' | 'squeeze' | 'stretch' | 'flicker' | 'rise' | 'blur'
 export interface Title { at: number; dur: number; text: string; behind?: boolean; x?: number; y?: number; animation?: CaptionAnim }
@@ -68,6 +69,7 @@ export interface Project {
   render_progress?: number | null
   sequences?: Sequence[]
   active_sequence?: string
+  sequence_settings?: SeqSettings | null
   can_undo?: boolean
   can_redo?: boolean
   undo_label?: string | null

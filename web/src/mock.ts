@@ -74,7 +74,7 @@ export function segmentsFrom(words: Word[]): Segment[] {
     prevE = w.e
   }
   if (cur) segs.push(cur)
-  return segs.map((g, i) => ({ ...g, zoom: i % 2 ? 1.12 : 1, layout: i % 4 === 3 ? 'split' : 'full' }))
+  return segs.map((g, i) => ({ ...g, zoom: 1, layout: i % 4 === 3 ? 'split' : 'full' }))
 }
 
 const KEYWORD_LIST: [string, string | false][] = [
@@ -170,8 +170,8 @@ type Mock = Project & {
 const store = new Map<string, Mock>()
 const RENDER_MS = 3500
 
-const EDL = ['words', 'segments', 'titles', 'captions', 'music', 'audio', 'sfx', 'broll', 'cover', 'hook', 'style_sheet', 'keywords', 'approved_variant', 'edit_type'] as const
-const LABELS: Record<string, string> = { audio: 'clean voice', words: 'cut words', segments: 'clips', captions: 'captions', music: 'music', sfx: 'sound effects', broll: 'b-roll', cover: 'cover', style_sheet: 'style', titles: 'titles', edit_type: 'edit type' }
+const EDL = ['words', 'segments', 'titles', 'captions', 'music', 'audio', 'sfx', 'broll', 'cover', 'hook', 'style_sheet', 'keywords', 'approved_variant', 'edit_type', 'sequence_settings'] as const
+const LABELS: Record<string, string> = { audio: 'clean voice', words: 'cut words', segments: 'clips', captions: 'captions', music: 'music', sfx: 'sound effects', broll: 'b-roll', cover: 'cover', style_sheet: 'style', titles: 'titles', edit_type: 'edit type', sequence_settings: 'sequence settings' }
 const snap = (p: Project, render = false): Snap =>
   JSON.parse(JSON.stringify(Object.fromEntries([...EDL, ...(render ? ['render'] : [])].map((k) => [k, p[k as keyof Project]]))))
 
@@ -513,6 +513,7 @@ export async function mockHandle(method: string, path: string, body: unknown): P
     if (sheet) { p.style_sheet = sheet.name; p.captions = { ...p.captions, ...sheet.knobs } }
     Object.assign(p, b)
     if (b.words) { p.segments = segmentsFrom(p.words); p.keywords = keywordsFor(p) }
+    if (b.sequence_settings?.punch_ins === false) p.segments = p.segments.map((g) => ({ ...g, zoom: 1 }))
     if (sheet || Object.keys(b).some((k) => k !== 'name' && k !== 'notes')) startRender(p)
     return clone(p)
   }

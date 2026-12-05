@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AudioLines, ChevronDown, Film, Image, Music, RotateCcw, Scan, Square, Type, Volume2, X } from 'lucide-react'
 import { brollUrl, coverUrl, type CaptionAnim, type CleanVoice, type Segment, type Title } from './api'
-import { cap, fmt, fmtTC, type Cue } from './edl'
+import { cap, fmt, fmtTC, seqSettings, type Cue } from './edl'
+import { openSeqSettings } from './SeqSettings'
 import type { PanelProps, Selection } from './Editor'
 import { setLive, type LiveKey } from './live'
 import EditPanel from './tools/EditPanel'
@@ -95,7 +96,7 @@ export const KEYS: [string, [string, string[]][]][] = [
     ['Step one frame', ['←', '→']], ['Step one second', ['⇧', '← →']], ['Safe zones', ['G']]]],
   ['Edit', [['Undo', ['⌘', 'Z']], ['Redo', ['⇧', '⌘', 'Z']], ['Cut or keep a word', ['Click']], ['Cut a range of words', ['⇧', 'Click']],
     ['Seek to a word', ['⌘', 'Click']], ['Remove selected sound effect', ['Delete']], ['Clear selection', ['Esc']]]],
-  ['Timeline', [['Selection tool', ['V']], ['Blade tool', ['B']], ['Mark in', ['I']], ['Mark out', ['O']], ['Fullscreen', ['⇧', '⌘', 'F']], ['Maximize panel', ['`']], ['Pin a note at the playhead', ['N']], ['Pin a note on a track', ['⌥', 'Click']], ['Zoom', ['⌘', 'Scroll']]]],
+  ['Timeline', [['Selection tool', ['V']], ['Blade tool', ['B']], ['Mark in', ['I']], ['Mark out', ['O']], ['Fullscreen', ['⇧', '⌘', 'F']], ['Sequence settings', ['⇧', '⌘', '9']], ['Maximize panel', ['`']], ['Pin a note at the playhead', ['N']], ['Pin a note on a track', ['⌥', 'Click']], ['Zoom', ['⌘', 'Scroll']]]],
   ['Help', [['Show shortcuts', ['?']]]],
 ]
 const SHOWN = ['Play or pause', 'Pause', 'Back 5 seconds', 'Step one frame', 'Mark in', 'Mark out', 'Selection tool', 'Blade tool', 'Undo', 'Clear selection', 'Pin a note at the playhead', 'Fullscreen']
@@ -320,9 +321,9 @@ export default function Inspector(props: Props) {
               ))}
               <span className="meta-s">Press ? for all of them.</span>
             </div>
-            <Group name="Sequence">
-              <Row k="Frame size"><span className="pv-t">1080 x 1920</span></Row>
-              <Row k="Frame rate"><span className="pv-t">{p.source?.fps ?? 30} fps</span></Row>
+            <Group name="Sequence" right={<button className="pill ghost sm" onClick={openSeqSettings}>Settings</button>}>
+              <Row k="Frame size"><span className="pv-t">{seqSettings(p).w} x {seqSettings(p).h}</span></Row>
+              <Row k="Frame rate"><span className="pv-t">{seqSettings(p).fps} fps</span></Row>
               <Row k="Duration"><span className="tc pv-t">{fmtTC(segs.at(-1)?.oe ?? 0)}</span></Row>
               <Row k="Source"><span className="pv-t"><Film size={12} strokeWidth={1.5} />{p.source ? `${p.source.width} x ${p.source.height}` : 'none'}</span></Row>
               <Row k="Clips"><span className="pv-t">{segs.length}, {segs.filter((x) => x.zoom > 1).length} punch ins</span></Row>

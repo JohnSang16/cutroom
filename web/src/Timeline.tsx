@@ -4,6 +4,7 @@ import { api, brollUrl, coverUrl, type Note, type NoteTrack, type Project } from
 import { cap, fmtShort, fmtTC, seqName, type Cue, type OutWord } from './edl'
 import type { InOut, PanelProps, Selection } from './Editor'
 import CoverPanel from './tools/CoverPanel'
+import { openSeqSettings } from './SeqSettings'
 
 interface Props extends PanelProps {
   ow: OutWord[]; cues: Cue[]; duration: number; sel: Selection; select: (s: Selection) => void; hidden?: boolean; inOut: InOut
@@ -341,6 +342,8 @@ function SeqMenu({ p, run, onClose }: Props & { onClose: () => void }) {
   const go = (f: () => Promise<Project>) => { onClose(); run(f) }
   return (
     <div ref={ref} className="seq-menu" role="menu" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') onClose() }}>
+      <button role="menuitem" className="seq-set" onClick={() => { onClose(); openSeqSettings() }}>Sequence settings…<kbd>⇧⌘9</kbd></button>
+      <i className="menu-sep" />
       {seqs.map((s) => (
         <div key={s.id} className={`seq-row ${s.id === p.active_sequence ? 'is-on' : ''}`}>
           <span className="seq-mark">{s.id === p.active_sequence && <Check size={12} strokeWidth={2} />}</span>

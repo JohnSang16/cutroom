@@ -9,7 +9,7 @@ MERGE = 0.15        # padded gaps under this are merged
 PAUSE = 0.35        # a gap longer than this is a pause (trimmed out of the cut)
 RETAKE_WINDOW = 15.0
 SEG_MAX = 3.0       # ~3s per zoom beat
-ZOOMS = (1.0, 1.12)
+ZOOMS = (1.0, 1.0)  # no automatic alternating punch in: 100% = the take fills the frame. punch ins come from the edit type pass
 
 
 def norm(w):
@@ -150,7 +150,7 @@ def build_segments(words, dur=None):
 
 
 def assign_zoom(segs):
-    """Split long segments into ~3s beats and alternate 1.0 / 1.12 per beat of output time."""
+    """Split long segments into ~3s beats, zoom from ZOOMS alternating per beat of output time."""
     out = []
     for g in segs:
         s = g["s"]
@@ -274,10 +274,10 @@ if __name__ == "__main__":
     assert to_out(ws[1]["s"] + 0.15, segs) is None
     assert abs(to_src(to_out(ws[2]["s"], segs), segs) - ws[2]["s"]) < 1e-6
 
-    # zoom alternates every ~3s
+    # long runs split into ~3s beats, all at 100% (no auto punch in at the cut stage)
     ws = mark_cuts(mk(" ".join(f"w{k}" for k in range(40))))
     z = [g["zoom"] for g in build_segments(ws)]
-    assert 1.12 in z and z[0] == 1.0, z
+    assert len(z) > 1 and set(z) == {1.0}, z
 
     # cues: <=3 words, uppercase
     ws = mark_cuts(mk("hello there my friend how are you"))

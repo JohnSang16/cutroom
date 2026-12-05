@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import { AudioLines, ChevronDown, Copy, Download, FolderOpen, Pause, Play, StepBack, StepForward, Trash2, X } from 'lucide-react'
 import { api, captionsUrl, coverUrl, MOCK, toast, type ExportPreset, type ExportRecord, type Fit, type Quality } from './api'
-import { cap, fmtBytes, fmtTC, seqName } from './edl'
+import { cap, fmtBytes, fmtTC, seqName, seqSettings } from './edl'
 import type { InOut, PanelProps } from './Editor'
 import type { Media } from './Player'
 import { Scrub } from './Player'
@@ -177,7 +177,7 @@ export default function ExportPage(props: Props) {
         <div className="exp-sum">
           <dl>
             <dt>Source</dt>
-            <dd><b>{seqName(p)}</b>1080 x 1920, {p.source?.fps ?? 30} fps, {fmtTC(length)}, v{r.version}<br />AAC, 48 kHz, stereo</dd>
+            <dd><b>{seqName(p)}</b>{seqSettings(p).w} x {seqSettings(p).h}, {seqSettings(p).fps} fps, {fmtTC(length)}, v{r.version}<br />AAC, {seqSettings(p).sample_rate / 1000} kHz, stereo</dd>
           </dl>
           <dl>
             <dt>Output</dt>
