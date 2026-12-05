@@ -318,7 +318,7 @@ function SeqMenu({ p, run, onClose }: Props & { onClose: () => void }) {
               onBlur={(e) => { const v = e.target.value.trim(); setEditing(null); if (v && v !== s.name) run(() => api.seqRename(p.id, s.id, v)) }}
               onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.stopPropagation(); setEditing(null) } }} />
           ) : (
-            <button role="menuitem" className="seq-name" onClick={() => (s.id === p.active_sequence ? onClose() : go(() => api.seqActivate(p.id, s.id)))}>{s.name}</button>
+            <button role="menuitem" className="seq-name" title="Double-click to rename" onDoubleClick={() => setEditing(s.id)} onClick={() => (s.id === p.active_sequence ? onClose() : go(() => api.seqActivate(p.id, s.id)))}>{s.name}</button>
           )}
           <button className="ib xs" aria-label={`Rename ${s.name}`} title="Rename" onClick={() => setEditing(s.id)}><Pencil size={12} strokeWidth={1.5} /></button>
           <button className="ib xs" aria-label={`Delete ${s.name}`} title={seqs.length > 1 ? 'Delete' : 'Can’t delete the only sequence'} disabled={seqs.length < 2}
