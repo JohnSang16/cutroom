@@ -360,7 +360,10 @@ def run_render(pid):
     tmp = d / "out.tmp.mp4"
     fx_files = {x["name"]: SFX / x["file"] for x in reversed(sfx_items())}
     try:
-        faces = render.render(p, d, DATA, music_file, tmp, fx_files, lambda f: update(pid, lambda p: p.update(render_progress=round(f, 3))), job)
+        mg = music_gain(d / p["source"]["file"], music_file, float((p.get("music") or {}).get("start") or 0),
+                        cuts.out_duration(p["segments"]) if p["segments"] else None)
+        faces = render.render(p, d, DATA, music_file, tmp, fx_files, lambda f: update(pid, lambda p: p.update(render_progress=round(f, 3))), job,
+                              music_gain_db=mg)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
@@ -389,7 +392,7 @@ def run_render(pid):
         else:
             vt = d / f"variant_{x['id']}.tmp.mp4"
             try:
-                render.render({**p, **hook_edit(p, x["id"])}, d, DATA, music_file, vt, fx_files, job=job)
+                render.render({**p, **hook_edit(p, x["id"])}, d, DATA, music_file, vt, fx_files, job=job, music_gain_db=mg)
             except BaseException:
                 vt.unlink(missing_ok=True)
                 raise
@@ -822,6 +825,48 @@ def sfx_catalog(items=None):
         for name, (key, _, _) in todo.items():
             out.setdefault(name, store[key])  # same name in two folders: the first one wins, like the render's lookup
         return out
+
+
+MUSIC_UNDER = 16.0  # music.volume 0.25 puts the track this far under the voice before the duck (about 21 dB after it)
+
+
+def integrated(path, ss=0.0, t=None):
+    """Integrated loudness (LUFS) of a file (or its [ss, ss + t] section), cached in data/cache/lufs.json by
+    (path, size, mtime, section). None if silent."""
+    path = Path(path)
+    st = path.stat()
+    key, cf = f"{path.resolve()}|{st.st_size}|{int(st.st_mtime)}|{ss:.1f}|{t and round(t, 1)}", DATA / "cache" / "lufs.json"
+    with _cat_lock:
+        try:
+            store = json.loads(cf.read_text()) if cf.exists() else {}
+        except json.JSONDecodeError:
+            store = {}
+        if key in store:
+            return store[key]
+    sec = (["-ss", f"{ss:.3f}"] if ss else []) + (["-t", f"{t:.3f}"] if t else [])
+    r = subprocess.run([render.FFMPEG, "-nostats", *sec, "-i", str(path), "-vn", "-af", "ebur128", "-f", "null", "-"],
+                       capture_output=True, text=True, timeout=600)
+    m = re.findall(r"I:\s+(-?[\d.]+) LUFS", r.stderr)
+    v = float(m[-1]) if m and float(m[-1]) > -69 else None
+    with _cat_lock:
+        store = json.loads(cf.read_text()) if cf.exists() else {}
+        store[key] = v
+        cf.parent.mkdir(parents=True, exist_ok=True)
+        cf.write_text(json.dumps(store))
+    return v
+
+
+def music_gain(src, music_file, start=0.0, dur=None):
+    """dB on top of music.volume so a track sits at the same place under this voice whatever its mastering:
+    at volume 0.25 the music is MUSIC_UNDER dB under the voice before ducking. Measures the section that plays
+    (music.start for the reel's length; a quiet intro would otherwise get pushed up). 0 when either can't be measured."""
+    try:
+        v, m = integrated(src), integrated(music_file, start, dur) if music_file else None
+    except (OSError, subprocess.TimeoutExpired):
+        return 0.0
+    if v is None or m is None:
+        return 0.0
+    return round(min(20.0, max(-20.0, v - MUSIC_UNDER - m - 20 * numpy.log10(0.25))), 2)
 
 
 def voice_lufs(src):

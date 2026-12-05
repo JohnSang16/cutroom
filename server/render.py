@@ -306,9 +306,10 @@ def run_ffmpeg(args, dur, progress=None, job=None):
 
 
 def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, sfx_files: dict | None = None,
-           progress=None, job=None):
+           progress=None, job=None, music_gain_db=0.0):
     """One ffmpeg pass: per-segment seeked inputs -> scale/crop/zoom -> concat -> broll -> captions -> music -> sfx.
-    sfx_files: {name: path} for p.sfx. progress/job: see run_ffmpeg."""
+    sfx_files: {name: path} for p.sfx. progress/job: see run_ffmpeg. music_gain_db: the track's loudness match
+    (pipeline.music_gain), applied with music.volume."""
     src = pdir / p["source"]["file"]
     segs = p["segments"]
     if not segs:
@@ -458,7 +459,8 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, 
     m = p.get("music") or {}
     if music_file:
         args += ["-stream_loop", "-1", "-ss", f"{max(0.0, float(m.get('start') or 0)):.3f}", "-i", str(music_file)]  # music.start = song section
-        fc.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,volume={float(m.get("volume", 0.25)):.3f}[mv]")
+        fc.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,volume={float(m.get("volume", 0.25)):.3f}"
+                  + (f",volume={music_gain_db:.2f}dB" if music_gain_db else "") + "[mv]")
         if m.get("duck", True):
             fc.append(f"[{a}]asplit=2[voice][side]")
             fc.append("[mv][side]sidechaincompress=threshold=0.05:ratio=4:attack=20:release=400[md]")
