@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 import chat
 import face
+import fsapi
 import pipeline as pl
 import render
 import sfx_seed
@@ -59,23 +60,94 @@ def list_projects():
 
 
 @app.post("/api/projects")
-def create_project(file: UploadFile = File(...), name: str = Form(None), script_slug: str = Form(None)):
-    ext = Path(file.filename or "").suffix.lower() or ".mp4"
+async def create_project(request: Request):
+    """multipart upload (`file`), or JSON {"path": "<local file inside home>"} read in place (cloud files are copied)."""
+    if request.headers.get("content-type", "").startswith("application/json"):
+        body = await request.json()
+        return create_from_path(body.get("path"), body.get("name"), body.get("script_slug"))
+    form = await request.form()
+    up = form.get("file")
+    if not up or not hasattr(up, "filename"):
+        raise HTTPException(400, "file or path required")
+    ext = Path(up.filename or "").suffix.lower() or ".mp4"
     if not re.fullmatch(r"\.\w{1,5}", ext):
         raise HTTPException(400, "bad file extension")
+    p = new_project(form.get("name") or Path(up.filename or "").stem, ext, form.get("script_slug"))
+    with open(pl.pdir(p["id"]) / f"raw{ext}", "wb") as f:
+        shutil.copyfileobj(up.file, f)
+    return start_project(p)
+
+
+def new_project(name, ext, script_slug):
     if script_slug:
         try:
             pl.load_script(script_slug)
         except FileNotFoundError:
             raise HTTPException(400, "unknown script_slug")
-    p = pl.new_project(name or Path(file.filename or "").stem, ext)
-    with open(pl.pdir(p["id"]) / f"raw{ext}", "wb") as f:
-        shutil.copyfileobj(file.file, f)
+    p = pl.new_project(name, ext)
     if script_slug:
         pl.update(p["id"], lambda p: p.update(script_slug=script_slug))
+    return p
+
+
+def start_project(p):
     p = pl.set_step(p["id"], "copy")
     pl.submit(p["id"], "full")
     return p
+
+
+def create_from_path(path, name=None, script_slug=None):
+    try:
+        src = fsapi.inside_home(path) if path else None
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    if not src or not src.is_file():
+        raise HTTPException(400, "path must be a file inside your home folder")
+    if src.suffix.lower() not in pl.VIDEO_EXT:
+        raise HTTPException(400, "video files only (mp4, mov, m4v, webm, mkv)")
+    p = new_project(name or src.stem, src.suffix.lower(), script_slug)
+    raw = pl.pdir(p["id"]) / f"raw{src.suffix.lower()}"
+    cloud = fsapi.HOME / "Library" / "CloudStorage"
+    if cloud not in src.parents:  # local file: read in place, the project holds a symlink (delete removes only the link)
+        raw.symlink_to(src)
+        return start_project(p)
+    p = pl.set_step(p["id"], "copy")  # cloud files can be evicted, so copy them, off the request thread
+
+    def copy():
+        try:
+            shutil.copyfile(src, raw)
+            pl.submit(p["id"], "full")
+        except Exception as e:
+            pl.update(p["id"], lambda p: p.update(status="error", error=f"copy failed: {e}"))
+    threading.Thread(target=copy, daemon=True).start()
+    return p
+
+
+# ---------- import page: local file browser (server/fsapi.py) ----------
+
+@app.get("/api/fs/places")
+def fs_places():
+    return fsapi.places()
+
+
+@app.get("/api/fs/list")
+def fs_list(path: str = None):
+    try:
+        return fsapi.listing(path)
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    except (FileNotFoundError, NotADirectoryError):
+        raise HTTPException(404, "folder not found")
+
+
+@app.get("/api/fs/thumb")
+def fs_thumb(path: str):
+    try:
+        return FileResponse(fsapi.thumb(path), media_type="image/jpeg", headers={"Cache-Control": "max-age=86400"})
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        raise HTTPException(404, "no thumbnail")
 
 
 @app.get("/api/projects/{pid}")
