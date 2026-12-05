@@ -50,7 +50,8 @@ interface Props {
   setInOut: (v: InOut) => void
 }
 
-const FITS = [{ v: 1, label: 'Fit' }, { v: 0.75, label: '75%' }, { v: 0.5, label: '50%' }]
+const FITS = [{ v: 0.5, label: '50%' }, { v: 0.75, label: '75%' }, { v: 1, label: 'Fit' }, { v: 1.5, label: '150%' }, { v: 2, label: '200%' }, { v: 3, label: '300%' }]
+const clampFit = (v: number) => Math.round(Math.min(4, Math.max(0.25, v)) * 100) / 100
 const ic = { size: 15, strokeWidth: 1.5 }
 
 export default function Player({ p, media, time, playing, duration, segs, cues, onToggle, onSeek, safe, onSafe, patch, run, fs, inOut, setInOut }: Props) {
@@ -79,6 +80,19 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
   const look = seg && { transform: `translate(${((seg.x ?? 0) / 1080) * 100}%, ${((seg.y ?? 0) / 1920) * 100}%) scale(${1.12 * (seg.zoom ?? 1) * (seg.scale ?? 1)}) rotate(${seg.rotation ?? 0}deg)`,
     opacity: seg.opacity ?? 1, objectFit: seg.fit === 'fit' ? 'contain' as const : 'cover' as const }
   const stop = (e: React.MouseEvent) => e.preventDefault()
+  const stage = useRef<HTMLDivElement>(null)
+  // ctrl/cmd + wheel (and trackpad pinch) zooms the monitor, like premiere; plain wheel pans when zoomed in
+  useEffect(() => {
+    const el = stage.current
+    if (!el) return
+    const wheel = (e: WheelEvent) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); setFit((f) => clampFit(f * Math.exp(-e.deltaY / 200))) } }
+    let base = 1
+    const gs = (e: Event) => { e.preventDefault(); setFit((f) => (base = f)) }
+    const gc = (e: Event) => { e.preventDefault(); setFit(clampFit(base * (e as unknown as { scale: number }).scale)) }
+    el.addEventListener('wheel', wheel, { passive: false })
+    el.addEventListener('gesturestart', gs); el.addEventListener('gesturechange', gc)
+    return () => { el.removeEventListener('wheel', wheel); el.removeEventListener('gesturestart', gs); el.removeEventListener('gesturechange', gc) }
+  }, [])
 
   const setCover = () => patch({ cover: { ...p.cover, at: +outToSrc(time, segs).toFixed(2) } })
   const capStyle = { top: `${p.captions.position * 100}%` }
@@ -90,7 +104,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
         <Menu size={13} strokeWidth={1.5} className="muted" />
       </div>
       <Hooks p={p} patch={patch} preview={preview} setPreview={(u) => { setPreview(u); if (u) setTimeout(() => { resume.current = 0; video.current?.play()?.catch(() => {}) }, 50) }} />
-      <div className={`stage ${fs ? 'fs' : ''}`} onDoubleClick={(e) => e.currentTarget === document.fullscreenElement && document.exitFullscreen()}>
+      <div ref={stage} className={`stage ${fs ? 'fs' : ''} ${fit > 1 ? 'zoomed' : ''}`} onDoubleClick={(e) => e.currentTarget === document.fullscreenElement && document.exitFullscreen()}>
         <div ref={frame} className={`frame ${busy || p.status === 'error' ? 'is-dim' : ''}`} style={{ ['--fit' as string]: fit }}>
           {MOCK ? (
             <img className="mock-frame" src={MOCK_FRAME} alt="" style={look || undefined} />
@@ -122,6 +136,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
         <span className="tc tc-now">{fmtTC(time)}</span>
         <label className="pop pop-select">
           <select value={fit} onChange={(e) => setFit(+e.target.value)} aria-label="Monitor zoom">
+            {!FITS.some((f) => f.v === fit) && <option value={fit}>{Math.round(fit * 100)}%</option>}
             {FITS.map((f) => <option key={f.v} value={f.v}>{f.label}</option>)}
           </select>
           <ChevronDown size={13} strokeWidth={1.5} />

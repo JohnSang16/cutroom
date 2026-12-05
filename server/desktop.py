@@ -42,7 +42,7 @@ win = webview.create_window("cutroom", f"http://127.0.0.1:{PORT}/", width=1440, 
 def prefs(wv):  # wkwebview blocks element fullscreen (player button) and pinch zoom unless asked
     p = wv.configuration().preferences()
     p.setElementFullscreenEnabled_(True) if hasattr(p, "setElementFullscreenEnabled_") else p.setValue_forKey_(True, "fullScreenEnabled")
-    wv.setAllowsMagnification_(True)
+    wv.setAllowsMagnification_(False)  # pinch zooms the monitor (Player.tsx), not the whole page
 
 
 def dock_icon():  # the process is python, so swap its icon for ours

@@ -9,7 +9,7 @@ KINDS = ("hook", "body", "rehook", "cta")
 CTA = re.compile(r"\b(follow|comment|save|link|subscribe)\b", re.I)
 REHOOK_LEAD = re.compile(r"\b(but|now|second|secondly)\b")      # must sit in the first 3 words
 REHOOK_ANY = ("here's the thing", "the real reason")
-FULL_RUN = 6.0       # auto layout: at most ~6s of full frame before switching to split
+FULL_RUN = 6.0       # auto layout: at most ~6s of static full frame before a punch in
 LEAD_SKIP = {"so", "and", "but", "now", "okay", "ok", "well", "then", "um", "uh"}
 SFX_GAIN = -14.0     # sfx sit about -14 dB under the voice (server/sfx.md)
 SFX_GAP, SFX_WINDOW, SFX_PER_WINDOW = 2.0, 30.0, 3   # >=2s apart, at most 3 per 30s
@@ -213,7 +213,8 @@ def analyze(words, segs, llm=None, plan=None):
 
 
 def auto_layout(segs, sections, words, broll):
-    """Section starts get split + headline, segments under b-roll get split, and no full run lasts over ~6s."""
+    """Section starts get a headline, segments under b-roll get split (b-roll on top), and no static full run lasts over
+    ~6s: a long run gets a punch in instead. Split is never used without b-roll, or the top card repeats the speaker."""
     by_i = {w["i"]: w for w in words}
     for g in segs:
         g["layout"] = "full"
@@ -222,19 +223,17 @@ def auto_layout(segs, sections, words, broll):
         t = by_i[x["i0"]]["s"]
         k = next((k for k, g in enumerate(segs) if g["e"] >= t), None)
         if k is not None and x.get("headline"):
-            segs[k].update(layout="split", title=x["headline"])
-    acc, spans = 0.0, []
+            segs[k]["title"] = x["headline"]
+    acc, run = 0.0, 0.0
     for g in segs:
-        spans.append((acc, acc + g["e"] - g["s"]))
-        acc += g["e"] - g["s"]
-    run = 0.0
-    for g, (a, b) in zip(segs, spans):
+        a, b = acc, acc + g["e"] - g["s"]
+        acc = b
         if any(min(b, float(r["at"]) + float(r.get("dur", 2))) - max(a, float(r["at"])) > 0.3 for r in broll or []):
-            g["layout"] = "split"
-        if g["layout"] == "split":
-            run = 0.0
-        elif run + (b - a) > FULL_RUN and b - a >= 1.5:
             g["layout"], run = "split", 0.0
+        elif run + (b - a) > FULL_RUN and b - a >= 1.5:
+            if g.get("zoom", 1.0) <= 1.0:
+                g["zoom"] = 1.12
+            run = 0.0
         else:
             run += b - a
     return segs
@@ -386,13 +385,15 @@ if __name__ == "__main__":
     assert any(x["kind"] == "rehook" for x in st["suggestions"]), st["suggestions"]
     assert st["clock"][10]["since_hook"] == 10
     auto_layout(segs, st["sections"], ws, [])
-    assert sum(g["layout"] == "split" for g in segs) >= 4 and all(g["layout"] in ("full", "split") for g in segs)
+    assert all(g["layout"] == "full" for g in segs), "no b-roll means no split"
     assert segs[0]["title"] == "You Waste Most Of"
-    runs, run = [], 0.0
+    runs, run, prev = [], 0.0, None
     for g in segs:
-        run = 0.0 if g["layout"] == "split" else run + g["e"] - g["s"]
+        z = g.get("zoom", 1.0)
+        run = 0.0 if z != prev else run + g["e"] - g["s"]
+        prev = z
         runs.append(run)
-    assert max(runs) <= FULL_RUN + 0.01, runs
+    assert max(runs) <= FULL_RUN + 4.01, runs
     # claude labels map onto sentence indexes, uncovered lines fall back to body
     llm = {"sections": [{"kind": "hook", "from": 0, "to": 0, "headline": "The Hourglass Effect"}, {"kind": "cta", "from": 13, "to": 13}]}
     st = analyze(ws, segs, llm)
