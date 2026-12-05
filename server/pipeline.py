@@ -103,6 +103,24 @@ def new_project(name, ext):
     return p
 
 
+def import_settings(p, st):
+    """Import page options -> the new project's EDL defaults. Unknown keys and bad values are ignored.
+    {cut, hooks, captions: bool, clean_voice: off|light|normal|strong, mood: a music mood or "auto", language: "en" | "auto"}"""
+    import voice
+    st = st if isinstance(st, dict) else {}
+    keep = {k: bool(st[k]) for k in ("cut", "hooks", "captions") if isinstance(st.get(k), bool)}
+    if isinstance(st.get("language"), str) and re.fullmatch(r"[a-z]{2,3}", st["language"]):
+        keep["language"] = st["language"]
+    if st.get("mood") in chat.MOODS:
+        keep["mood"] = st["mood"]
+    if keep.get("captions") is False:
+        p["captions"]["enabled"] = False
+    if st.get("clean_voice") in ("off", *voice._LEVELS):
+        p["audio"]["clean_voice"] = st["clean_voice"]
+    p["import_settings"] = keep
+    return p
+
+
 def set_step(pid, key, **extra):
     keys = [k for k, _ in STEPS]
 
@@ -214,7 +232,7 @@ def probe(path):
 _model, _model_lock = None, threading.Lock()
 
 
-def transcribe(path):
+def transcribe(path, language=None):
     global _model
     with _model_lock:
         if _model is None:
@@ -225,7 +243,8 @@ def transcribe(path):
                              capture_output=True, check=True).stdout
         audio = numpy.frombuffer(pcm, numpy.float32)
         # the prompt nudges whisper to keep disfluencies instead of cleaning them up
-        segs, _ = _model.transcribe(audio, word_timestamps=True, initial_prompt="Umm, so, uh, like, hmm... let me, um, think.")
+        segs, _ = _model.transcribe(audio, word_timestamps=True, initial_prompt="Umm, so, uh, like, hmm... let me, um, think.",
+                                   language=language or None)
         words = [w for s in segs for w in (s.words or [])]
     return [{"i": k, "w": w.word.strip(), "s": round(w.start, 3), "e": round(w.end, 3)} for k, w in enumerate(words) if w.word.strip()]
 
@@ -237,21 +256,25 @@ def run_full(pid):
     meta = probe(src)
     set_step(pid, "listen", source={"file": src.name, **meta})
 
-    words = transcribe(src)
+    opts = p.get("import_settings") or {}
+    words = transcribe(src, opts.get("language"))
     for k, w in enumerate(words):
         w["i"] = k
     (d / "words.json").write_text(json.dumps(words))
     p = set_step(pid, "takes")
 
     cuts.mark_cuts(words)
+    if opts.get("cut") is False:  # import setting: keep retakes and fillers (pauses are still trimmed)
+        for w in words:
+            w["kept"], w["reason"] = True, None
     p["words"], p["segments"] = words, cuts.build_segments(words)
     plan = script_pass(p)
-    for c in plan.get("cut", []):
+    for c in plan.get("cut", []) if opts.get("cut") is not False else []:
         i = c.get("i")
         if isinstance(i, int) and 0 <= i < len(words) and words[i]["kept"]:
             words[i]["kept"] = False
             words[i]["reason"] = c.get("reason") if c.get("reason") in ("retake", "false_start") else "retake"
-    variants = detect_variants(words)
+    variants = detect_variants(words) if opts.get("hooks") is not False else []
     if variants:  # main EDL keeps the best hook (later take wins ties, like retakes)
         best = max(enumerate(variants), key=lambda kv: (kv[1]["score"], kv[0]))[1]
         cuts.set_hook(words, [v["hook_words"] for v in variants], best["hook_words"])
@@ -265,7 +288,7 @@ def run_full(pid):
         p["words"], p["segments"], p["hook"] = words, segs, hook
         p["variants"], p["approved_variant"] = variants, None
         p["cover"] = {"title": p["cover"].get("title") or title, "at": min(1.2, max(total - 0.1, 0))}
-        mood = plan.get("mood") or "chill"
+        mood = opts.get("mood") if opts.get("mood") in chat.MOODS else plan.get("mood") or "chill"
         lib = music_library()
         if lib and not p["music"].get("track"):
             lib.sort(key=lambda t: (not t.get("file"), t.get("list") != "A"))  # playable first, then source A on ties
@@ -800,6 +823,7 @@ def queue_exports(pid, body):
     fit = body.get("fit") if body.get("fit") in ("crop", "blur", "face") else None
     quality = body.get("quality") if body.get("quality") in render.QUALITIES else "balanced"
     fps = body.get("fps") if body.get("fps") in (24, 25, 30) else None
+    stem = re.sub(r"[^\w.\- ]", "", Path(str(body.get("name") or "")).stem).strip(". ")[:80] or None
     rng = body.get("range")
     if rng is not None:
         try:
@@ -825,6 +849,7 @@ def queue_exports(pid, body):
                 "version": p["render"]["version"],
                 "settings": {"fit": (fit or pr["fit"]) if pr["fit"] else None, "quality": quality, "fps": fps or 30,
                              "range": rng, "w": pr["w"], "h": pr["h"], "codec": pr["codec"], "dir": out_dir,
+                             "name": stem and (stem if len(prs) == 1 else f"{stem}-{pr['key']}"),
                              "sequence": {"id": seq.get("id"), "name": seq.get("name")}}})
     p = update(pid, fn)
     start_exports(pid)
@@ -888,7 +913,7 @@ def run_export(pid, e):
     p = load(pid)
     pr = render.preset(e["preset"])
     slug = slugify(p.get("name") or "reel") or "reel"
-    name = f"{slug}-{pr['key']}-v{p['render']['version']}.{pr['ext']}"
+    name = f"{st['name']}.{pr['ext']}" if st.get("name") else f"{slug}-{pr['key']}-v{p['render']['version']}.{pr['ext']}"
     (d / "exports").mkdir(exist_ok=True)
     if (d / "exports" / name).exists():
         name = name.replace(f".{pr['ext']}", f"-{e['id']}.{pr['ext']}")

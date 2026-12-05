@@ -59,3 +59,11 @@ ts = pl.clean_titles([{"at": 1, "dur": 3, "text": "BIG", "behind": True, "animat
 assert ts == [{"at": 1.0, "dur": 3.0, "text": "BIG", "animation": "pop", "behind": True}, {"at": 2.0, "dur": 2.0, "text": "two", "y": -40.0}], ts
 assert render.title_of({"text": "a", "at": 2})["b"] == 5.0 and render.title_of({"text": "a", "animation": "x"})["anim"] == "none"
 print("titles ok")
+
+# import settings -> EDL defaults
+q = pl.import_settings({"captions": {"enabled": True}, "audio": {"clean_voice": "off"}},
+                       {"cut": False, "hooks": False, "captions": False, "clean_voice": "normal", "mood": "hype", "language": "en", "x": 1})
+assert q["captions"]["enabled"] is False and q["audio"]["clean_voice"] == "normal"
+assert q["import_settings"] == {"cut": False, "hooks": False, "captions": False, "language": "en", "mood": "hype"}, q
+assert pl.import_settings({"captions": {}, "audio": {}}, {"language": "auto", "mood": "auto", "clean_voice": "loud"})["import_settings"] == {}
+print("import settings ok")

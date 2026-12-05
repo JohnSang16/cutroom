@@ -64,7 +64,7 @@ async def create_project(request: Request):
     """multipart upload (`file`), or JSON {"path": "<local file inside home>"} read in place (cloud files are copied)."""
     if request.headers.get("content-type", "").startswith("application/json"):
         body = await request.json()
-        return create_from_path(body.get("path"), body.get("name"), body.get("script_slug"))
+        return create_from_path(body.get("path"), body.get("name"), body.get("script_slug"), body.get("settings"))
     form = await request.form()
     up = form.get("file")
     if not up or not hasattr(up, "filename"):
@@ -78,16 +78,14 @@ async def create_project(request: Request):
     return start_project(p)
 
 
-def new_project(name, ext, script_slug):
+def new_project(name, ext, script_slug, settings=None):
     if script_slug:
         try:
             pl.load_script(script_slug)
         except FileNotFoundError:
             raise HTTPException(400, "unknown script_slug")
     p = pl.new_project(name, ext)
-    if script_slug:
-        pl.update(p["id"], lambda p: p.update(script_slug=script_slug))
-    return p
+    return pl.update(p["id"], lambda p: (p.update(script_slug=script_slug) if script_slug else None, pl.import_settings(p, settings)))
 
 
 def start_project(p):
@@ -96,7 +94,7 @@ def start_project(p):
     return p
 
 
-def create_from_path(path, name=None, script_slug=None):
+def create_from_path(path, name=None, script_slug=None, settings=None):
     try:
         src = fsapi.inside_home(path) if path else None
     except PermissionError as e:
@@ -105,7 +103,7 @@ def create_from_path(path, name=None, script_slug=None):
         raise HTTPException(400, "path must be a file inside your home folder")
     if src.suffix.lower() not in pl.VIDEO_EXT:
         raise HTTPException(400, "video files only (mp4, mov, m4v, webm, mkv)")
-    p = new_project(name or src.stem, src.suffix.lower(), script_slug)
+    p = new_project(name or src.stem, src.suffix.lower(), script_slug, settings)
     raw = pl.pdir(p["id"]) / f"raw{src.suffix.lower()}"
     cloud = fsapi.HOME / "Library" / "CloudStorage"
     if cloud not in src.parents:  # local file: read in place, the project holds a symlink (delete removes only the link)
