@@ -72,7 +72,11 @@ export interface Project {
   can_redo?: boolean
   undo_label?: string | null
   shorts?: Short[]
+  edit_type?: { type: EditType; source: 'claude' | 'heuristic' | 'user' } | null
 }
+
+export const EDIT_TYPES = ['story', 'explainer', 'rebuttal', 'build', 'receipts'] as const
+export type EditType = typeof EDIT_TYPES[number]
 export interface ProjectSummary {
   id: string; name: string; status: Status; created: string
   render: Render | null; cover_url: string | null
@@ -143,6 +147,7 @@ export const api = {
   findShorts: (id: string) => req<Project>('POST', `/api/projects/${id}/shorts`),
   shortSequence: (id: string, i: number) => req<Project>('POST', `/api/projects/${id}/shorts/${i}/sequence`),
   undo: (id: string) => req<Project>('POST', `/api/projects/${id}/undo`),
+  editType: (id: string, type: EditType) => req<Project>('POST', `/api/projects/${id}/edit-type`, { type }),
   redo: (id: string) => req<Project>('POST', `/api/projects/${id}/redo`),
   presets: () => req<ExportPreset[]>('GET', '/api/export/presets'),
   exportAdd: (id: string, body: ExportBody) => req<Project>('POST', `/api/projects/${id}/exports`, body),

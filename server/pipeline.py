@@ -16,6 +16,7 @@ import numpy
 
 import chat
 import cuts
+import edit_types
 import render
 import shorts
 import structure
@@ -279,6 +280,8 @@ def run_full(pid):
             w["kept"], w["reason"] = True, None
     p["words"], p["segments"] = words, cuts.build_segments(words)
     plan = script_pass(p) if not no_speech else {}
+    etype = edit_types.detect(p, plan)
+    rec = edit_types.RECIPES[etype["type"]]
     for c in plan.get("cut", []) if opts.get("cut") is not False else []:
         i = c.get("i")
         if isinstance(i, int) and 0 <= i < len(words) and words[i]["kept"]:
@@ -299,7 +302,10 @@ def run_full(pid):
         p["words"], p["segments"], p["hook"] = words, segs, hook
         p["variants"], p["approved_variant"] = variants, None
         p["cover"] = {"title": p["cover"].get("title") or title, "at": min(1.2, max(total - 0.1, 0))}
-        mood = opts.get("mood") if opts.get("mood") in chat.MOODS else plan.get("mood") or "chill"
+        p["edit_type"] = etype
+        p["captions"] = {**p["captions"], **rec["captions"]}
+        p["music"]["volume"] = rec["volume"]
+        mood = opts.get("mood") if opts.get("mood") in chat.MOODS else rec["mood"]
         lib = music_library()
         if lib and not p["music"].get("track"):
             lib.sort(key=lambda t: (not t.get("file"), t.get("list") != "A"))  # playable first, then source A on ties
@@ -314,8 +320,8 @@ def run_full(pid):
 
     def fn2(p):
         p["structure"] = st
-        structure.auto_layout(p["segments"], st["sections"], p["words"], p["broll"])
-        p["sfx"] = structure.auto_sfx(p, sfx_catalog(), hints, project_voice(p))
+        structure.auto_layout(p["segments"], st["sections"], p["words"], p["broll"], **edit_types.layout_args(p))
+        p["sfx"] = structure.auto_sfx(p, sfx_catalog(), hints, project_voice(p), **edit_types.sfx_args(p))
     update(pid, fn2)
     run_render(pid)
 
@@ -492,8 +498,8 @@ def apply_patch(p, patch):
             p[k] = patch[k]
     if recut and render_needed and isinstance(p.get("structure"), dict):  # keep sections and auto layout in step with the new cut
         structure.finish(p["structure"], p["words"], p["segments"])
-        structure.auto_layout(p["segments"], p["structure"]["sections"], p["words"], p.get("broll"))
-        p["sfx"] = structure.auto_sfx(p, sfx_catalog(), (), project_voice(p))  # ponytail: a recut re-places sfx, hand edits to sfx are lost
+        structure.auto_layout(p["segments"], p["structure"]["sections"], p["words"], p.get("broll"), **edit_types.layout_args(p))
+        p["sfx"] = structure.auto_sfx(p, sfx_catalog(), (), project_voice(p), **edit_types.sfx_args(p))  # ponytail: a recut re-places sfx, hand edits to sfx are lost
     return render_needed
 
 
@@ -1179,7 +1185,7 @@ def caption_file(p, fmt):
 # ---------- sequences: alternate cuts of the same take. top-level EDL = the active one ----------
 
 EDL = ("words", "segments", "titles", "captions", "music", "sfx", "broll", "cover", "hook", "style_sheet", "structure",
-       "approved_variant", "audio")
+       "approved_variant", "audio", "edit_type")
 
 
 def edl(p):
@@ -1355,7 +1361,8 @@ def short_to_sequence(pid, i):
 UNDO_CAP = 50
 LABELS = {"approved_variant": "hook pick", "words": "cut words", "segments": "layout", "titles": "titles",
           "captions": "captions", "style_sheet": "style", "music": "music", "sfx": "sound effects", "broll": "b-roll",
-          "cover": "cover", "hook": "hook", "structure": "structure", "audio": "clean voice"}
+          "cover": "cover", "hook": "hook", "structure": "structure", "audio": "clean voice",
+          "edit_type": "edit type"}
 
 
 def history(p):
@@ -1380,6 +1387,26 @@ def edit(p, patch, label=None):
         h["redo"] = []
         save_history(p, h)
     return need
+
+
+def set_edit_type(pid, t):
+    """Re-apply an edit type's recipe (captions, headlines, punch ins, sfx, music) as one undo step, then re-render."""
+    if t not in edit_types.RECIPES:
+        raise ValueError(f"type must be one of {', '.join(edit_types.TYPES)}")
+    cat, lib = sfx_catalog(), music_library()
+
+    def fn(p):
+        if p["status"] == "processing":
+            raise RuntimeError("project is still processing")
+        before = edl(p)
+        p["edit_type"] = {"type": t, "source": "user"}
+        edit_types.apply(p, cat, project_voice(p), lib)
+        h = history(p)
+        h["undo"].append({"label": "edit type", "edl": before})
+        h["redo"] = []
+        save_history(p, h)
+    update(pid, fn)
+    return request_render(pid)
 
 
 def undo(pid, redo=False):

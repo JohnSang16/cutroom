@@ -228,11 +228,14 @@ def script_prompt(p, llm_takes):
 """ if llm_takes else '1. "cut": always [] (take selection is disabled).\n'
     return f"""You are reading a raw talking-head take like a script, for a short 9:16 reel.
 Answer with ONLY a JSON object, no prose, no code fences:
-{{"cut": [...], "keywords": [...], "mood": "<one word>"}}
+{{"cut": [...], "keywords": [...], "mood": "<one word>", "type": "<one word>"}}
 
 {take}2. "keywords": for each kept spoken line, at most one concrete visual keyword (a noun a b-roll clip could show),
    as {{"i": <index of that word>, "word": "<keyword, lowercase>"}}. Skip lines with nothing visual.
 3. "mood": one of {", ".join(MOODS)} for background music.
+4. "type": the reel's format, one of story (a personal Day N log or past event with stakes), explainer (how to,
+   what is, steps), rebuttal (answering a take or myth), build (showing a tool or project being built),
+   receipts (screen proof: counts, emails, streaks).
 
 Words (index|word|source time|output time or CUT):
 {transcript_table(p)}"""

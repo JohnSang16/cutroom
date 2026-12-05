@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { AlertCircle, ArrowLeftRight, Check, Maximize2, MessageSquareText, PanelsTopLeft, Redo2, RotateCcw, Share, Undo2, Volume2, VolumeX, X } from 'lucide-react'
-import { api, MOCK, toast, type Project } from './api'
+import { AlertCircle, ArrowLeftRight, Check, ChevronDown, Maximize2, MessageSquareText, PanelsTopLeft, Redo2, RotateCcw, Share, Undo2, Volume2, VolumeX, X } from 'lucide-react'
+import { api, EDIT_TYPES, MOCK, toast, type EditType, type Project } from './api'
 import { bestTakes, buildCues, cap, isBusy, keywordWords, outSegments, outWords, type OutSeg } from './edl'
 import { StyleList } from './tools/StylePicker'
 import Player, { type Media } from './Player'
@@ -193,6 +193,16 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
 
   const right = (
     <>
+      {page === 'edit' && (
+        <label className="pop pop-select" title="Video type: sets captions, headlines, punch ins, sound effects and music">
+          <select value={p.edit_type?.type ?? ''} aria-label="Video type" disabled={p.status === 'processing'}
+            onChange={(e) => run(() => api.editType(id, e.target.value as EditType))}>
+            {!p.edit_type && <option value="" disabled>type</option>}
+            {EDIT_TYPES.map((t) => <option key={t} value={t}>{t}{p.edit_type?.type === t && p.edit_type.source !== 'user' ? ' (auto)' : ''}</option>)}
+          </select>
+          <ChevronDown size={13} strokeWidth={1.5} />
+        </label>
+      )}
       {page === 'edit' && <LayoutMenu lay={lay} setLay={setLay} reset={resetLay} />}
       <button className="ib" aria-label="Export" title="Export" disabled={!p.render?.url} onClick={() => go('export')}><Share {...ic} /></button>
       <span className="tb-sep" />

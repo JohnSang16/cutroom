@@ -1,5 +1,5 @@
 // fake backend used with ?mock=1 or when the api is unreachable
-import type { StyleSheet, BrollItem, ExportBody, ExportPreset, ExportRecord, FsEntry, ImportSettings, Keyword, Place, Project, ProjectSummary, Reason, Recipe, Segment, SfxItem, Short, Status, Step, Study, Track, Word } from './api'
+import type { StyleSheet, BrollItem, ExportBody, ExportPreset, EditType, ExportRecord, FsEntry, ImportSettings, Keyword, Place, Project, ProjectSummary, Reason, Recipe, Segment, SfxItem, Short, Status, Step, Study, Track, Word } from './api'
 import { buildCues, outSegments, outWords } from './edl'
 import frame from './assets/frame.jpg'
 import thumb2 from './assets/thumb2.jpg'
@@ -170,8 +170,8 @@ type Mock = Project & {
 const store = new Map<string, Mock>()
 const RENDER_MS = 3500
 
-const EDL = ['words', 'segments', 'titles', 'captions', 'music', 'audio', 'sfx', 'broll', 'cover', 'hook', 'style_sheet', 'keywords', 'approved_variant'] as const
-const LABELS: Record<string, string> = { audio: 'clean voice', words: 'cut words', segments: 'clips', captions: 'captions', music: 'music', sfx: 'sound effects', broll: 'b-roll', cover: 'cover', style_sheet: 'style', titles: 'titles' }
+const EDL = ['words', 'segments', 'titles', 'captions', 'music', 'audio', 'sfx', 'broll', 'cover', 'hook', 'style_sheet', 'keywords', 'approved_variant', 'edit_type'] as const
+const LABELS: Record<string, string> = { audio: 'clean voice', words: 'cut words', segments: 'clips', captions: 'captions', music: 'music', sfx: 'sound effects', broll: 'b-roll', cover: 'cover', style_sheet: 'style', titles: 'titles', edit_type: 'edit type' }
 const snap = (p: Project, render = false): Snap =>
   JSON.parse(JSON.stringify(Object.fromEntries([...EDL, ...(render ? ['render'] : [])].map((k) => [k, p[k as keyof Project]]))))
 
@@ -518,6 +518,15 @@ export async function mockHandle(method: string, path: string, body: unknown): P
     pushUndo(p, 'chat edit')
     const reply = chatReply(p, msg)
     p.chat.push({ role: 'user', text: msg }, { role: 'assistant', text: reply })
+    startRender(p)
+    return clone(p)
+  }
+  if (method === 'POST' && path.endsWith('/edit-type')) {
+    if (p.status === 'processing') throw new Error('project is still processing')
+    const type = (body as { type: EditType }).type
+    pushUndo(p, 'edit type')
+    p.edit_type = { type, source: 'user' }
+    p.captions = { ...p.captions, ...(type === 'story' ? { style: 'clean', animation: 'fade', highlight: '#ffffff' } : { style: 'bold', animation: type === 'rebuttal' ? 'bounce' : 'pop' }) }
     startRender(p)
     return clone(p)
   }

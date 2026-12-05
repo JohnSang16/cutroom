@@ -212,10 +212,11 @@ def analyze(words, segs, llm=None, plan=None):
             "missing_beats": mb, "source": "claude" if llm and llm_labels(llm, len(sents)) else "heuristic"}
 
 
-def auto_layout(segs, sections, words, broll):
+def auto_layout(segs, sections, words, broll, run=FULL_RUN, zoom=1.12, headlines="all"):
     """Section starts get a headline and no static full run lasts over ~6s: a long run gets a punch in instead.
     Everything stays full: b-roll cuts away full screen over it (render.py). Split is only for a graphic on top,
-    picked by hand, never automatic (reference reels Dewd5EDO-16, DZZ-Lj6uwM5)."""
+    picked by hand, never automatic (reference reels Dewd5EDO-16, DZZ-Lj6uwM5). run/zoom/headlines ("all" | "hook" |
+    "none") come from an edit type recipe (edit_types.py)."""
     by_i = {w["i"]: w for w in words}
     for g in segs:
         g["layout"] = "full"
@@ -223,29 +224,30 @@ def auto_layout(segs, sections, words, broll):
     for x in sections:
         t = by_i[x["i0"]]["s"]
         k = next((k for k, g in enumerate(segs) if g["e"] >= t), None)
-        if k is not None and x.get("headline"):
+        if k is not None and x.get("headline") and (headlines == "all" or headlines == "hook" and x["kind"] == "hook"):
             segs[k]["title"] = x["headline"]
-    acc, run = 0.0, 0.0
+    acc, cap, run = 0.0, run, 0.0
     for g in segs:
         a, b = acc, acc + g["e"] - g["s"]
         acc = b
         if any(min(b, float(r["at"]) + float(r.get("dur", 2))) - max(a, float(r["at"])) > 0.3 for r in broll or []):
             run = 0.0  # the b-roll cutaway is the change
-        elif run + (b - a) > FULL_RUN and b - a >= 1.5:
+        elif run + (b - a) > cap and b - a >= 1.5:
             if g.get("zoom", 1.0) <= 1.0:
-                g["zoom"] = 1.12
+                g["zoom"] = zoom
             run = 0.0
         else:
             run += b - a
     return segs
 
 
-def auto_sfx(p, cat=None, hints=(), voice=None, under=None, rate=SFX_RATE):
+def auto_sfx(p, cat=None, hints=(), voice=None, under=None, rate=SFX_RATE, allow=None):
     """Deterministic sfx after layout: whoosh on full/split switches, impact on headline starts, register on money
     words, a riser hitting on each rehook start, plus claude's ding/puff hints. Then the density cap, then per hit:
     the file's peak lands one frame after the event, variants rotate, and the level sits SFX_UNDER[role] dB under the
     voice. cat = pipeline.sfx_catalog() ({name: {role, lufs, peak, dur}}), voice = the take's loudness (LUFS).
-    under/rate override SFX_UNDER per role and SFX_RATE (a study recipe's measured levels and density)."""
+    under/rate override SFX_UNDER per role and SFX_RATE (a study recipe's measured levels and density). allow = the
+    candidate names an edit type keeps ("meme" stands for MEME_SFX), None = all."""
     cat = cat or {}
     segs, total = p["segments"], cuts.out_duration(p["segments"])
     cands, acc = [], 0.0  # (base name, picture event time)
@@ -268,6 +270,8 @@ def auto_sfx(p, cat=None, hints=(), voice=None, under=None, rate=SFX_RATE):
     memes = [h for h in hints if h.get("name") in MEME_SFX][:2] if funny else []
     cands += [(h["name"], float(h["at"])) for h in [h for h in hints if h.get("name") in ("ding", "puff")] + memes
               if isinstance(h.get("at"), (int, float))]
+    if allow is not None:
+        cands = [c for c in cands if c[0] in allow or "meme" in allow and c[0] in MEME_SFX]
     peak = lambda n: (cat.get(n) or {}).get("peak", 0.0)
     placed = [(n, max(0.0, t + FRAME - peak(n))) for n, t in cands]  # an event near 0s: start at 0, the peak lands late
     out, turn = [], {}

@@ -292,6 +292,12 @@ def shorts_sequence(pid: str, i: int):
     return call(pl.short_to_sequence, pid, i)
 
 
+@app.post("/api/projects/{pid}/edit-type")
+def edit_type(pid: str, body: dict):
+    get(pid)
+    return call(pl.set_edit_type, pid, str(body.get("type") or ""))
+
+
 @app.post("/api/projects/{pid}/undo")
 def undo(pid: str):
     get(pid)
