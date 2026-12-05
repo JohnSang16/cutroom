@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ChevronDown, RotateCw } from 'lucide-react'
 import { api, toast } from '../api'
-import { REASONS, cap, fmtShort, isBusy } from '../edl'
+import { REASONS, cap, fmtShort, isBusy, seqName } from '../edl'
 import type { PanelProps } from '../Editor'
 import { StepList } from '../Player'
 
@@ -21,7 +21,7 @@ export default function EditPanel({ p, segs }: PanelProps) {
       {raw > 0 && cutDur > 0 && (
         <div className="sec">
           <div className="clip-id">
-            <div><b>Sequence 01</b><span>{segs.length} clips, {cutDur.toFixed(1)}s from a {fmtShort(raw)} take{zooms ? `, ${zooms} punch ins` : ''}</span></div>
+            <div><b>{seqName(p)}</b><span>{segs.length} clips, {cutDur.toFixed(1)}s from a {fmtShort(raw)} take{zooms ? `, ${zooms} punch ins` : ''}</span></div>
           </div>
         </div>
       )}

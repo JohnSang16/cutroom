@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { AlertCircle, ArrowLeftRight, ArrowUp, Home, PanelBottom, PanelLeft, PanelRight, RotateCcw } from 'lucide-react'
+import { AlertCircle, ArrowLeftRight, ArrowUp, Home, PanelBottom, PanelLeft, PanelRight, Redo2, RotateCcw, Undo2, X } from 'lucide-react'
 import { api, MOCK, toast, type Project } from './api'
 import { bestTakes, buildCues, cap, isBusy, keywordWords, outSegments, outWords, type OutSeg } from './edl'
 import { StyleList, StyleSelect } from './tools/StylePicker'
@@ -14,7 +14,8 @@ import BrollPanel from './tools/BrollPanel'
 import SfxPanel from './tools/SfxPanel'
 
 export type PatchFn = (body: Partial<Project>) => Promise<void>
-export interface PanelProps { p: Project; patch: PatchFn; time: number; seek: (t: number) => void; segs: OutSeg[] }
+export type RunFn = (f: () => Promise<Project>) => Promise<void>
+export interface PanelProps { p: Project; patch: PatchFn; run: RunFn; time: number; seek: (t: number) => void; segs: OutSeg[] }
 export type Selection = { kind: 'segment' | 'broll' | 'cue' | 'music' | 'sfx'; i: number } | null
 
 const LEFT_TABS = ['transcript', 'captions', 'b-roll', 'music', 'sfx'] as const
@@ -36,6 +37,7 @@ export default function Editor({ id }: { id: string }) {
   const [time, setTime] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [safe, setSafe] = useState(q.has('safe'))
+  const [help, setHelp] = useState(q.has('keys'))
   const [lay, setLay, resetLay] = useLayout()
   const media = useRef<Media | null>(null)
   const inflight = useRef(0)
@@ -45,7 +47,7 @@ export default function Editor({ id }: { id: string }) {
   useEffect(() => {
     api.get(id).then(setP, (e) => setLoadError(e.message))
   }, [id])
-  const busy = isBusy(p)
+  const busy = isBusy(p) || !!p?.exports?.some((e) => e.status === 'queued' || e.status === 'running')
   useEffect(() => {
     if (!busy) return
     const t = setInterval(() => {
@@ -58,7 +60,7 @@ export default function Editor({ id }: { id: string }) {
   const patch: PatchFn = useCallback(async (body) => {
     const prev = pRef.current
     if (!prev) return
-    const onlyName = Object.keys(body).every((k) => k === 'name')
+    const onlyName = Object.keys(body).every((k) => k === 'name' || k === 'notes')  // neither re-renders
     setP({ ...prev, ...body, status: onlyName ? prev.status : 'rendering' })
     inflight.current++
     try {
@@ -86,6 +88,14 @@ export default function Editor({ id }: { id: string }) {
       inflight.current--
     }
   }, [id])
+
+  const run: RunFn = useCallback(async (f) => {
+    inflight.current++
+    try { setP(await f()) } catch (e) { toast((e as Error).message) } finally { inflight.current-- }
+  }, [])
+  const sendNotes = useCallback(() => run(() => api.sendNotes(id)), [id, run])
+  const undo = useCallback(() => { if (pRef.current?.can_undo) run(() => api.undo(id)) }, [id, run])
+  const redo = useCallback(() => { if (pRef.current?.can_redo) run(() => api.redo(id)) }, [id, run])
 
   const segs = useMemo(() => outSegments(p?.segments ?? []), [p?.segments])
   const ow = useMemo(() => outWords(p?.words ?? [], segs), [p?.words, segs])
@@ -119,10 +129,14 @@ export default function Editor({ id }: { id: string }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
-      if (t.closest('input, textarea, select, [contenteditable="true"]') || e.metaKey || e.ctrlKey || e.altKey) return
+      if (t.closest('input, textarea, select, [contenteditable="true"]')) return
+      const k = e.key.toLowerCase()
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && k === 'z') { e.preventDefault(); return e.shiftKey ? redo() : undo() }
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.key === '?') return setHelp((h) => !h)
+      if (k === 'escape') { setHelp(false); setSel(null) }
       const m = media.current
       if (!m) return
-      const k = e.key.toLowerCase()
       if (k === ' ') { e.preventDefault(); toggle() }
       else if (k === 'k') m.pause()
       else if (k === 'j') seek(m.currentTime - 5)
@@ -131,11 +145,10 @@ export default function Editor({ id }: { id: string }) {
       } else if (k === 'arrowleft') { e.preventDefault(); seek(m.currentTime - (e.shiftKey ? 1 : 1 / 30)) }
       else if (k === 'arrowright') { e.preventDefault(); seek(m.currentTime + (e.shiftKey ? 1 : 1 / 30)) }
       else if (k === 'g') setSafe((s) => !s)
-      else if (k === 'escape') setSel(null)
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [seek, toggle])
+  }, [seek, toggle, undo, redo])
 
   if (loadError) return (
     <div className="center-state">
@@ -146,7 +159,7 @@ export default function Editor({ id }: { id: string }) {
   )
   if (!p) return <div className="center-state"><div className="muted">Opening project</div></div>
 
-  const panelProps = { p, patch, time, seek, segs }
+  const panelProps = { p, patch, run, time, seek, segs }
   const workspace = exporting ? 'export' : WORKSPACES.find((w) => w.tab === left)?.key ?? 'edit'
   const goWorkspace = (key: string) => {
     const w = WORKSPACES.find((x) => x.key === key)!
@@ -167,9 +180,16 @@ export default function Editor({ id }: { id: string }) {
             <button key={w.key} className={`seg-btn ${workspace === w.key ? 'on' : ''}`} aria-pressed={workspace === w.key} onClick={() => goWorkspace(w.key)}>{cap(w.key)}</button>
           ))}
         </nav>
+        <div className="hist" role="group" aria-label="History">
+          <button className="ib" disabled={!p.can_undo} onClick={undo} aria-label="Undo" title={p.can_undo ? `Undo ${p.undo_label ?? 'last edit'} (⌘Z)` : 'Nothing to undo'}><Undo2 size={15} strokeWidth={1.5} /></button>
+          <button className="ib" disabled={!p.can_redo} onClick={redo} aria-label="Redo" title={p.can_redo ? 'Redo (⇧⌘Z)' : 'Nothing to redo'}><Redo2 size={15} strokeWidth={1.5} /></button>
+        </div>
         <div className="title">
           <NameField value={p.name} onCommit={(name) => patch({ name })} />
-          <span>{statusLine(p)}{MOCK ? ', mock data' : ''}</span>
+          <span className="title-st">
+            {statusLine(p)}{MOCK ? ', mock data' : ''}
+            {p.status === 'rendering' && <RenderBar p={p} run={run} />}
+          </span>
         </div>
         <div className="tb-right">
           <div className="layout-btns" role="group" aria-label="Layout">
@@ -205,10 +225,10 @@ export default function Editor({ id }: { id: string }) {
 
         <section className="panel monitor-panel" aria-label="Program monitor">
           <Player p={p} media={media} time={time} playing={playing} duration={duration} segs={segs} cues={cues}
-            onToggle={toggle} onSeek={seek} safe={safe} onSafe={() => setSafe((s) => !s)} patch={patch} />
+            onToggle={toggle} onSeek={seek} safe={safe} onSafe={() => setSafe((s) => !s)} patch={patch} run={run} />
         </section>
 
-        <Inspector {...panelProps} sel={sel} setSel={setSel} exporting={exporting} cues={cues} send={sendChat} nh={lay.nh} setNh={(v) => setLay('nh', v)} hidden={!!lay.hideR}
+        <Inspector {...panelProps} sel={sel} setSel={setSel} exporting={exporting} cues={cues} send={sendChat} sendNotes={sendNotes} nh={lay.nh} setNh={(v) => setLay('nh', v)} hidden={!!lay.hideR}
           notesMin={!!lay.notesMin} toggleNotes={() => setLay('notesMin', !lay.notesMin)} />
 
         <Timeline {...panelProps} hidden={lay.hideT} ow={ow} cues={cues} duration={duration} sel={sel} select={select} />
@@ -222,6 +242,46 @@ export default function Editor({ id }: { id: string }) {
         {!lay.hideT && <Gutter axis="y" dir={-1} className="g-tl" label="Resize timeline" target=".tl" min={160}
           max={() => px('.work', 'y') - 260} onChange={(v) => setLay('th', v)} />}
       </main>
+      {help && <Shortcuts onClose={() => setHelp(false)} />}
+    </div>
+  )
+}
+
+/** thin render progress with percent and a cancel button, used in the titlebar and over the monitor */
+export function RenderBar({ p, run }: { p: Project; run: RunFn }) {
+  const f = p.render_progress ?? 0
+  return (
+    <span className="rbar">
+      <i className="bar"><i style={{ transform: `scaleX(${f})` }} /></i>
+      <span className="tc">{Math.round(f * 100)}%</span>
+      <button className="ib xs" aria-label="Cancel render" title="Cancel render" onClick={() => run(() => api.cancelRender(p.id))}><X size={12} strokeWidth={1.5} /></button>
+    </span>
+  )
+}
+
+const KEYS: [string, [string, string[]][]][] = [
+  ['Playback', [['Play or pause', ['Space']], ['Pause', ['K']], ['Back 5 seconds', ['J']], ['Play, press again to speed up', ['L']],
+    ['Step one frame', ['←', '→']], ['Step one second', ['⇧', '← →']], ['Safe zones', ['G']]]],
+  ['Edit', [['Undo', ['⌘', 'Z']], ['Redo', ['⇧', '⌘', 'Z']], ['Cut or keep a word', ['Click']], ['Cut a range of words', ['⇧', 'Click']],
+    ['Seek to a word', ['⌘', 'Click']], ['Remove selected sound effect', ['Delete']], ['Clear selection', ['Esc']]]],
+  ['Timeline', [['Pin a note at the playhead', ['N']], ['Pin a note on a track', ['⌥', 'Click']], ['Zoom', ['⌘', 'Scroll']]]],
+  ['Help', [['Show shortcuts', ['?']]]],
+]
+
+function Shortcuts({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="sheet-back" onClick={onClose}>
+      <div className="sheet" role="dialog" aria-modal aria-label="Keyboard shortcuts" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-h"><b>Keyboard shortcuts</b><button className="ib" aria-label="Close" onClick={onClose}><X size={14} strokeWidth={1.5} /></button></div>
+        {KEYS.map(([group, rows]) => (
+          <div key={group} className="sheet-g">
+            <span className="label">{group}</span>
+            {rows.map(([what, keys]) => (
+              <div key={what} className="sheet-r"><span>{what}</span><span className="keys">{keys.map((k) => <kbd key={k}>{k}</kbd>)}</span></div>
+            ))}
+          </div>
+        ))}
+      </div>
     </div>
   )
 }

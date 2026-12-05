@@ -1,6 +1,6 @@
 // fake backend used with ?mock=1 or when the api is unreachable
-import type { StyleSheet, BrollItem, Keyword, Project, ProjectSummary, Reason, Segment, Status, Step, Track, Word } from './api'
-import { outSegments, outWords } from './edl'
+import type { StyleSheet, BrollItem, ExportBody, ExportPreset, ExportRecord, Keyword, Project, ProjectSummary, Reason, Segment, Status, Step, Track, Word } from './api'
+import { buildCues, outSegments, outWords } from './edl'
 import frame from './assets/frame.jpg'
 import thumb2 from './assets/thumb2.jpg'
 import thumb3 from './assets/thumb3.jpg'
@@ -119,8 +119,77 @@ export function mockCover(_title: string, id: string) {
   return PHOTOS[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % PHOTOS.length]
 }
 
-type Mock = Project & { _t0?: number; _renderUntil?: number; _freeze?: boolean }
+type Snap = Partial<Project>
+type Mock = Project & {
+  _t0?: number; _renderStart?: number; _freeze?: boolean
+  _undo: { label: string; snap: Snap }[]; _redo: { label: string; snap: Snap }[]; _snaps: Record<string, Snap>; _seqN: number
+}
 const store = new Map<string, Mock>()
+const RENDER_MS = 3500
+
+const EDL = ['words', 'segments', 'captions', 'music', 'sfx', 'broll', 'cover', 'hook', 'style_sheet', 'keywords', 'approved_variant'] as const
+const LABELS: Record<string, string> = { words: 'cut words', segments: 'clips', captions: 'captions', music: 'music', sfx: 'sound effects', broll: 'b-roll', cover: 'cover', style_sheet: 'style', titles: 'titles' }
+const snap = (p: Project, render = false): Snap =>
+  JSON.parse(JSON.stringify(Object.fromEntries([...EDL, ...(render ? ['render'] : [])].map((k) => [k, p[k as keyof Project]]))))
+
+function pushUndo(p: Mock, label: string) {
+  p._undo.push({ label, snap: snap(p) })
+  if (p._undo.length > 50) p._undo.shift()
+  p._redo = []
+}
+function history(p: Mock, dir: 'undo' | 'redo') {
+  const [from, to] = dir === 'undo' ? [p._undo, p._redo] : [p._redo, p._undo]
+  const h = from.pop()
+  if (!h) throw new Error(`Nothing to ${dir}`)
+  to.push({ label: h.label, snap: snap(p) })
+  Object.assign(p, h.snap)
+  startRender(p)
+}
+function loadSeq(p: Mock, sid: string) {
+  p._snaps[p.active_sequence!] = snap(p, true)
+  Object.assign(p, p._snaps[sid])
+  p.active_sequence = sid
+  p._undo = []; p._redo = []
+}
+
+export const PRESETS: ExportPreset[] = ([
+  ['reels', 'Instagram Reels', 1080, 1920, '9:16', 'h264', null, 'mp4', 10],
+  ['tiktok', 'TikTok', 1080, 1920, '9:16', 'h264', null, 'mp4', 10],
+  ['shorts', 'YouTube Shorts', 1080, 1920, '9:16', 'h264', null, 'mp4', 10],
+  ['feed', 'Feed post 4:5', 1080, 1350, '4:5', 'h264', 'blur', 'mp4', 8],
+  ['square', 'Square 1:1', 1080, 1080, '1:1', 'h264', 'blur', 'mp4', 7],
+  ['landscape', 'Landscape 16:9', 1920, 1080, '16:9', 'h264', 'blur', 'mp4', 10],
+  ['uhd', '4K vertical', 2160, 3840, '9:16', 'hevc', null, 'mp4', 30],
+  ['small', 'Small share', 720, 1280, '9:16', 'h264', null, 'mp4', 1.1],
+  ['master', 'Master ProRes', 1080, 1920, '9:16', 'prores', null, 'mov', 145],
+  ['audio', 'Audio only', null, null, null, 'aac', null, 'm4a', 0.19],
+] as const).map(([key, label, w, h, aspect, codec, fit, ext, est_mbps]) => ({ key, label, w, h, aspect, codec, fit, ext, est_mbps }))
+const exStart = new Map<string, number>()
+const reelLength = (p: Project) => outSegments(p.segments).at(-1)?.oe ?? 0
+
+function tickExports(p: Mock) {
+  const q = p.exports ?? []
+  let cur = q.find((e) => e.status === 'running')
+  if (!cur) {
+    cur = [...q].reverse().find((e) => e.status === 'queued')
+    if (!cur) return
+    cur.status = 'running'
+    exStart.set(cur.id, Date.now())
+  }
+  const pr = PRESETS.find((x) => x.key === cur.preset)!
+  const ms = Math.min(7000, 2500 + pr.est_mbps * 100)
+  const f = (Date.now() - exStart.get(cur.id)!) / ms
+  if (f < 1) { cur.progress = +f.toFixed(2); return }
+  const r = cur.settings.range
+  Object.assign(cur, { status: 'done', progress: 1, seconds: +(ms / 1000).toFixed(1), size_bytes: Math.round((pr.est_mbps * 1e6) / 8 * (r ? r.e - r.s : reelLength(p))) })
+  tickExports(p)
+}
+
+export function mockCaptions(p: Project, ext: 'srt' | 'vtt') {
+  const t = (s: number) => new Date(s * 1000).toISOString().slice(11, 23).replace('.', ext === 'srt' ? ',' : '.')
+  const body = buildCues(outWords(p.words, outSegments(p.segments)), p.captions.max_words).map((c, i) => `${i + 1}\n${t(c.s)} --> ${t(c.e)}\n${c.text}\n`).join('\n')
+  return URL.createObjectURL(new Blob([ext === 'vtt' ? `WEBVTT\n\n${body}` : body], { type: 'text/plain' }))
+}
 
 function makeProject(id: string, name: string, status: Status, daysAgo: number): Mock {
   const words = buildWords()
@@ -137,6 +206,9 @@ function makeProject(id: string, name: string, status: Status, daysAgo: number):
     cover: { title: 'how i edit reels with ai', at: 1.2 },
     render: { url: `/media/${id}/out.mp4?v=3`, version: 3, seconds: 41.2 },
     chat: [],
+    exports: [], render_progress: null,
+    sequences: [{ id: 's1', name: 'Sequence 01', created: new Date().toISOString(), updated: new Date().toISOString() }], active_sequence: 's1',
+    _undo: [], _redo: [], _snaps: {}, _seqN: 1,
   }
   p.keywords = keywordsFor(p)
   if (status === 'processing') { setProgress(p, 3); p.render = null; p._freeze = true }
@@ -152,7 +224,7 @@ function seed() {
   if (store.size) return
   const state = (new URLSearchParams(location.search).get('state') || 'ready') as Status
   const demo = makeProject('demo', 'day 41 of solving leetcode', state === 'processing' || state === 'error' ? state : 'ready', 0)
-  if (state === 'rendering') { demo.status = 'rendering'; setProgress(demo, 7); demo._freeze = true }
+  if (state === 'rendering') { demo.status = 'rendering'; setProgress(demo, 7); demo.render_progress = 0.42; demo._freeze = true }
   if (state === 'ready') demo.chat = [
     { role: 'user', text: 'Music is too loud at the start' },
     { role: 'assistant', text: 'Dropped the music to 8% for the first 6 seconds and kept the duck on. Re-rendered as v3.' },
@@ -172,6 +244,7 @@ function seed() {
 }
 
 function tick(p: Mock) {
+  tickExports(p)
   if (p._freeze) return
   if (p.status === 'processing' && p._t0) {
     const i = Math.floor((Date.now() - p._t0) / 1600)
@@ -180,23 +253,22 @@ function tick(p: Mock) {
       p.render = { url: `/media/${p.id}/out.mp4?v=1`, version: 1, seconds: 38.7 }
     } else setProgress(p, i)
   }
-  if (p.status === 'rendering' && p._renderUntil && Date.now() > p._renderUntil) {
-    p.status = 'ready'; setProgress(p, STEPS.length)
+  if (p.status === 'rendering' && p._renderStart) p.render_progress = Math.min(0.99, +((Date.now() - p._renderStart) / RENDER_MS).toFixed(2))
+  if (p.status === 'rendering' && p._renderStart && Date.now() > p._renderStart + RENDER_MS) {
+    p.status = 'ready'; setProgress(p, STEPS.length); p.render_progress = null; p._renderStart = undefined
     const v = (p.render?.version ?? 0) + 1
     p.render = { url: `/media/${p.id}/out.mp4?v=${v}`, version: v, seconds: +(36 + Math.random() * 10).toFixed(1) }
   }
 }
 
 function startRender(p: Mock) {
-  p.status = 'rendering'; p._freeze = false; p._renderUntil = Date.now() + 2200
+  p.status = 'rendering'; p._freeze = false; p._renderStart = Date.now(); p.render_progress = 0
   p.steps = STEPS.map((s) => ({ ...s, state: s.key === 'render' ? 'active' : 'done' }))
 }
 
-const clone = <T,>(x: T): T => {
-  const { _t0, _renderUntil, _freeze, ...rest } = x as Mock
-  void _t0; void _renderUntil; void _freeze
-  return JSON.parse(JSON.stringify(rest))
-}
+const clone = (p: Mock): Project => JSON.parse(JSON.stringify(
+  { ...p, can_undo: !!p._undo.length, can_redo: !!p._redo.length, undo_label: p._undo.at(-1)?.label ?? null },
+  (k, v) => (k.startsWith('_') ? undefined : v)))
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 function chatReply(p: Mock, msg: string): string {
@@ -241,6 +313,7 @@ export async function mockHandle(method: string, path: string, body: unknown): P
   if (method === 'GET' && path === '/api/music') return TRACKS
   if (method === 'GET' && path === '/api/broll') return BROLL
   if (method === 'GET' && path === '/api/sfx') return []
+  if (method === 'GET' && path === '/api/export/presets') return PRESETS
   if (method === 'POST' && path === '/api/music') {
     const url = (body as { url: string }).url
     const t: Track = { slug: 'from-link-' + TRACKS.length, title: 'track from link', mood: 'custom', file: 'link.mp3', url: '' }
@@ -258,26 +331,94 @@ export async function mockHandle(method: string, path: string, body: unknown): P
   }
   if (!p) throw new Error(`mock: no route for ${method} ${path}`)
 
+  const sub = path.match(/^\/api\/projects\/\w+\/(exports|sequences)(?:\/(\w+))?(?:\/(\w+))?$/)
+  if (sub?.[1] === 'exports') {
+    const eid = sub[2]
+    if (method === 'DELETE') { p.exports = (p.exports ?? []).filter((e) => e.id !== eid); return { ok: true } }
+    if (sub[3] === 'reveal') return { ok: true }
+    if (!p.render || p.status === 'processing') throw new Error('Nothing to export yet, wait for the first render')
+    const b = body as ExportBody
+    const seq = p.sequences!.find((s) => s.id === p.active_sequence)!
+    const slug = (p.cover.title || p.name).replace(/\W+/g, '-').toLowerCase()
+    const add = b.presets.map((key): ExportRecord => {
+      const pr = PRESETS.find((x) => x.key === key)!
+      const file = `${slug}-${key}-v${p.render!.version}.${pr.ext}`
+      return {
+        id: Math.random().toString(36).slice(2, 8), preset: key, label: pr.label, status: 'queued', progress: 0, url: `/media/${p.id}/exports/${file}`, file,
+        size_bytes: 0, seconds: 0, error: null, created: new Date().toISOString(), version: p.render!.version,
+        settings: { fit: pr.fit && (b.fit ?? pr.fit), quality: b.quality ?? 'balanced', fps: b.fps ?? 30, range: b.range ?? null, w: pr.w, h: pr.h, codec: pr.codec, sequence: { id: seq.id, name: seq.name } },
+      }
+    })
+    p.exports = [...add.reverse(), ...(p.exports ?? [])]
+    tickExports(p)
+    return clone(p)
+  }
+  if (sub?.[1] === 'sequences') {
+    const seqs = p.sequences!
+    const sid = sub[2]
+    if (!sid) {
+      const from = (body as { from?: string; name?: string }).from ?? p.active_sequence!
+      const id = `s${++p._seqN}`
+      const now = new Date().toISOString()
+      seqs.push({ id, name: (body as { name?: string }).name || `Sequence ${String(p._seqN).padStart(2, '0')}`, created: now, updated: now })
+      p._snaps[p.active_sequence!] = snap(p, true)
+      p._snaps[id] = JSON.parse(JSON.stringify(p._snaps[from]))
+      loadSeq(p, id)
+      return clone(p)
+    }
+    if (!seqs.some((s) => s.id === sid)) throw new Error('sequence not found')
+    if (method === 'PATCH') { seqs.find((s) => s.id === sid)!.name = (body as { name: string }).name; return clone(p) }
+    if (method === 'DELETE') {
+      if (seqs.length === 1) throw new Error('Can’t delete the last sequence')
+      if (sid === p.active_sequence) loadSeq(p, seqs.find((s) => s.id !== sid)!.id)
+      p.sequences = seqs.filter((s) => s.id !== sid)
+      delete p._snaps[sid]
+      return clone(p)
+    }
+    if (sid !== p.active_sequence) loadSeq(p, sid)
+    return clone(p)
+  }
+
   if (method === 'GET') { tick(p); return clone(p) }
   if (method === 'DELETE') { store.delete(p.id); return { ok: true } }
   if (method === 'PATCH') {
+    const keys = Object.keys(body as object).filter((k) => k !== 'name' && k !== 'notes')
+    if (keys.length) pushUndo(p, LABELS[keys[0]] ?? keys[0])
     const { style_sheet, ...b } = body as Partial<Project>
     const sheet = STYLE_SHEETS.find((s) => s.name === style_sheet)
     if (sheet) { p.style_sheet = sheet.name; p.captions = { ...p.captions, ...sheet.knobs } }
     Object.assign(p, b)
     if (b.words) { p.segments = segmentsFrom(p.words); p.keywords = keywordsFor(p) }
-    if (sheet || Object.keys(b).some((k) => k !== 'name')) startRender(p)
+    if (sheet || Object.keys(b).some((k) => k !== 'name' && k !== 'notes')) startRender(p)
     return clone(p)
   }
   if (method === 'POST' && path.endsWith('/chat')) {
     const msg = (body as { message: string }).message
     await wait(1400)
+    pushUndo(p, 'chat edit')
     const reply = chatReply(p, msg)
     p.chat.push({ role: 'user', text: msg }, { role: 'assistant', text: reply })
     startRender(p)
     return clone(p)
   }
   if (method === 'POST' && path.endsWith('/render')) { startRender(p); return clone(p) }
+  if (method === 'POST' && path.endsWith('/render/cancel')) {
+    if (p.status !== 'rendering') throw new Error('Nothing is rendering')
+    Object.assign(p, { status: p.render ? 'ready' : 'error', error: p.render ? null : 'Render cancelled', render_progress: null, _renderStart: undefined })
+    setProgress(p, STEPS.length)
+    return clone(p)
+  }
+  if (method === 'POST' && (path.endsWith('/undo') || path.endsWith('/redo'))) {
+    history(p, path.endsWith('/undo') ? 'undo' : 'redo')
+    return clone(p)
+  }
+  if (method === 'POST' && path.endsWith('/notes/send')) {
+    await wait(1400)
+    const v = (p.render?.version ?? 0) + 1
+    p.notes = (p.notes ?? []).map((n) => (n.status === 'open' ? { ...n, status: 'done', reply: 'Done, have a look in the new version.', version: v } : n))
+    startRender(p)
+    return clone(p)
+  }
   throw new Error(`mock: no route for ${method} ${path}`)
 }
 

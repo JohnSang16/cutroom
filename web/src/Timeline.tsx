@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Eye, EyeOff, Lock, LockOpen, ZoomIn, ZoomOut } from 'lucide-react'
-import { brollUrl, coverUrl } from './api'
-import { cap, fmtShort, fmtTC, type Cue, type OutWord } from './edl'
+import { Check, ChevronDown, Copy, Eye, EyeOff, Lock, LockOpen, Pencil, Trash2, ZoomIn, ZoomOut } from 'lucide-react'
+import { api, brollUrl, coverUrl, type Note, type NoteTrack, type Project } from './api'
+import { cap, fmtShort, fmtTC, seqName, type Cue, type OutWord } from './edl'
 import type { PanelProps, Selection } from './Editor'
 import CoverPanel from './tools/CoverPanel'
 
@@ -10,14 +10,16 @@ interface Props extends PanelProps {
 }
 
 const STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60]
-const TRACKS = [
-  { id: 'v2', name: 'B-roll', sw: '#3f7479' },
-  { id: 'v1', name: 'Video', sw: '#4a6a88', on: true },
-  { id: 'c1', name: 'Captions', sw: '#4b5a82' },
-  { id: 'a1', name: 'Voice', sw: '#6f9fd0', on: true },
-  { id: 'a2', name: 'Music', sw: '#8e8fb8' },
-  { id: 'a3', name: 'SFX', sw: '#9a8f78' },
+const TRACKS: { id: string; name: string; sw: string; on?: boolean; note: NoteTrack }[] = [
+  { id: 'v2', name: 'B-roll', sw: '#3f7479', note: 'broll' },
+  { id: 'v1', name: 'Video', sw: '#4a6a88', on: true, note: 'video' },
+  { id: 'c1', name: 'Captions', sw: '#4b5a82', note: 'captions' },
+  { id: 'a1', name: 'Voice', sw: '#6f9fd0', on: true, note: 'voice' },
+  { id: 'a2', name: 'Music', sw: '#8e8fb8', note: 'music' },
+  { id: 'a3', name: 'SFX', sw: '#9a8f78', note: 'sfx' },
 ]
+export const NOTE_TRACKS: NoteTrack[] = ['video', 'broll', 'captions', 'voice', 'music', 'sfx', 'cover']
+type Draft = { id?: string; at: number; track: NoteTrack; top: number }
 const sm = { size: 13, strokeWidth: 1.5 }
 
 // deterministic 0..1 noise so waveforms don't jump between renders
@@ -37,11 +39,31 @@ export default function Timeline(props: Props) {
   const { p, segs, ow, cues, time, duration, seek, sel, select, patch } = props
   const scroller = useRef<HTMLDivElement>(null)
   const [tab, setTab] = useState<'seq' | 'cover'>('seq')
+  const [menu, setMenu] = useState(new URLSearchParams(location.search).has('seqs'))
   const [width, setWidth] = useState(800)
   const [zoom, setZoom] = useState(() => Math.min(12, Math.max(1, Number(new URLSearchParams(location.search).get('z')) || 1)))
   const [locked, setLocked] = useState<Record<string, boolean>>({})
   const lastVol = useRef(p.music.volume || 0.12)
   const sfx = p.sfx ?? []
+  const notes = p.notes ?? []
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const hover = useRef<NoteTrack>('video')
+  const lanesRef = useRef<HTMLDivElement>(null)
+  const laneTop = (track: NoteTrack) => (lanesRef.current?.querySelector<HTMLElement>(`[data-track="${track}"]`)?.offsetTop ?? 28)
+  // the composer opens on its track row, nudged up so it never runs off the bottom of the timeline
+  const openDraft = (d: Omit<Draft, 'top'>) => { setTab('seq'); setDraft({ ...d, top: Math.max(0, Math.min(laneTop(d.track) + 4, (lanesRef.current?.clientHeight ?? 300) - 142)) }) }
+  const saveNotes = (next: Note[]) => { setDraft(null); patch({ notes: next }) }
+
+  // N drops a note at the playhead on the track row under the pointer
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'n' || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')) return
+      e.preventDefault()
+      openDraft({ at: time, track: hover.current })
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  })
 
   // Delete / Backspace removes the selected sfx chip
   useEffect(() => {
@@ -98,16 +120,29 @@ export default function Timeline(props: Props) {
   }
   const drag = {
     onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
-      if ((e.target as HTMLElement).closest('.c')) return
+      const el = e.target as HTMLElement
+      if (el.closest('.note-pop, .pin')) return
+      const lane = el.closest<HTMLElement>('[data-track]')
+      if (e.altKey && lane) {
+        e.preventDefault()
+        const r = e.currentTarget.getBoundingClientRect()
+        openDraft({ at: Math.max(0, Math.min(duration, (e.clientX - r.left) / pps)), track: lane.dataset.track as NoteTrack })
+        return
+      }
+      if (el.closest('.c')) return
       e.currentTarget.setPointerCapture(e.pointerId)
       select(null)
       seekAt(e)
     },
-    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => e.buttons && e.currentTarget.hasPointerCapture(e.pointerId) && seekAt(e),
+    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+      const t = (e.target as HTMLElement).closest<HTMLElement>('[data-track]')?.dataset.track
+      if (t) hover.current = t as NoteTrack
+      if (e.buttons && e.currentTarget.hasPointerCapture(e.pointerId)) seekAt(e)
+    },
   }
   const pick = (track: string, s: Selection) => (e: React.MouseEvent) => {
     e.stopPropagation()
-    if (!locked[track]) select(s)
+    if (!locked[track] && !e.altKey) select(s)
   }
   const isSel = (kind: string, i: number) => sel?.kind === kind && sel.i === i
   const activeCue = cues.findIndex((c) => time >= c.s && time < c.e)
@@ -118,9 +153,13 @@ export default function Timeline(props: Props) {
       <div className="tlmain">
         <div className="tl-head">
           <div className="ptabs" role="tablist">
-            <button role="tab" aria-selected={tab === 'seq'} className={tab === 'seq' ? 'on' : ''} onClick={() => setTab('seq')}>Sequence 01</button>
+            <button role="tab" aria-selected={tab === 'seq'} aria-haspopup="menu" aria-expanded={menu} className={`seq-tab ${tab === 'seq' ? 'on' : ''}`}
+              onClick={() => (tab === 'seq' ? setMenu((m) => !m) : setTab('seq'))} title="Switch sequence">
+              {seqName(p)}<ChevronDown size={12} strokeWidth={1.5} />
+            </button>
             <button role="tab" aria-selected={tab === 'cover'} className={tab === 'cover' ? 'on' : ''} onClick={() => setTab('cover')}>Cover</button>
           </div>
+          {menu && <SeqMenu {...props} onClose={() => setMenu(false)} />}
           <span className="tc tc-now">{fmtTC(time)}</span>
           {tab === 'seq' && (
             <div className="zoombar">
@@ -163,12 +202,13 @@ export default function Timeline(props: Props) {
             </div>
 
             <div className="tl-scroll" ref={scroller}>
-              <div className="lanes" style={{ width: inner }} {...drag}>
+              <div className="lanes" ref={lanesRef} style={{ width: inner }} {...drag} title="Alt-click a track, or press N, to pin a note">
                 <div className="rul" style={{ ['--minor' as string]: `${(step / 5) * pps}px` }}>
                   {labels.map((t) => <span key={t} className="tc" style={{ left: x(t) }}>{step < 1 ? `${t.toFixed(1)}s` : fmtShort(t).padStart(5, '0')}</span>)}
+                  {notes.map((n) => <i key={n.id} className={`ntick ${n.status}`} style={{ left: x(n.at) }} />)}
                 </div>
 
-                <div className={`lane h-v2 ${locked.v2 ? 'locked' : ''}`}>
+                <div className={`lane h-v2 ${locked.v2 ? 'locked' : ''}`} data-track="broll">
                   {p.broll.map((b, i) => (
                     <button key={i} className={`c bclip ${isSel('broll', i) ? 'sel' : ''}`} style={{ left: x(b.at), width: Math.max(4, b.dur * pps) }}
                       onClick={pick('v2', { kind: 'broll', i })} title={b.file}>
@@ -178,7 +218,7 @@ export default function Timeline(props: Props) {
                   ))}
                 </div>
 
-                <div className={`lane h-v1 ${locked.v1 ? 'locked' : ''}`}>
+                <div className={`lane h-v1 ${locked.v1 ? 'locked' : ''}`} data-track="video">
                   {segs.map((g, i) => {
                     const w = Math.max(3, (g.oe - g.os) * pps - 2)
                     return (
@@ -191,7 +231,7 @@ export default function Timeline(props: Props) {
                   })}
                 </div>
 
-                <div className={`lane h-c1 ${p.captions.enabled ? '' : 'off'} ${locked.c1 ? 'locked' : ''}`}>
+                <div className={`lane h-c1 ${p.captions.enabled ? '' : 'off'} ${locked.c1 ? 'locked' : ''}`} data-track="captions">
                   {cues.map((c, i) => (
                     <button key={i} className={`c word ${i === activeCue ? 'hl' : ''} ${isSel('cue', i) ? 'sel' : ''}`}
                       style={{ left: x(c.s), width: Math.max(3, (c.e - c.s) * pps - 2) }} onClick={pick('c1', { kind: 'cue', i })} title={c.text}>
@@ -200,7 +240,7 @@ export default function Timeline(props: Props) {
                   ))}
                 </div>
 
-                <div className={`lane h-a1 ${locked.a1 ? 'locked' : ''}`}>
+                <div className={`lane h-a1 ${locked.a1 ? 'locked' : ''}`} data-track="voice">
                   {duration > 0 && (
                     <div className="c aclip" style={{ left: 1, width: duration * pps - 2 }}>
                       <span className="lb">Voice</span>
@@ -209,7 +249,7 @@ export default function Timeline(props: Props) {
                   )}
                 </div>
 
-                <div className={`lane h-a2 ${locked.a2 ? 'locked' : ''}`}>
+                <div className={`lane h-a2 ${locked.a2 ? 'locked' : ''}`} data-track="music">
                   {p.music.track && duration > 0 && (
                     <button className={`c mclip ${isSel('music', 0) ? 'sel' : ''}`} style={{ left: 1, width: duration * pps - 2 }} onClick={pick('a2', { kind: 'music', i: 0 })}
                       title={`${Math.round(p.music.volume * 100)}%${p.music.duck ? ', ducked under voice' : ''}`}>
@@ -222,7 +262,7 @@ export default function Timeline(props: Props) {
                   )}
                 </div>
 
-                <div className={`lane h-a3 ${locked.a3 ? 'locked' : ''}`}>
+                <div className={`lane h-a3 ${locked.a3 ? 'locked' : ''}`} data-track="sfx">
                   {sfx.map((f, i) => (
                     <button key={i} className={`c sfxchip ${isSel('sfx', i) ? 'sel' : ''}`} style={{ left: x(f.at) }}
                       onClick={pick('a3', { kind: 'sfx', i })} title={`${f.name} at ${f.at.toFixed(2)}s, ${f.gain_db} dB`}>
@@ -231,6 +271,14 @@ export default function Timeline(props: Props) {
                   ))}
                 </div>
 
+                {notes.filter((n) => n.track !== 'cover').map((n) => (
+                  <button key={n.id} className={`pin ${n.status}`} style={{ left: x(n.at), top: laneTop(n.track) }} aria-label={`Note at ${fmtShort(n.at)}: ${n.text}`} title={n.text}
+                    onClick={(e) => { e.stopPropagation(); openDraft({ id: n.id, at: n.at, track: n.track }) }}><i /></button>
+                ))}
+                {draft && <NoteComposer key={draft.id ?? `${draft.at}${draft.track}`} draft={draft} note={notes.find((n) => n.id === draft.id)}
+                  left={Math.min(x(draft.at), inner - 260)} onClose={() => setDraft(null)}
+                  onSave={(n) => saveNotes(notes.some((o) => o.id === n.id) ? notes.map((o) => (o.id === n.id ? n : o)) : [...notes, n])}
+                  onDelete={(id) => saveNotes(notes.filter((o) => o.id !== id))} />}
                 <div className="ph" style={{ left: x(time) }} />
               </div>
             </div>
@@ -238,5 +286,74 @@ export default function Timeline(props: Props) {
         )}
       </div>
     </section>
+  )
+}
+
+function SeqMenu({ p, run, onClose }: Props & { onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [editing, setEditing] = useState<string | null>(null)
+  const seqs = p.sequences ?? []
+  useEffect(() => {
+    const off = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest('.seq-tab') && onClose()
+    addEventListener('pointerdown', off)
+    return () => removeEventListener('pointerdown', off)
+  }, [onClose])
+  const go = (f: () => Promise<Project>) => { onClose(); run(f) }
+  return (
+    <div ref={ref} className="seq-menu" role="menu" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') onClose() }}>
+      {seqs.map((s) => (
+        <div key={s.id} className={`seq-row ${s.id === p.active_sequence ? 'is-on' : ''}`}>
+          <span className="seq-mark">{s.id === p.active_sequence && <Check size={12} strokeWidth={2} />}</span>
+          {editing === s.id ? (
+            <input className="input" autoFocus defaultValue={s.name} aria-label="Sequence name"
+              onBlur={(e) => { const v = e.target.value.trim(); setEditing(null); if (v && v !== s.name) run(() => api.seqRename(p.id, s.id, v)) }}
+              onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.stopPropagation(); setEditing(null) } }} />
+          ) : (
+            <button role="menuitem" className="seq-name" onClick={() => (s.id === p.active_sequence ? onClose() : go(() => api.seqActivate(p.id, s.id)))}>{s.name}</button>
+          )}
+          <button className="ib xs" aria-label={`Rename ${s.name}`} title="Rename" onClick={() => setEditing(s.id)}><Pencil size={12} strokeWidth={1.5} /></button>
+          <button className="ib xs" aria-label={`Delete ${s.name}`} title={seqs.length > 1 ? 'Delete' : 'Can’t delete the only sequence'} disabled={seqs.length < 2}
+            onClick={() => confirm(`Delete ${s.name}? This can’t be undone.`) && go(() => api.seqRemove(p.id, s.id))}><Trash2 size={12} strokeWidth={1.5} /></button>
+        </div>
+      ))}
+      <button role="menuitem" className="seq-row seq-new" onClick={() => go(() => api.seqNew(p.id))}>
+        <span className="seq-mark"><Copy size={12} strokeWidth={1.5} /></span>Duplicate as new sequence
+      </button>
+    </div>
+  )
+}
+
+function NoteComposer({ draft, note, left, onClose, onSave, onDelete }: {
+  draft: Draft; note?: Note; left: number; onClose: () => void; onSave: (n: Note) => void; onDelete: (id: string) => void
+}) {
+  const [text, setText] = useState(note?.text ?? '')
+  const [track, setTrack] = useState<NoteTrack>(note?.track ?? draft.track)
+  const save = () => {
+    const t = text.trim()
+    if (!t) return onClose()
+    onSave(note && t === note.text && track === note.track ? note
+      : { id: note?.id ?? Math.random().toString(36).slice(2, 10), at: +draft.at.toFixed(2), track, text: t, status: 'open', reply: '', version: null })
+  }
+  return (
+    <form className="note-pop" style={{ left: Math.max(0, left), top: draft.top }} onSubmit={(e) => { e.preventDefault(); save() }}
+      onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') onClose() }}>
+      <div className="note-pop-h">
+        <span className="tc">{fmtTC(draft.at)}</span>
+        <label className="pop">
+          <select value={track} onChange={(e) => setTrack(e.target.value as NoteTrack)} aria-label="Track">
+            {NOTE_TRACKS.map((t) => <option key={t} value={t}>{cap(t === 'broll' ? 'b-roll' : t === 'sfx' ? 'SFX' : t)}</option>)}
+          </select>
+        </label>
+        {note && <span className={`meta-s note-state ${note.status}`}>{note.status === 'done' ? 'Done' : 'Open'}</span>}
+      </div>
+      <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="What’s wrong here" aria-label="Note" className="input" />
+      {note?.reply && <p className="note-reply">{note.reply}</p>}
+      <div className="btn-row">
+        <button type="submit" className="pill primary" disabled={!text.trim()}>{note ? 'Save' : 'Pin note'}</button>
+        {note?.status === 'done' && <button type="button" className="pill ghost" onClick={() => onSave({ ...note, status: 'open' })}>Reopen</button>}
+        {note && <button type="button" className="pill ghost neg-text" onClick={() => onDelete(note.id)}>Delete</button>}
+        <button type="button" className="pill ghost" onClick={onClose}>Cancel</button>
+      </div>
+    </form>
   )
 }

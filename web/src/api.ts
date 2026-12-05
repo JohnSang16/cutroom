@@ -1,4 +1,4 @@
-import { mockBrollUrl, mockCover, mockHandle, mockUpload } from './mock'
+import { mockBrollUrl, mockCaptions, mockCover, mockHandle, mockUpload } from './mock'
 
 export type Status = 'idle' | 'processing' | 'rendering' | 'ready' | 'error'
 export type Reason = 'filler' | 'retake' | 'false_start' | 'silence' | 'user'
@@ -12,6 +12,23 @@ export interface SfxItem { name: string; category: string; file: string; url: st
 export interface BrollClip { file: string; at: number; dur: number }
 export interface Render { url: string; version: number; seconds: number }
 export interface ChatTurn { role: 'user' | 'assistant'; text: string }
+export type NoteTrack = 'video' | 'broll' | 'captions' | 'voice' | 'music' | 'sfx' | 'cover'
+export interface Note { id: string; at: number; track: NoteTrack; text: string; status: 'open' | 'done'; reply: string; version: number | null }
+export interface Variant {
+  id: string; label: string; text: string; hook_words: [number, number]; seconds: number
+  score: number | null; pattern: string | null; note: string; render: { url: string | null; version: number | null }
+}
+export type ExportStatus = 'queued' | 'running' | 'done' | 'error' | 'cancelled'
+export type Fit = 'crop' | 'blur'
+export type Quality = 'high' | 'balanced' | 'small'
+export interface ExportPreset { key: string; label: string; w: number | null; h: number | null; aspect: string | null; codec: string; fit: Fit | null; ext: string; est_mbps: number }
+export interface ExportRecord {
+  id: string; preset: string; label: string; status: ExportStatus; progress: number; url: string; file: string
+  size_bytes: number; seconds: number; error: string | null; created: string; version: number
+  settings: { fit: Fit | null; quality: Quality; fps: number; range: { s: number; e: number } | null; w: number | null; h: number | null; codec: string; sequence?: { id: string; name: string } }
+}
+export interface ExportBody { presets: string[]; fit?: Fit; quality?: Quality; fps?: number; range?: { s: number; e: number } }
+export interface Sequence { id: string; name: string; created: string; updated: string }
 export interface Keyword { at: number; word: string; matched: boolean | string | null }
 export interface Project {
   id: string
@@ -33,6 +50,16 @@ export interface Project {
   chat: ChatTurn[]
   keywords?: Keyword[]
   style_sheet?: string | null
+  notes?: Note[]
+  variants?: Variant[]
+  approved_variant?: string | null
+  exports?: ExportRecord[]
+  render_progress?: number | null
+  sequences?: Sequence[]
+  active_sequence?: string
+  can_undo?: boolean
+  can_redo?: boolean
+  undo_label?: string | null
 }
 export interface ProjectSummary {
   id: string; name: string; status: Status; created: string
@@ -77,13 +104,27 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
   return r.json()
 }
 
+const get = (id: string) => req<Project>('GET', `/api/projects/${id}`)
+
 export const api = {
   list: () => req<ProjectSummary[]>('GET', '/api/projects'),
-  get: (id: string) => req<Project>('GET', `/api/projects/${id}`),
+  get,
   patch: (id: string, body: Partial<Project>) => req<Project>('PATCH', `/api/projects/${id}`, body),
   remove: (id: string) => req<{ ok: boolean }>('DELETE', `/api/projects/${id}`),
   chat: (id: string, message: string) => req<Project>('POST', `/api/projects/${id}/chat`, { message }),
   render: (id: string) => req<Project>('POST', `/api/projects/${id}/render`),
+  sendNotes: (id: string) => req<Project>('POST', `/api/projects/${id}/notes/send`),
+  cancelRender: (id: string) => req<Project>('POST', `/api/projects/${id}/render/cancel`),
+  undo: (id: string) => req<Project>('POST', `/api/projects/${id}/undo`),
+  redo: (id: string) => req<Project>('POST', `/api/projects/${id}/redo`),
+  presets: () => req<ExportPreset[]>('GET', '/api/export/presets'),
+  exportAdd: (id: string, body: ExportBody) => req<Project>('POST', `/api/projects/${id}/exports`, body),
+  exportRemove: (id: string, eid: string) => req('DELETE', `/api/projects/${id}/exports/${eid}`).then(() => get(id)),
+  exportReveal: (id: string, eid: string) => req<{ ok: boolean }>('POST', `/api/projects/${id}/exports/${eid}/reveal`),
+  seqNew: (id: string, body: { name?: string; from?: string } = {}) => req<Project>('POST', `/api/projects/${id}/sequences`, body),
+  seqActivate: (id: string, sid: string) => req<Project>('POST', `/api/projects/${id}/sequences/${sid}/activate`),
+  seqRename: (id: string, sid: string, name: string) => req('PATCH', `/api/projects/${id}/sequences/${sid}`, { name }).then(() => get(id)),
+  seqRemove: (id: string, sid: string) => req('DELETE', `/api/projects/${id}/sequences/${sid}`).then(() => get(id)),
   styles: () => req<StyleSheet[]>('GET', '/api/styles'),
   music: () => req<Track[]>('GET', '/api/music'),
   addMusic: (url: string) => req<Track>('POST', '/api/music', { url }),
@@ -135,6 +176,8 @@ export const setSavedPlan = (v: SavedPlan | null) => (v ? localStorage.setItem('
 
 export const coverUrl = (p: Project) =>
   MOCK ? mockCover(p.cover.title || p.name, p.id) : `/media/${p.id}/cover.jpg?v=${p.render?.version ?? 0}`
+
+export const captionsUrl = (p: Project, ext: 'srt' | 'vtt') => (MOCK ? mockCaptions(p, ext) : `/api/projects/${p.id}/captions.${ext}`)
 
 export const brollUrl = (file: string) => (MOCK ? mockBrollUrl(file) : `/media/broll/${file}`)
 

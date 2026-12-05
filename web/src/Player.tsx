@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { AlertCircle, ArrowLeftToLine, ArrowRightToLine, Camera, Check, ChevronDown, Frame, Maximize, Pause, Play, RotateCw, StepBack, StepForward } from 'lucide-react'
 import { api, MOCK, toast, type Project } from './api'
-import { cap, fmtTC, outToSrc, type Cue, type OutSeg } from './edl'
-import type { PatchFn } from './Editor'
+import { cap, fmtTC, outToSrc, seqName, type Cue, type OutSeg } from './edl'
+import { RenderBar, type PatchFn, type RunFn } from './Editor'
 import { MOCK_FRAME } from './mock'
+import Hooks from './Hooks'
 
 export type Media = Pick<HTMLVideoElement, 'currentTime' | 'paused' | 'play' | 'pause' | 'playbackRate'>
 
@@ -43,16 +44,18 @@ interface Props {
   safe: boolean
   onSafe: () => void
   patch: PatchFn
+  run: RunFn
 }
 
 const FITS = [{ v: 1, label: 'Fit' }, { v: 0.75, label: '75%' }, { v: 0.5, label: '50%' }]
 const ic = { size: 15, strokeWidth: 1.5 }
 
-export default function Player({ p, media, time, playing, duration, segs, cues, onToggle, onSeek, safe, onSafe, patch }: Props) {
+export default function Player({ p, media, time, playing, duration, segs, cues, onToggle, onSeek, safe, onSafe, patch, run }: Props) {
   const video = useRef<HTMLVideoElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const resume = useRef(0)
   const [fit, setFit] = useState(1)
+  const [preview, setPreview] = useState<string | null>(null)  // a hook variant's file instead of the edit
   const busy = p.status === 'processing' || p.status === 'rendering'
   const firstRun = !p.render
 
@@ -76,8 +79,9 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
   return (
     <>
       <div className="mon-head">
-        <span className="meta">Sequence 01</span>
+        <span className="meta">{preview ? 'Hook preview' : seqName(p)}</span>
       </div>
+      <Hooks p={p} patch={patch} preview={preview} setPreview={(u) => { setPreview(u); if (u) setTimeout(() => { resume.current = 0; video.current?.play()?.catch(() => {}) }, 50) }} />
       <div className="stage">
         <span className="ptag"><i className="dot" />Program</span>
         <span className="res">{p.source ? `${p.source.width} x ${p.source.height}` : '1080 x 1920'}, {p.source?.fps ?? 30} fps</span>
@@ -85,7 +89,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
           {MOCK ? (
             <img className="mock-frame" src={MOCK_FRAME} alt="" style={{ transform: `scale(${1.12 * (seg?.zoom ?? 1)})` }} />
           ) : !p.render?.url ? <div className="frame-empty" /> : (
-            <video ref={video} src={p.render.url} playsInline preload="auto"
+            <video ref={video} src={preview ?? p.render.url} playsInline preload="auto"
               onLoadedMetadata={(e) => { e.currentTarget.currentTime = resume.current }}
               onEmptied={() => { resume.current = time }} />
           )}
@@ -93,7 +97,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
           {MOCK && p.render && p.captions.enabled && cue && (
             <div className={`cap cap-${p.captions.style}`} style={capStyle}>{p.captions.style === 'bold' ? cue.text.toUpperCase() : cue.text}</div>
           )}
-          {busy && <Progress p={p} firstRun={firstRun} />}
+          {busy && <Progress p={p} firstRun={firstRun} run={run} />}
           {p.status === 'error' && (
             <div className="frame-overlay" role="alert">
               <div className="overlay-card">
@@ -169,7 +173,7 @@ function SafeZones() {
   )
 }
 
-function Progress({ p, firstRun }: { p: Project; firstRun: boolean }) {
+function Progress({ p, firstRun, run }: { p: Project; firstRun: boolean; run: RunFn }) {
   const steps = firstRun ? p.steps : p.steps.filter((s) => s.key === 'render')
   const done = p.steps.filter((s) => s.state === 'done').length
   return (
@@ -179,7 +183,7 @@ function Progress({ p, firstRun }: { p: Project; firstRun: boolean }) {
           <span>{firstRun ? 'Editing your take' : `Rendering v${(p.render?.version ?? 0) + 1}`}</span>
           {firstRun && <span className="meta">{done}/{p.steps.length}</span>}
         </div>
-        <StepList steps={steps} failed={false} />
+        {firstRun || p.status !== 'rendering' ? <StepList steps={steps} failed={false} /> : <RenderBar p={p} run={run} />}
       </div>
     </div>
   )

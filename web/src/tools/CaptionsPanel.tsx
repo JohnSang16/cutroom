@@ -42,7 +42,7 @@ export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boo
   )
 }
 
-export function Seg<T extends number>({ value, options, format, label, onChange }: { value: T; options: T[]; format: (v: T) => string; label: string; onChange: (v: T) => void }) {
+export function Seg<T extends number | string>({ value, options, format, label, onChange }: { value: T; options: T[]; format: (v: T) => string; label: string; onChange: (v: T) => void }) {
   return (
     <div className="segc" role="radiogroup" aria-label={label}>
       {options.map((o) => (

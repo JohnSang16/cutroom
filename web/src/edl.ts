@@ -94,6 +94,7 @@ export function fmtShort(t: number) {
   return `${m}:${String(Math.floor(t % 60)).padStart(2, '0')}`
 }
 
+export const seqName = (p: Project) => p.sequences?.find((s) => s.id === p.active_sequence)?.name ?? 'Sequence 01'
 export const isBusy = (p: Project | null) => p?.status === 'processing' || p?.status === 'rendering'
 
 export const REASONS: Record<string, string> = {
