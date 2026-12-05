@@ -2,7 +2,7 @@
 
 local ai reel editor. drop a raw take (retakes, ums, pauses), get a cut 9:16 reel with captions, music, zooms, b-roll and a cover. chat to nitpick, it re-renders.
 
-stack: python 3 + fastapi backend in `server/` (uv venv at `server/.venv`, run `uv run uvicorn app:app --port 8787` from `server/`). react + vite + ts frontend in `web/`, dev server proxies `/api` and `/media` to `http://localhost:8787`. fastapi also serves `web/dist` at `/` when built.
+stack: python 3 + fastapi backend in `server/` (uv venv at `server/.venv`, run `uv run uvicorn app:app --port 8787` from `server/`). react + vite + ts frontend in `web/`, dev server proxies `/api` and `/media` to `http://localhost:8787`. fastapi also serves `web/dist` at `/` when built. the desktop window (`server/desktop.py`, pywebview) turns on `ALLOW_DOWNLOADS` so `<a download>` saves files.
 
 everything lives inside this repo. data dir: `data/` (gitignored).
 
@@ -12,7 +12,10 @@ data/
   projects/<id>/project.json    full state (shape below)
   projects/<id>/words.json      whisper word timestamps
   projects/<id>/out.mp4         latest render
-  projects/<id>/cover.jpg
+  projects/<id>/cover.jpg + cover.key   cover is remade only when (source, frame time, title) changes
+  projects/<id>/exports/<file>          export deliverables
+  projects/<id>/sequences/<sid>.json/.mp4   inactive sequences: EDL snapshot + its last render
+  projects/<id>/history.json            undo/redo stacks for the active sequence
   music/<slug>.mp3 + music/library.json
   sfx/<category>/<name>.wav     sound effects (categories: transition, suspense, popup, meme, reward, money, wake)
   broll/<anything>              user drops files here
@@ -59,6 +62,15 @@ data/
   "hook": "here's exactly how i edit every reel with ai.",
   "cover": {"title": "how i edit reels with ai", "at": 1.2},
   "render": {"url": "/media/a1b2c3/out.mp4?v=3", "version": 3, "seconds": 41.2},
+  "render_progress": null,
+  "exports": [{"id": "e1a2b3", "preset": "feed", "label": "Feed post 4:5", "status": "queued|running|done|error|cancelled",
+               "progress": 0.0, "url": "/media/a1b2c3/exports/how-i-edit-reels-feed-v3.mp4", "file": "how-i-edit-reels-feed-v3.mp4",
+               "size_bytes": 0, "seconds": 0.0, "error": null, "created": "iso", "version": 3,
+               "settings": {"fit": "blur", "quality": "balanced", "fps": 30, "range": null, "w": 1080, "h": 1350, "codec": "h264",
+                            "sequence": {"id": "s1", "name": "Sequence 01"}}}],
+  "sequences": [{"id": "s1", "name": "Sequence 01", "created": "iso", "updated": "iso"}],
+  "active_sequence": "s1",
+  "can_undo": false, "can_redo": false, "undo_label": null,
   "chat": [{"role": "user|assistant", "text": "..."}]
 }
 ```
@@ -67,6 +79,11 @@ data/
 - `segments`: source-time ranges kept, in output order. derived from kept words + padding, but stored so zoom per segment survives.
 - `broll[].at` is output time, not source time.
 - `render.seconds`: how long the last render took.
+- `render.version`: unique across sequences (`last_version` keeps the counter), so `?v=` never serves another sequence's cached file.
+- `render_progress`: 0..1 during the main render ffmpeg pass (about 2 writes a second), null when idle. hook variants render after the main one is ready, side by side, and don't report progress.
+- `exports`: newest first. `progress` 0..1 (about 2/s). `version` = the `render.version` it was made from (stale when older than the current render). `file`/`url` are null until done (and stay null when cancelled or errored). the file name gets `-<id>` when the plain name already exists.
+- `sequences`: alternate cuts of the same take. the top-level EDL fields (`words`, `segments`, `titles`, `captions`, `music`, `sfx`, `broll`, `cover`, `hook`, `style_sheet`, `structure`, `approved_variant`) always hold the ACTIVE one. old projects get `Sequence 01` on load.
+- `can_undo`/`can_redo`/`undo_label`: every PATCH, chat or notes edit that changes the EDL pushes the previous EDL (cap 50, per sequence, reset on switch). `undo_label` names what undo reverts: `cut words`, `music`, `captions`, `layout`, `titles`, `sound effects`, `b-roll`, `cover`, `hook`, `style`, `hook pick`, `chat edit`, `notes`. name-only PATCH isn't a step.
 - `segments[].layout`: `"full"` (default, talking head fills the frame) or `"split"`: 1080x1920 #0a0a0a dot grid, top card (40,250 1000x790) shows the b-roll active then or else `cover.jpg`, speaker in the bottom card (40,1160 1000x720), both 24px radius with a thin light border, captions centered between the cards. zoom (punch-in) works in both.
 - `segments[].title`: optional headline, bold white on a red (#d81f26) box at the top while that segment plays. split segments without a title carry the last title forward (the section headline).
 - `titles`: headlines in OUTPUT time independent of segments. while one shows it hides any segment headline under it.
@@ -87,6 +104,18 @@ data/
 | PATCH | /api/projects/{id} | partial project.json (words kept flags, segments incl. `[{i, zoom?, layout?, title?}]` per index (title "" clears), titles (full list), captions, music, broll, sfx (full list), cover, name). remove or move one sfx by sending the edited full `sfx` list | project.json, triggers re-render unless only `name` changed |
 | POST | /api/projects/{id}/chat | `{"message": "music too loud there"}` | project.json with new chat turn appended, re-render started |
 | POST | /api/projects/{id}/render | | project.json (status rendering) |
+| POST | /api/projects/{id}/render/cancel | | project.json. drops a queued render and kills the running ffmpeg: status back to `ready` with the old `out.mp4`, or `error` "Render cancelled" if there's none |
+| POST | /api/projects/{id}/undo, /redo | | project.json, re-render started. 409 when there's nothing to undo/redo |
+| GET | /api/export/presets | | `[{key, label, w, h, aspect: "9:16"\|"4:5"\|"1:1"\|"16:9"\|null, codec: "h264"\|"hevc"\|"prores"\|"aac", fit: "blur"\|null, ext, est_mbps}]` in display order: reels, tiktok, shorts, feed, square, landscape, uhd (2160x3840 hevc), small (720x1280), master (prores .mov), audio (.m4a). est bytes = est_mbps * 1e6 / 8 * seconds |
+| POST | /api/projects/{id}/exports | `{"presets": [key], "fit"?: "crop"\|"blur", "quality"?: "high"\|"balanced"\|"small", "fps"?: 24\|25\|30, "range"?: {"s", "e"}}` (range in output seconds, options apply to every preset, fit only to non 9:16) | project.json with one queued record per preset. 400 on unknown preset/bad range, 409 when there's no render yet or the project is processing |
+| DELETE | /api/projects/{id}/exports/{eid} | | project.json. kills it if running, deletes the file and the record |
+| POST | /api/projects/{id}/exports/{eid}/cancel | | project.json, record kept with status `cancelled` |
+| POST | /api/projects/{id}/exports/{eid}/reveal | | `{ok:true}`, `open -R` on the file. 409 if not done |
+| GET | /api/projects/{id}/captions.srt, /captions.vtt | | the burned-in caption cues (output time, `captions.max_words`), as an attachment |
+| POST | /api/projects/{id}/sequences | `{"name"?, "from"?: sid}` | project.json: duplicates `from` (default active) as "Sequence NN" with its render, makes it active |
+| POST | /api/projects/{id}/sequences/{sid}/activate | | project.json. stashes the active one, loads sid; re-renders only if sid has no render file |
+| PATCH | /api/projects/{id}/sequences/{sid} | `{"name"}` | project.json |
+| DELETE | /api/projects/{id}/sequences/{sid} | | project.json. 400 for the last one; deleting the active one activates the first remaining |
 | GET | /api/styles | | `[{name, knobs}]` from styles/*.md |
 | POST | /api/script | `{"topic": str, "draft"?: str, "seconds"?: int (default 60, 10..600)}` | `{slug, topic, draft, seconds, source: "claude"\|"template", created, hook_options: [3], outline: [{kind, line}], rehooks: [{at_seconds, line}], cta, notes}`, saved to `data/scripts/<slug>.json` |
 | GET | /api/script/rubric | | `server/retention.md` as text/markdown |
@@ -99,7 +128,9 @@ data/
 | POST | /api/broll | multipart `file`, `folder` | item |
 | GET | /media/... | | static files from `data/` (`/media/<id>/out.mp4`, `/media/music/x.mp3`, `/media/broll/...`, `/media/sfx/<category>/<name>.wav`) |
 
-frontend polls GET /api/projects/{id} every 1s while status is processing or rendering.
+frontend polls GET /api/projects/{id} every 1s while status is processing or rendering (and while an export is queued or running).
+
+sequence create/activate/delete return 409 while status is processing or rendering. 404 for an unknown export or sequence id.
 
 ## pipeline
 
@@ -112,7 +143,11 @@ frontend polls GET /api/projects/{id} every 1s while status is processing or ren
 5b. sfx: auto placement after layout (see `sfx` above). starter sounds are synthesized by `server/sfx_seed.py` (ffmpeg lavfi) on startup when `data/sfx` is empty.
 6. broll: optional, only if chat or user adds it.
 7. cover: frame at `cover.at`, title text burned with pillow → cover.jpg.
-8. render: ffmpeg trim/concat kept segments, punch-in zoom every ~3s alternating 1.0/1.12 on segments, overlay caption pngs, overlay broll, mix music, then mix sfx (adelay + amix, after the music duck). output 1080x1920 h264 (h264_videotoolbox) aac.
+8. render: ffmpeg trim/concat kept segments, punch-in zoom every ~3s alternating 1.0/1.12 on segments, overlay caption pngs, overlay broll, mix music, then mix sfx (adelay + amix, after the music duck). output 1080x1920 h264 (h264_videotoolbox) aac 48k. `split_frame.png` is reused while newer than cover.jpg.
+
+## exports
+
+a fast transcode of the current `out.mp4` (hard linked first, so a render finishing mid-export can't swap it), one ffmpeg at a time per project on its own worker, never blocking renders. queued/running exports resume on server start. h264/hevc via videotoolbox (`-tag:v hvc1` on hevc for QuickTime/Safari), `prores_videotoolbox` 10-bit 422 for master, aac audio, `+faststart`. quality maps to bitrate: 14/8/4 Mbps at 1080x1920 (scaled by pixel count^0.75, hevc x0.6), small preset 1.6/0.9/0.6 Mbps + 96k audio (~8 MB a minute), master profile hq/standard/lt. `blur` fit = split: a quarter size scaled-to-fill copy, boxblur, darkened, scaled back up, under the fit-scaled frame. `crop` = center crop to fill.
 
 ## chat
 

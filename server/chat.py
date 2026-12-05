@@ -100,8 +100,11 @@ def segment_table(p):
     return "\n".join(rows)
 
 
-def chat_prompt(p, message, music, broll, sheets=None, sfx=None):
-    state = {k: v for k, v in p.items() if k not in ("chat", "words", "steps")}
+REPLY = '{"reply": "<short friendly reply>", "patch": {...}}'
+
+
+def chat_prompt(p, message, music, broll, sheets=None, sfx=None, answer=REPLY):
+    state = {k: v for k, v in p.items() if k not in ("chat", "words", "steps", "notes")}
     if isinstance(state.get("structure"), dict):
         state["structure"] = {k: v for k, v in state["structure"].items() if k != "clock"}
     history = "\n".join(f"{t['role']}: {t['text']}" for t in p.get("chat", [])[-10:])
@@ -109,7 +112,7 @@ def chat_prompt(p, message, music, broll, sheets=None, sfx=None):
     active = sheets.get(p.get("style_sheet") or "")
     sheet_block = ("Active style sheet, follow its rules for every edit (pacing, zooms, b-roll, cover title):\n" + active) if active else "No style sheet active."
     return f"""You are the editor inside cutroom, a reel editor. The user is nitpicking their 9:16 reel.
-Answer with ONLY a JSON object, no prose, no code fences: {{"reply": "<short friendly reply>", "patch": {{...}}}}
+Answer with ONLY a JSON object, no prose, no code fences: {answer}
 
 The patch is a partial project.json. Allowed keys only:
 - "words": [{{"i": <index>, "kept": true|false}}]  (bring back or cut words by index)
@@ -127,6 +130,8 @@ The patch is a partial project.json. Allowed keys only:
   headlines independent of segments, e.g. "add a rehook headline at 0:24". Keep existing ones unless asked to remove them.
 - "sfx": full replacement list [{{"at": <OUTPUT seconds>, "name": "<name from sfx list>", "gain_db": <default -14>}}]
   keep the existing ones unless asked to change them. a riser should END on its beat, so at = beat - its length. follow the sfx rubric.
+- "approved_variant": "<variant id>"  (hook variants: makes that hook the main one and approves it for export,
+  e.g. "make variant 2 the main one" -> "v2". Variant ids and scores are in "variants".)
 - "hook", "name": strings
 Times the user mentions are OUTPUT times (the cut reel). Use [] / {{}} for no change. Only change what was asked.
 
@@ -157,6 +162,63 @@ Recent chat:
 {history}
 
 User: {message}"""
+
+
+NOTE_TRACKS = ("video", "broll", "captions", "voice", "music", "sfx", "cover")
+NOTE_WINDOW = 3.0  # transcript words within +-3s of a note go into its context
+
+
+def note_context(p, at):
+    """What plays at OUTPUT time `at`: nearby words, segment, caption, sfx, b-roll, music, titles. Pure, no claude."""
+    segs, acc, seg = p["segments"], 0.0, None
+    for k, g in enumerate(segs):
+        d = g["e"] - g["s"]
+        if seg is None and (at < acc + d or k == len(segs) - 1):
+            seg = {"i": k, "out": [round(acc, 2), round(acc + d, 2)], "layout": g.get("layout", "full"),
+                   "zoom": g.get("zoom", 1.0), "title": g.get("title") or ""}
+        acc += d
+    near = []
+    for w in p["words"]:
+        o = cuts.to_out(w["s"], segs) if w["kept"] else None
+        if o is not None and abs(o - at) <= NOTE_WINDOW:
+            near.append(f"{w['i']}:{w['w']}@{o:.2f}")
+    cap = p.get("captions") or {}
+    cue = next((t for t, a, b in cuts.cues(p["words"], segs, int(cap.get("max_words", 3))) if a <= at < b), None)
+    within = lambda x, pad=0.0: float(x["at"]) - pad <= at <= float(x["at"]) + float(x.get("dur", 0)) + pad
+    return {"at": round(at, 2), "words": " ".join(near), "segment": seg,
+            "caption": cue if cap.get("enabled", True) else "(captions off)",
+            "sfx": [f"{x['name']}@{float(x['at']):.2f}" for x in p.get("sfx") or [] if within(x, 1.5)],
+            "broll": [b["file"] for b in p.get("broll") or [] if within(b)],
+            "music": {k: (p.get("music") or {}).get(k) for k in ("track", "volume", "duck", "start")},
+            "titles": [t["text"] for t in p.get("titles") or [] if within({"at": t["at"], "dur": t.get("dur", 3.0)})]}
+
+
+def notes_prompt(p, notes, music, broll, sheets=None, sfx=None):
+    """One chat_prompt for every open note, each with its context, answering {patch, replies}."""
+    items = [{"id": n["id"], "track": n["track"], "note": n["text"], "context": note_context(p, float(n["at"]))} for n in notes]
+    msg = ("Pinned review notes on the timeline. Fix all of them in ONE patch, then reply to each note by id in one short "
+           "sentence saying what you changed (or why nothing needed changing). Note times are OUTPUT seconds, "
+           "\"context\" is what plays there.\n" + json.dumps(items, indent=1))
+    return chat_prompt(p, msg, music, broll, sheets, sfx,
+                       answer='{"patch": {...}, "replies": {"<note id>": "<one short sentence>"}}')
+
+
+def hooks_prompt(cands):
+    """Score hook attempts in one call: {"scores": [{"id", "score", "pattern", "note"}]}."""
+    table = "\n".join(f"{c['id']}|{c['seconds']:.1f}s|{c['text']}" for c in cands)
+    return f"""You are judging alternative hooks for the same 9:16 reel. The creator said each one at the start of the take;
+the rest of the video is identical. Score each against the rubric and the hook patterns.
+Answer with ONLY a JSON object, no prose, no code fences:
+{{"scores": [{{"id": "<id>", "score": 0-10, "pattern": "<closest pattern name from the hook patterns, or none>", "note": "<one short line: why>"}}]}}
+
+Rubric:
+{rubric()}
+
+Hook patterns:
+{hooks()}
+
+Hooks (id|length|text):
+{table}"""
 
 
 def script_prompt(p, llm_takes):
@@ -233,3 +295,22 @@ Rubric:
 
 Hook patterns:
 {hooks()}"""
+
+
+if __name__ == "__main__":
+    ws = cuts.mark_cuts([{"i": k, "w": w, "s": k * 0.5, "e": k * 0.5 + 0.4} for k, w in enumerate("one two three four five six seven eight nine ten eleven twelve thirteen fourteen".split())])
+    segs = cuts.build_segments(ws)
+    for g in segs:
+        g["layout"] = "split"
+    p = {"words": ws, "segments": segs, "captions": {"enabled": True, "max_words": 3},
+         "sfx": [{"at": 4.2, "name": "whoosh"}, {"at": 0.5, "name": "impact"}], "broll": [{"file": "a/gym.mov", "at": 3.0, "dur": 2.0}],
+         "music": {"track": "x", "volume": 0.12, "duck": True}, "titles": [{"at": 3.5, "dur": 3, "text": "Big Idea"}]}
+    c = note_context(p, 4.0)
+    said = [x.split(":")[1].split("@")[0] for x in c["words"].split()]
+    assert said[0] == "three" and said[-1] == "fourteen" and "two" not in said, c["words"]  # +-3s: 1.0..7.0
+    assert c["segment"]["layout"] == "split" and c["caption"] == "SEVEN EIGHT NINE", c
+    assert c["sfx"] == ["whoosh@4.20"] and c["broll"] == ["a/gym.mov"] and c["titles"] == ["Big Idea"], c
+    assert note_context(p, 99)["segment"]["i"] == len(segs) - 1  # past the end clamps to the last segment
+    pr = notes_prompt({**p, "chat": []}, [{"id": "n1", "at": 4.0, "track": "sfx", "text": "too loud"}], [], [])
+    assert '"replies"' in pr and '"n1"' in pr and "too loud" in pr
+    print("chat ok")

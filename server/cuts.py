@@ -48,6 +48,57 @@ def mark_cuts(words):
     return words
 
 
+HOOK_GAP = 1.2      # distinct hook attempts said back to back are split by a pause longer than this
+HOOK_MAX_WORDS = 30
+STOP = {"the", "and", "that", "this", "your", "you", "with", "for", "what", "they", "them", "have", "just", "about",
+        "from", "into", "unless", "every", "most", "only", "it's", "here's", "here", "there"}
+
+
+def hook_candidates(words):
+    """Hook attempts at the start of the take as [(i0, i1)] word ranges, in order, or [] when there is only one.
+    a) retake cluster: earlier takes cut as retake/false_start before the first kept line, plus that line.
+    b) distinct lines: leading one-sentence blocks split by pauses > HOOK_GAP, at least 2, before a longer body
+       block, sharing a content word with another attempt (same idea).
+    Reads cut flags only to tell retakes apart, so run it after mark_cuts (and the claude take pass)."""
+    live = [w for w in words if w.get("reason") != "filler"]
+    if not live:
+        return []
+    first = next(iter(lines(words)), None)
+    if first:
+        pre = [w for w in live if w["s"] < first[0]["s"]]
+        if pre and all(w["reason"] in ("retake", "false_start") for w in pre):
+            takes = [r for r in split_runs(pre, punct=True) if len(r) >= 3]
+            if takes and len(takes) <= 4:
+                return [(r[0]["i"], r[-1]["i"]) for r in takes] + [(first[0]["i"], first[-1]["i"])]
+    blocks = []
+    for w in live:
+        if blocks and w["s"] - blocks[-1][-1]["e"] <= HOOK_GAP:
+            blocks[-1].append(w)
+        else:
+            blocks.append([w])
+    lead = []
+    for b in blocks[:-1]:  # the last block is always body
+        if len(split_runs(b, punct=True)) != 1 or len(b) > HOOK_MAX_WORDS:
+            break
+        lead.append(b)
+    lead = lead[:5]
+    # ponytail: "same idea" = one shared content word, a take with 2 unrelated short opening lines could still match
+    toks = [{t.rstrip("s") for t in (norm(w["w"]) for w in b) if len(t) > 3 and t not in STOP} for b in lead]
+    if len(lead) < 2 or not all(any(t & u for u in toks[:k] + toks[k + 1:]) for k, t in enumerate(toks)):
+        return []
+    return [(b[0]["i"], b[-1]["i"]) for b in lead]
+
+
+def set_hook(words, ranges, pick):
+    """Keep hook range `pick`, cut the other attempts as retakes. Mutates words."""
+    for r in ranges:
+        for w in words[r[0]:r[1] + 1]:
+            if w.get("reason") != "filler":
+                on = tuple(r) == tuple(pick)
+                w["kept"], w["reason"] = on, None if on else "retake"
+    return words
+
+
 def split_runs(ws, punct=False):
     """Split consecutive words into runs at pauses (and sentence ends if punct)."""
     runs = []
@@ -203,4 +254,22 @@ if __name__ == "__main__":
     ws = mark_cuts(mk("hello there my friend how are you"))
     cs = cues(ws, build_segments(ws))
     assert cs[0][0] == "HELLO THERE MY" and all(len(c[0].split()) <= 3 for c in cs), cs
+
+    # hook variants a: three takes of the same line (retake cluster) -> 3 candidates, the later take is kept
+    ws = mark_cuts(mk("this is my hook. this is my hook. this is my hook done. and the body runs on. then more body.",
+                      gaps={4: 0.8, 8: 0.8}))
+    hc = hook_candidates(ws)
+    assert hc == [(0, 3), (4, 7), (8, 12)], hc
+    set_hook(ws, hc, hc[0])
+    assert ws[0]["kept"] and not ws[8]["kept"] and ws[8]["reason"] == "retake" and ws[13]["kept"], ws
+    # hook variants b: distinct lines of the same idea, long pauses, then a longer body
+    ws = mark_cuts(mk("most people waste their first seconds. your first seconds decide everything. nobody watches "
+                      "past second three. here is the fix. you open with the payoff.", gaps={6: 1.5, 11: 1.5, 16: 1.5}))
+    assert hook_candidates(ws) == [(0, 5), (6, 10), (11, 15)], hook_candidates(ws)
+    # one hook then a body: no variants, even with a long pause after the hook
+    ws = mark_cuts(mk("here's how i edit. the first thing i do is drop the take. then it cuts.", gaps={4: 1.5}))
+    assert hook_candidates(ws) == [], hook_candidates(ws)
+    # two short lines that share nothing are not variants
+    ws = mark_cuts(mk("i quit my job. pasta is great. then the body. more body.", gaps={4: 1.5, 7: 1.5}))
+    assert hook_candidates(ws) == [], hook_candidates(ws)
     print("cuts ok")

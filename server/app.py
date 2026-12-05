@@ -1,6 +1,7 @@
 """cutroom api. Run: cd server && uv run uvicorn app:app --port 8787"""
 import re
 import shutil
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 import chat
 import pipeline as pl
+import render
 import sfx_seed
 
 app = FastAPI(title="cutroom")
@@ -22,6 +24,7 @@ if not pl.sfx_items():  # empty sfx folder: synthesize the license-free starter 
         sfx_seed.seed()
     except Exception as e:
         print("sfx seed failed:", e)
+pl.resume_exports()
 
 
 def get(pid):
@@ -88,7 +91,7 @@ def delete_project(pid: str):
 def patch_project(pid: str, patch: dict):
     get(pid)
     flag = {}
-    p = pl.update(pid, lambda p: flag.update(render=pl.apply_patch(p, patch)))
+    p = pl.update(pid, lambda p: flag.update(render=pl.edit(p, patch)))
     return pl.request_render(pid) if flag["render"] else p
 
 
@@ -96,6 +99,110 @@ def patch_project(pid: str, patch: dict):
 def rerender(pid: str):
     get(pid)
     return pl.request_render(pid)
+
+
+@app.post("/api/projects/{pid}/render/cancel")
+def cancel_render(pid: str):
+    get(pid)
+    return pl.cancel_render(pid)
+
+
+def call(fn, *args):
+    """Run a pipeline op, mapping its errors to http: busy/empty -> 409, unknown id -> 404, bad input -> 400."""
+    try:
+        return fn(*args)
+    except (RuntimeError, LookupError) as e:
+        if isinstance(e, KeyError):
+            raise HTTPException(404, "not found")
+        raise HTTPException(409, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/export/presets")
+def export_presets():
+    return render.presets()
+
+
+@app.post("/api/projects/{pid}/exports")
+def export(pid: str, body: dict):
+    get(pid)
+    return call(pl.queue_exports, pid, body)
+
+
+@app.delete("/api/projects/{pid}/exports/{eid}")
+def export_delete(pid: str, eid: str):
+    get(pid)
+    return call(pl.cancel_export, pid, eid, True)
+
+
+@app.post("/api/projects/{pid}/exports/{eid}/cancel")
+def export_cancel(pid: str, eid: str):
+    get(pid)
+    return call(pl.cancel_export, pid, eid)
+
+
+@app.post("/api/projects/{pid}/exports/{eid}/reveal")
+def export_reveal(pid: str, eid: str):
+    get(pid)
+    try:
+        f = pl.export_file(pid, eid)
+    except KeyError:
+        raise HTTPException(404, "export not found")
+    except FileNotFoundError:
+        raise HTTPException(409, "export isn't done")
+    subprocess.run(["open", "-R", str(f)])
+    return {"ok": True}
+
+
+@app.get("/api/projects/{pid}/captions.{fmt}")
+def captions_file(pid: str, fmt: str):
+    if fmt not in ("srt", "vtt"):
+        raise HTTPException(404, "srt or vtt")
+    p = get(pid)
+    name = (pl.slugify(p.get("name") or "") or "captions") + f".{fmt}"
+    return PlainTextResponse(pl.caption_file(p, fmt), media_type="text/vtt" if fmt == "vtt" else "application/x-subrip",
+                             headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@app.post("/api/projects/{pid}/sequences")
+def sequence_new(pid: str, body: dict | None = None):
+    get(pid)
+    body = body or {}
+    return call(pl.new_sequence, pid, body.get("name"), body.get("from"))
+
+
+@app.post("/api/projects/{pid}/sequences/{sid}/activate")
+def sequence_activate(pid: str, sid: str):
+    get(pid)
+    return call(pl.activate_sequence, pid, sid)
+
+
+@app.patch("/api/projects/{pid}/sequences/{sid}")
+def sequence_rename(pid: str, sid: str, body: dict):
+    get(pid)
+    name = str(body.get("name") or "").strip()[:60]
+    if not name:
+        raise HTTPException(400, "name required")
+    return call(pl.rename_sequence, pid, sid, name)
+
+
+@app.delete("/api/projects/{pid}/sequences/{sid}")
+def sequence_delete(pid: str, sid: str):
+    get(pid)
+    return call(pl.delete_sequence, pid, sid)
+
+
+@app.post("/api/projects/{pid}/undo")
+def undo(pid: str):
+    get(pid)
+    return call(pl.undo, pid)
+
+
+@app.post("/api/projects/{pid}/redo")
+def redo(pid: str):
+    get(pid)
+    return call(pl.undo, pid, True)
 
 
 @app.post("/api/projects/{pid}/chat")
@@ -112,10 +219,23 @@ def chat_turn(pid: str, body: dict):
     flag = {}
 
     def fn(p):
-        flag["render"] = isinstance(patch, dict) and pl.apply_patch(p, patch)
+        flag["render"] = isinstance(patch, dict) and pl.edit(p, patch, "chat edit")
         p["chat"] += [{"role": "user", "text": msg}, {"role": "assistant", "text": reply}]
     p = pl.update(pid, fn)
     return pl.request_render(pid) if flag["render"] else p
+
+
+@app.post("/api/projects/{pid}/notes/send")
+def send_notes(pid: str):
+    p = get(pid)
+    todo = [n for n in p.get("notes") or [] if n.get("status") == "open"]
+    if not todo:
+        raise HTTPException(400, "no open notes")
+    try:
+        out = chat.ask(chat.notes_prompt(p, todo, pl.music_library(), pl.broll_items(), pl.style_sheets(), pl.sfx_items()))
+    except Exception as e:
+        raise HTTPException(502, f"couldn't reach claude: {e}")
+    return pl.apply_notes(pid, out.get("patch") or {}, out.get("replies") if isinstance(out.get("replies"), dict) else {})
 
 
 @app.get("/api/styles")
@@ -206,6 +326,32 @@ def add_sfx(file: UploadFile = File(...), category: str = Form(...)):
     return next(x for x in pl.sfx_items() if x["file"] == f"{category}/{name}")
 
 
+# ---------- study a reel (server/study.py) ----------
+import study  # noqa: E402
+
+
+@app.post("/api/study")
+def study_start(body: dict):
+    url = str(body.get("url") or "").strip()
+    if not re.match(r"https?://", url):
+        raise HTTPException(400, "url required")
+    return study.start(url)
+
+
+@app.get("/api/studies")
+def studies():
+    return study.list_studies()
+
+
+@app.get("/api/studies/{sid}")
+def study_get(sid: str):
+    try:
+        return study.get(sid)
+    except FileNotFoundError:
+        raise HTTPException(404, "study not found")
+
+
+app.mount("/media/study", StaticFiles(directory=study.STUDY), name="study")
 app.mount("/media/sfx", StaticFiles(directory=pl.SFX), name="sfx")
 app.mount("/media/music", StaticFiles(directory=pl.MUSIC), name="music")
 app.mount("/media/broll", StaticFiles(directory=pl.BROLL), name="broll")

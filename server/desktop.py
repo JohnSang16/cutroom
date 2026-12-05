@@ -20,6 +20,8 @@ if not port_busy():  # another copy (or a dev server) already serving? just use 
     while not port_busy():
         time.sleep(0.1)
 
+if "ALLOW_DOWNLOADS" in webview.settings:  # <a download> (exports, captions, cover) saves instead of doing nothing
+    webview.settings["ALLOW_DOWNLOADS"] = True
 win = webview.create_window("cutroom", f"http://127.0.0.1:{PORT}/", width=1440, height=900,
                             min_size=(1100, 700), background_color="#0b0d14")
 

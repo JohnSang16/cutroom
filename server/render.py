@@ -2,6 +2,8 @@
 import hashlib
 import shutil
 import subprocess
+import tempfile
+import time
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -111,7 +113,10 @@ def card_border(img: Image.Image, card):
 
 
 def split_frame(cover: Path | None, out: Path):
-    """Static split-layout frame: dot grid, cover in the top card, a transparent rounded hole for the speaker."""
+    """Static split-layout frame: dot grid, cover in the top card, a transparent rounded hole for the speaker.
+    Kept while it is newer than the cover."""
+    if out.exists() and (not cover or not cover.exists() or out.stat().st_mtime >= cover.stat().st_mtime):
+        return out
     img = Image.new("RGBA", (W, H), BG + (255,))
     d = ImageDraw.Draw(img)
     for y in range(18, H, 36):
@@ -188,7 +193,11 @@ def cover_center_crop(img: Image.Image):
 
 
 def make_cover(src: Path, src_t: float, title: str, out: Path):
-    """Frame from the source at src_t (same center crop as the render, no captions), lowercase title with soft shadow."""
+    """Frame from the source at src_t (same center crop as the render, no captions), lowercase title with soft shadow.
+    Skipped when out was already made from the same (source, src_t, title)."""
+    key, keyf = f"{src.name}|{src_t:.3f}|{title}", out.with_suffix(".key")
+    if out.exists() and keyf.exists() and keyf.read_text() == key:
+        return
     frame = out.with_suffix(".frame.png")
     subprocess.run([FFMPEG, "-y", "-v", "error", "-ss", f"{src_t:.3f}", "-i", str(src), "-frames:v", "1", str(frame)], check=True)
     img = cover_center_crop(Image.open(frame).convert("RGB"))
@@ -217,11 +226,46 @@ def make_cover(src: Path, src_t: float, title: str, out: Path):
         img = Image.alpha_composite(img.convert("RGBA"), shadow.filter(ImageFilter.GaussianBlur(14)))
         img = Image.alpha_composite(img, text).convert("RGB")
     img.save(out, quality=92)
+    keyf.write_text(key)
 
 
-def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, sfx_files: dict | None = None):
+class Cancelled(Exception):
+    pass
+
+
+def run_ffmpeg(args, dur, progress=None, job=None):
+    """Run ffmpeg with -progress, calling progress(0..1) at most ~2/s. job = {"procs": [], "cancel": bool}: the Popen
+    is listed there so a canceller can kill it; a killed run raises Cancelled."""
+    args = args[:1] + ["-nostats", "-progress", "pipe:1"] + args[1:]
+    with tempfile.TemporaryFile() as err:
+        proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=err, text=True)
+        procs = job["procs"] if job else []
+        procs.append(proc)
+        if job and job.get("cancel"):
+            proc.kill()
+        last = 0.0
+        try:
+            for line in proc.stdout:
+                if progress and line.startswith("out_time_us=") and time.time() - last >= 0.5:
+                    try:
+                        progress(max(0.0, min(1.0, int(line[12:]) / 1e6 / max(dur, 0.01))))
+                        last = time.time()
+                    except ValueError:
+                        pass
+            proc.wait()
+        finally:
+            procs.remove(proc)
+        if job and job.get("cancel") or proc.returncode < 0:
+            raise Cancelled()
+        if proc.returncode:
+            err.seek(0)
+            raise RuntimeError("ffmpeg failed: " + err.read().decode(errors="replace").strip()[-1500:])
+
+
+def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, sfx_files: dict | None = None,
+           progress=None, job=None):
     """One ffmpeg pass: per-segment seeked inputs -> scale/crop/zoom -> concat -> broll -> captions -> music -> sfx.
-    sfx_files: {name: path} for p.sfx."""
+    sfx_files: {name: path} for p.sfx. progress/job: see run_ffmpeg."""
     src = pdir / p["source"]["file"]
     segs = p["segments"]
     if not segs:
@@ -341,11 +385,90 @@ def render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path, 
         fc.append(f"[{a}]" + "".join(f"[sx{k}]" for k in range(len(fx))) + f"amix=inputs={len(fx) + 1}:duration=first:normalize=0[asx]")
         a = "asx"
 
-    fc.append(f"[{a}]loudnorm=I=-14:TP=-1:LRA=11[aout]")  # ig plays reels near -14 LUFS, -1 dBTP (docs/editing-research.md)
+    # ig plays reels near -14 LUFS, -1 dBTP (docs/editing-research.md). loudnorm upsamples to 192k, back to 48k for aac
+    fc.append(f"[{a}]loudnorm=I=-14:TP=-1:LRA=11,aresample=48000[aout]")
     a = "aout"
     args += ["-filter_complex", ";".join(fc), "-map", f"[{v}]", "-map", f"[{a}]", "-t", f"{total:.3f}",
              "-c:v", "h264_videotoolbox", "-b:v", "8M", "-pix_fmt", "yuv420p", "-r", str(FPS),
              "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(out)]
-    r = subprocess.run(args, capture_output=True, text=True)
-    if r.returncode:
-        raise RuntimeError("ffmpeg failed: " + r.stderr.strip()[-1500:])
+    run_ffmpeg(args, total, progress, job)
+
+
+# ---------- exports: fast transcodes of the master out.mp4 ----------
+
+PRESETS = [  # key, label, w, h, aspect, codec, fit default
+    ("reels", "Instagram Reels", 1080, 1920, "9:16", "h264", None),
+    ("tiktok", "TikTok", 1080, 1920, "9:16", "h264", None),
+    ("shorts", "YouTube Shorts", 1080, 1920, "9:16", "h264", None),
+    ("feed", "Feed post 4:5", 1080, 1350, "4:5", "h264", "blur"),
+    ("square", "Square 1:1", 1080, 1080, "1:1", "h264", "blur"),
+    ("landscape", "Landscape 16:9", 1920, 1080, "16:9", "h264", "blur"),
+    ("uhd", "4K vertical", 2160, 3840, "9:16", "hevc", None),
+    ("small", "Small share", 720, 1280, "9:16", "h264", None),
+    ("master", "Master ProRes", 1080, 1920, "9:16", "prores", None),
+    ("audio", "Audio only", None, None, None, "aac", None),
+]
+QUALITIES = ("high", "balanced", "small")
+H264_MBPS = {"high": 14, "balanced": 8, "small": 4}      # at 1080x1920, scaled by pixel count^0.75, hevc x0.6
+SMALL_MBPS = {"high": 1.6, "balanced": 0.9, "small": 0.6}  # small preset: ~8 MB a minute at balanced
+PRORES = {"high": ("hq", 176), "balanced": ("standard", 117), "small": ("lt", 82)}  # profile, ~mbps at 1080x1920 30p
+AUDIO_K = {"high": 256, "balanced": 192, "small": 128}
+
+
+def preset(key):
+    x = next((x for x in PRESETS if x[0] == key), None)
+    if x is None:
+        return None
+    k, label, w, h, aspect, codec, fit_ = x
+    return {"key": k, "label": label, "w": w, "h": h, "aspect": aspect, "codec": codec, "fit": fit_,
+            "ext": "m4a" if codec == "aac" else "mov" if codec == "prores" else "mp4",
+            "est_mbps": round(video_mbps(k, codec, w, h, "balanced") + audio_k(k, "balanced") / 1000, 2)}
+
+
+def presets():
+    return [preset(x[0]) for x in PRESETS]
+
+
+def audio_k(key, quality):
+    return 96 if key == "small" else AUDIO_K[quality]
+
+
+def video_mbps(key, codec, w, h, quality):
+    if codec == "aac":
+        return 0.0
+    if codec == "prores":
+        return PRORES[quality][1] * (w * h / (W * H))
+    if key == "small":
+        return SMALL_MBPS[quality]
+    return round(H264_MBPS[quality] * (w * h / (W * H)) ** 0.75 * (0.6 if codec == "hevc" else 1), 1)
+
+
+def export_args(src: Path, out: Path, pr: dict, fit_, quality, fps, rng):
+    """ffmpeg args for one export of the master src. rng = (s, e) in output seconds or None."""
+    args = [FFMPEG, "-y", "-v", "error"]
+    if rng:
+        args += ["-ss", f"{rng[0]:.3f}", "-t", f"{rng[1] - rng[0]:.3f}"]
+    args += ["-i", str(src)]
+    ak = f"{audio_k(pr['key'], quality)}k"
+    if pr["codec"] == "aac":
+        return args + ["-vn", "-c:a", "aac", "-b:a", ak, "-movflags", "+faststart", str(out)]
+    w, h = pr["w"], pr["h"]
+    rate = f",fps={fps}" if fps else ""
+    if w * H == h * W:  # same aspect as the master: plain scale
+        vf = f"scale={w}:{h}:flags=lanczos,setsar=1{rate}"
+    elif fit_ == "crop":
+        vf = f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h},setsar=1{rate}"
+    else:  # blur: a blurred, darkened fill behind the fit-scaled frame. blur at quarter size, it's soft anyway
+        bw, bh = w // 8 * 2, h // 8 * 2
+        vf = (f"split[bg][fg];[bg]scale={bw}:{bh}:force_original_aspect_ratio=increase,crop={bw}:{bh},boxblur=10:2,"
+              f"eq=brightness=-0.12,scale={w}:{h}[b];[fg]scale={w}:{h}:force_original_aspect_ratio=decrease:flags=lanczos[f];"
+              f"[b][f]overlay=(W-w)/2:(H-h)/2,setsar=1{rate}")
+    args += ["-vf", vf]
+    if pr["codec"] == "prores":
+        args += ["-c:v", "prores_videotoolbox", "-profile:v", PRORES[quality][0], "-pix_fmt", "p210le"]
+    else:
+        mb = video_mbps(pr["key"], pr["codec"], w, h, quality)
+        args += ["-c:v", f"{pr['codec']}_videotoolbox", "-b:v", f"{mb}M", "-maxrate", f"{mb * 1.5:.1f}M",
+                 "-bufsize", f"{mb * 2:.1f}M", "-pix_fmt", "yuv420p"]
+        args += ["-tag:v", "hvc1"] if pr["codec"] == "hevc" else ["-profile:v", "high"]
+    return args + ["-c:a", "aac", "-b:a", ak, "-movflags", "+faststart", str(out)]

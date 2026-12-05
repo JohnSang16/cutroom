@@ -2,12 +2,14 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import threading
 import time
 import traceback
 import uuid
 import wave
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -45,7 +47,17 @@ def pdir(pid):
 
 
 def load(pid):
-    return json.loads((pdir(pid) / "project.json").read_text())
+    p = json.loads((pdir(pid) / "project.json").read_text())
+    if not p.get("sequences"):  # projects from before sequences
+        p["sequences"] = [{"id": "s1", "name": "Sequence 01", "created": p["created"], "updated": p["created"]}]
+        p["active_sequence"] = "s1"
+    for k, v in (("exports", []), ("render_progress", None), ("can_undo", False), ("can_redo", False), ("undo_label", None)):
+        p.setdefault(k, v)
+    return p
+
+
+def now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def save(p):
@@ -80,6 +92,7 @@ def new_project(name, ext):
         "music": {"track": None, "volume": 0.12, "duck": True, "start": 0},
         "broll": [], "sfx": [], "titles": [], "keywords": [], "hook": "", "cover": {"title": "", "at": 1.2},
         "render": {"url": None, "version": 0, "seconds": None}, "chat": [],
+        "notes": [], "variants": [], "approved_variant": None,
     }
     save(p)
     return p
@@ -123,6 +136,19 @@ def _worker(pid, kind):
             run_full(pid) if kind == "full" else run_render(pid)
         except FileNotFoundError:
             pass  # project deleted mid-job
+        except render.Cancelled:
+            def fn(p):
+                p["render_progress"] = None
+                if (pdir(pid) / "out.mp4").exists():
+                    p["status"], p["error"] = "ready", None
+                    for s in p["steps"]:
+                        s["state"] = "done"
+                else:
+                    p["status"], p["error"] = "error", "Render cancelled"
+            try:
+                update(pid, fn)
+            except FileNotFoundError:
+                pass
         except Exception as e:
             traceback.print_exc()
             try:
@@ -134,6 +160,21 @@ def _worker(pid, kind):
             if kind is None:
                 _running.discard(pid)
                 return
+
+
+_render_jobs = {}  # pid -> {"procs": [running ffmpeg], "cancel": bool} for the render in flight
+
+
+def cancel_render(pid):
+    """Drop a queued render and kill the running one (the worker then restores the last render)."""
+    with _jobs_lock:
+        _pending.pop(pid, None)
+        job = _render_jobs.get(pid)
+    if job:
+        job["cancel"] = True
+        for proc in list(job["procs"]):
+            proc.kill()
+    return load(pid)
 
 
 def request_render(pid):
@@ -205,6 +246,10 @@ def run_full(pid):
         if isinstance(i, int) and 0 <= i < len(words) and words[i]["kept"]:
             words[i]["kept"] = False
             words[i]["reason"] = c.get("reason") if c.get("reason") in ("retake", "false_start") else "retake"
+    variants = detect_variants(words)
+    if variants:  # main EDL keeps the best hook (later take wins ties, like retakes)
+        best = max(enumerate(variants), key=lambda kv: (kv[1]["score"], kv[0]))[1]
+        cuts.set_hook(words, [v["hook_words"] for v in variants], best["hook_words"])
     segs = cuts.build_segments(words)
     first = cuts.lines(words)[:1]
     hook = " ".join(w["w"] for w in first[0]).lower() if first else ""
@@ -213,6 +258,7 @@ def run_full(pid):
 
     def fn(p):
         p["words"], p["segments"], p["hook"] = words, segs, hook
+        p["variants"], p["approved_variant"] = variants, None
         p["cover"] = {"title": p["cover"].get("title") or title, "at": min(1.2, max(total - 0.1, 0))}
         mood = plan.get("mood") or "chill"
         lib = music_library()
@@ -271,32 +317,72 @@ def script_pass(p):
 
 
 def run_render(pid):
-    p = set_step(pid, "captions", status="rendering", error=None)
+    job = _render_jobs[pid] = {"procs": [], "cancel": False}
+    p = set_step(pid, "captions", status="rendering", error=None, render_progress=0.0)
     d = pdir(pid)
     for text, _, _ in cuts.cues(p["words"], p["segments"], int(p["captions"].get("max_words", 3))):
         render.caption_png(text, DATA / "cache" / "captions", p["captions"].get("style", "bold"))
-    set_step(pid, "music")
     track = next((t for t in music_library() if t["slug"] == (p.get("music") or {}).get("track")), None)
     music_file = MUSIC / track["file"] if track and track.get("file") and (MUSIC / track["file"]).exists() else None
-    set_step(pid, "broll")
     set_step(pid, "cover")
     src_t = cuts.to_src(float(p["cover"].get("at", 1.2)), p["segments"])
     render.make_cover(d / p["source"]["file"], src_t, p["cover"].get("title") or p.get("hook", ""), d / "cover.jpg")
     set_step(pid, "render")
     t0 = time.time()
     tmp = d / "out.tmp.mp4"
-    render.render(p, d, DATA, music_file, tmp, {x["name"]: SFX / x["file"] for x in reversed(sfx_items())})
+    fx_files = {x["name"]: SFX / x["file"] for x in reversed(sfx_items())}
+    try:
+        render.render(p, d, DATA, music_file, tmp, fx_files, lambda f: update(pid, lambda p: p.update(render_progress=round(f, 3))), job)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
     os.replace(tmp, d / "out.mp4")
     secs = round(time.time() - t0, 1)
 
     def fn(p):
-        v = (p.get("render") or {}).get("version", 0) + 1
+        v = max((p.get("render") or {}).get("version", 0), p.get("last_version", 0)) + 1  # unique across sequences
         p["render"] = {"url": f"/media/{pid}/out.mp4?v={v}", "version": v, "seconds": secs}
+        p["last_version"], p["render_progress"] = v, None
         p["status"], p["error"] = "ready", None
         p["music"]["reference"] = {k: v for k, v in track.items() if k != "url"} if track and not track.get("file") else None
         for s in p["steps"]:
             s["state"] = "done"
-    update(pid, fn)
+    v = update(pid, fn)["render"]["version"]
+
+    # hook variants render once, the first time, after the main render is ready, side by side (the main hook is a copy).
+    # ponytail: they keep the body as it was then; re-render on demand if comparing after big body edits matters
+    todo = [x for x in p.get("variants") or [] if not (x.get("render") or {}).get("url")]
+
+    def one(x):
+        vf = d / f"variant_{x['id']}.mp4"
+        if p["words"][x["hook_words"][0]]["kept"]:  # the main hook: out.mp4 already is this variant
+            shutil.copyfile(d / "out.mp4", vf)
+        else:
+            vt = d / f"variant_{x['id']}.tmp.mp4"
+            try:
+                render.render({**p, **hook_edit(p, x["id"])}, d, DATA, music_file, vt, fx_files, job=job)
+            except BaseException:
+                vt.unlink(missing_ok=True)
+                raise
+            os.replace(vt, vf)
+        return x["id"], vf.name
+    if todo:
+        done = {}
+        with ThreadPoolExecutor(3) as ex:
+            for fut in [ex.submit(one, x) for x in todo]:
+                try:
+                    k, name = fut.result()
+                    done[k] = name
+                except render.Cancelled:
+                    pass
+                except Exception:
+                    traceback.print_exc()
+
+        def fn2(p):
+            for x in p.get("variants") or []:
+                if x["id"] in done:
+                    x["render"] = {"url": f"/media/{pid}/{done[x['id']]}?v={v}", "version": v}
+        update(pid, fn2)
 
 
 # ---------- patches (PATCH endpoint + chat) ----------
@@ -304,6 +390,13 @@ def run_render(pid):
 def apply_patch(p, patch):
     """Merge an allowed partial project.json into p. Returns True if a re-render is needed."""
     render_needed = False
+    if isinstance(patch.get("notes"), list):  # notes alone never re-render
+        p["notes"] = [n for n in (clean_note(x) for x in patch["notes"]) if n]
+    vid = patch.get("approved_variant")
+    if isinstance(vid, str) and any(x["id"] == vid for x in p.get("variants") or []):
+        edit = hook_edit(p, vid)
+        p.update(edit, approved_variant=vid)
+        render_needed = True
     recut = isinstance(patch.get("words"), list)
     if isinstance(patch.get("words"), list):
         by_i = {w["i"]: w for w in p["words"]}
@@ -356,6 +449,98 @@ def apply_patch(p, patch):
         structure.auto_layout(p["segments"], p["structure"]["sections"], p["words"], p.get("broll"))
         p["sfx"] = structure.auto_sfx(p, sfx_durs())  # ponytail: a recut re-places sfx, hand edits to sfx are lost
     return render_needed
+
+
+def clean_note(n):
+    """A pinned review note from the client, or None if it is not one."""
+    if not isinstance(n, dict) or not str(n.get("text") or "").strip() or n.get("track") not in chat.NOTE_TRACKS:
+        return None
+    try:
+        at = round(max(0.0, float(n.get("at", 0))), 3)
+    except (TypeError, ValueError):
+        return None
+    return {"id": str(n.get("id") or uuid.uuid4().hex[:8])[:32], "at": at, "track": n["track"], "text": str(n["text"]).strip(),
+            "status": "done" if n.get("status") == "done" else "open", "reply": str(n.get("reply") or ""),
+            "version": n.get("version") if isinstance(n.get("version"), int) else None}
+
+
+def apply_notes(pid, patch, replies):
+    """Apply claude's one patch for all open notes, mark each answered note done with its reply and the new
+    render version, then re-render once. Notes claude skipped stay open."""
+    flag = {}
+
+    def fn(p):
+        flag["render"] = isinstance(patch, dict) and edit(p, {k: v for k, v in patch.items() if k != "notes"}, "notes")
+        # ponytail: version is the next render's number, off by one if another render is already queued
+        v = (p.get("render") or {}).get("version", 0) + (1 if flag["render"] else 0)
+        for n in p.get("notes") or []:
+            r = str((replies or {}).get(n["id"]) or "").strip() if n["status"] == "open" else ""
+            if r:
+                n.update(status="done", reply=r, version=v)
+    p = update(pid, fn)
+    return request_render(pid) if flag["render"] else p
+
+
+# ---------- hook variants ----------
+
+def detect_variants(words):
+    """Hook attempts at the start of the take, scored. [] when the take has one hook."""
+    ranges = cuts.hook_candidates(words)
+    if len(ranges) < 2:
+        return []
+    out = []
+    for k, (a, b) in enumerate(ranges):
+        ws = [w for w in words[a:b + 1] if w.get("reason") != "filler"]
+        text = " ".join(w["w"] for w in ws)
+        out.append({"id": f"v{k + 1}", "label": " ".join(text.split()[:5]) + ("..." if len(text.split()) > 5 else ""),
+                    "text": text, "hook_words": [a, b], "seconds": round(ws[-1]["e"] - ws[0]["s"], 2),
+                    "score": None, "pattern": None, "note": "", "render": {"url": None, "version": None}})
+    llm = {}
+    if chat.enabled():
+        try:
+            llm = {x.get("id"): x for x in chat.ask(chat.hooks_prompt(out)).get("scores") or [] if isinstance(x, dict)}
+        except Exception as e:
+            print("hook scoring failed, heuristic only:", e)
+    for v in out:
+        x = llm.get(v["id"]) or {}
+        try:
+            v.update(score=max(0, min(10, int(x["score"]))), pattern=None if str(x.get("pattern") or "none").lower() == "none" else str(x["pattern"]), note=str(x.get("note") or ""))
+        except (KeyError, TypeError, ValueError):
+            sec = {"kind": "hook", "text": v["text"], "e": v["seconds"]}
+            v.update(score=structure.heuristic_score([sec], [])["hook"], pattern=None, note="heuristic score, claude was not used")
+    return out
+
+
+def hook_edit(p, vid):
+    """Fields that swap p's main hook for variant vid with the body untouched: words, segments (looks carried over by
+    source time), output-time sfx/broll/titles shifted by the hook length change, structure and hook text. None if unknown."""
+    vs = p.get("variants") or []
+    v = next((x for x in vs if x["id"] == vid), None)
+    if v is None:
+        return None
+    old = p["segments"]
+    words = cuts.set_hook([dict(w) for w in p["words"]], [x["hook_words"] for x in vs], v["hook_words"])
+    segs = cuts.build_segments(words)
+    for g in segs:
+        mid = (g["s"] + g["e"]) / 2
+        src = next((o for o in old if o["s"] <= mid <= o["e"]), old[0] if old else {})
+        g.update({k: src[k] for k in ("zoom", "layout", "title") if k in src})
+
+    def hook_end(ws, sg):
+        last = [w for w in ws if w["kept"] and any(w["i"] in range(x["hook_words"][0], x["hook_words"][1] + 1) for x in vs)]
+        return (cuts.to_out(last[-1]["e"], sg) or 0.0) if last else 0.0
+    a, b = hook_end(p["words"], old), hook_end(words, segs)
+    move = lambda t: round(float(t) + (b - a) if float(t) >= a - 0.05 else min(float(t), b), 3)
+    st = json.loads(json.dumps(p.get("structure"))) if isinstance(p.get("structure"), dict) else None
+    if st and st.get("sections"):
+        sec = st["sections"][0]
+        sec["i0"] = min(sec["i0"], *(x["hook_words"][0] for x in vs))
+        sec["i1"] = max(sec["i1"], v["hook_words"][1])
+        structure.finish(st, words, segs)
+    return {"words": words, "segments": segs, "hook": v["text"].lower(), "structure": st,
+            "sfx": [{**x, "at": move(x["at"])} for x in p.get("sfx") or []],
+            "broll": [{**x, "at": move(x["at"])} for x in p.get("broll") or []],
+            "titles": [{**x, "at": move(x["at"])} for x in p.get("titles") or []]}
 
 
 def seg_look(cur, g):
@@ -558,3 +743,381 @@ def auto_broll(keywords, words, segs):
             last = at
         recs.append({"at": at, "word": kw.get("word"), "matched": pick["file"] if pick else None})
     return placed, recs
+
+
+# ---------- exports: own queue per project, one ffmpeg at a time, never blocks the render worker ----------
+
+_exp_running, _exp_jobs = set(), {}  # pid with a live export worker; export id -> {"procs", "cancel"}
+
+
+def queue_exports(pid, body):
+    keys = body.get("presets") if isinstance(body.get("presets"), list) else []
+    prs = [render.preset(k) for k in keys if isinstance(k, str)]
+    if not prs or None in prs:
+        raise ValueError(f"presets must be some of {', '.join(x[0] for x in render.PRESETS)}")
+    fit = body.get("fit") if body.get("fit") in ("crop", "blur") else None
+    quality = body.get("quality") if body.get("quality") in render.QUALITIES else "balanced"
+    fps = body.get("fps") if body.get("fps") in (24, 25, 30) else None
+    rng = body.get("range")
+    if rng is not None:
+        try:
+            rng = {"s": max(0.0, float(rng["s"])), "e": float(rng["e"])}
+        except (TypeError, KeyError, ValueError):
+            raise ValueError("range must be {s, e} in output seconds")
+        if rng["e"] - rng["s"] < 0.1:
+            raise ValueError("range is empty")
+
+    def fn(p):
+        if p["status"] == "processing" or not (p.get("render") or {}).get("url") or not (pdir(pid) / "out.mp4").exists():
+            raise RuntimeError("no render to export yet")
+        seq = next((x for x in p["sequences"] if x["id"] == p["active_sequence"]), {})
+        for pr in prs:  # newest on top, the worker takes the oldest queued first
+            p["exports"].insert(0, {
+                "id": uuid.uuid4().hex[:6], "preset": pr["key"], "label": pr["label"], "status": "queued", "progress": 0.0,
+                "url": None, "file": None, "size_bytes": 0, "seconds": 0.0, "error": None, "created": now(),
+                "version": p["render"]["version"],
+                "settings": {"fit": (fit or pr["fit"]) if pr["fit"] else None, "quality": quality, "fps": fps or 30,
+                             "range": rng, "w": pr["w"], "h": pr["h"], "codec": pr["codec"],
+                             "sequence": {"id": seq.get("id"), "name": seq.get("name")}}})
+    p = update(pid, fn)
+    start_exports(pid)
+    return p
+
+
+def start_exports(pid):
+    with _jobs_lock:
+        if pid in _exp_running:
+            return
+        _exp_running.add(pid)
+    threading.Thread(target=_export_worker, args=(pid,), daemon=True).start()
+
+
+def resume_exports():
+    """On startup: exports cut off by a restart go back in the queue."""
+    for d in PROJECTS.iterdir():
+        try:
+            p = load(d.name)
+        except Exception:
+            continue
+        if any(x["status"] in ("queued", "running") for x in p["exports"]):
+            update(d.name, lambda p: [x.update(status="queued", progress=0.0) for x in p["exports"] if x["status"] == "running"])
+            start_exports(d.name)
+
+
+def _export_worker(pid):
+    while True:
+        with _jobs_lock:
+            try:
+                e = next((x for x in reversed(load(pid)["exports"]) if x["status"] == "queued"), None)
+            except FileNotFoundError:
+                e = None
+            if e is None:
+                _exp_running.discard(pid)
+                return
+        try:
+            run_export(pid, e)
+        except FileNotFoundError:
+            pass
+        except Exception as ex:
+            traceback.print_exc()
+            set_export(pid, e["id"], status="error", error=str(ex)[-500:], progress=0.0, file=None)
+
+
+def set_export(pid, eid, **kw):
+    """Update one export record. False if it is gone (deleted mid-run)."""
+    hit = {}
+
+    def fn(p):
+        x = next((x for x in p["exports"] if x["id"] == eid), None)
+        if x:
+            x.update(kw)
+            hit["ok"] = True
+    update(pid, fn)
+    return bool(hit)
+
+
+def run_export(pid, e):
+    d, st = pdir(pid), e["settings"]
+    p = load(pid)
+    pr = render.preset(e["preset"])
+    slug = slugify(p.get("name") or "reel") or "reel"
+    name = f"{slug}-{pr['key']}-v{p['render']['version']}.{pr['ext']}"
+    (d / "exports").mkdir(exist_ok=True)
+    if (d / "exports" / name).exists():
+        name = name.replace(f".{pr['ext']}", f"-{e['id']}.{pr['ext']}")
+    out = d / "exports" / name
+    # snapshot the master so a render finishing mid-export can't swap it under us
+    src = d / "exports" / f".master-{e['id']}.mp4"
+    src.unlink(missing_ok=True)
+    os.link(d / "out.mp4", src)
+    job = _exp_jobs[e["id"]] = {"procs": [], "cancel": False}
+    if not set_export(pid, e["id"], status="running", version=p["render"]["version"], file=name):
+        src.unlink(missing_ok=True)
+        return
+    t0 = time.time()
+    rng = (st["range"]["s"], st["range"]["e"]) if st.get("range") else None
+    dur = (min(rng[1], p_dur(src)) - rng[0]) if rng else p_dur(src)
+    try:
+        render.run_ffmpeg(render.export_args(src, out, pr, st.get("fit"), st.get("quality", "balanced"),
+                                             st.get("fps") if st.get("fps") != 30 else None, rng),
+                          dur, lambda f: set_export(pid, e["id"], progress=round(f, 3)), job)
+    except render.Cancelled:
+        out.unlink(missing_ok=True)
+        set_export(pid, e["id"], status="cancelled", progress=0.0, file=None)
+        return
+    except Exception:
+        out.unlink(missing_ok=True)
+        raise
+    finally:
+        src.unlink(missing_ok=True)
+        _exp_jobs.pop(e["id"], None)
+    if not set_export(pid, e["id"], status="done", progress=1.0, url=f"/media/{pid}/exports/{name}",
+                      size_bytes=out.stat().st_size, seconds=round(time.time() - t0, 1)):
+        out.unlink(missing_ok=True)  # deleted while it ran
+
+
+def p_dur(f):
+    r = subprocess.run([render.FFPROBE, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(f)],
+                       capture_output=True, text=True)
+    try:
+        return float(r.stdout.strip())
+    except ValueError:
+        return 1.0
+
+
+def cancel_export(pid, eid, delete=False):
+    """Kill a running export (a queued one just never starts). delete also drops the file and the record."""
+    job = _exp_jobs.get(eid)
+    rec = {}
+
+    def fn(p):
+        x = next((x for x in p["exports"] if x["id"] == eid), None)
+        if x is None:
+            raise KeyError(eid)
+        rec.update(x)
+        if delete:
+            p["exports"].remove(x)
+        elif x["status"] in ("queued", "running"):
+            x.update(status="cancelled", progress=0.0)
+    p = update(pid, fn)
+    if job:
+        job["cancel"] = True
+        for proc in list(job["procs"]):
+            proc.kill()
+    if delete and rec.get("file"):
+        (pdir(pid) / "exports" / rec["file"]).unlink(missing_ok=True)
+    return p
+
+
+def export_file(pid, eid):
+    x = next((x for x in load(pid)["exports"] if x["id"] == eid), None)
+    if x is None:
+        raise KeyError(eid)
+    f = pdir(pid) / "exports" / (x.get("file") or "")
+    if x["status"] != "done" or not f.is_file():
+        raise FileNotFoundError(eid)
+    return f
+
+
+def caption_file(p, fmt):
+    """SRT or VTT caption cues in output time, the same cues the render burns in."""
+    cap = p.get("captions") or {}
+    lower = (render.CAPTION_STYLES.get(cap.get("style")) or {}).get("lower")
+
+    def ts(t):
+        ms = round(t * 1000)
+        return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d}{',' if fmt == 'srt' else '.'}{ms % 1000:03d}"
+    out = ["WEBVTT", ""] if fmt == "vtt" else []
+    for k, (text, a, b) in enumerate(cuts.cues(p["words"], p["segments"], int(cap.get("max_words", 3)))):
+        out += ([str(k + 1)] if fmt == "srt" else []) + [f"{ts(a)} --> {ts(b)}", text.lower() if lower else text, ""]
+    return "\n".join(out)
+
+
+# ---------- sequences: alternate cuts of the same take. top-level EDL = the active one ----------
+
+EDL = ("words", "segments", "titles", "captions", "music", "sfx", "broll", "cover", "hook", "style_sheet", "structure",
+       "approved_variant")
+
+
+def edl(p):
+    return json.loads(json.dumps({k: p[k] for k in EDL if k in p}))
+
+
+def set_edl(p, snap):
+    for k in EDL:
+        if k in snap:
+            p[k] = snap[k]
+        else:
+            p.pop(k, None)
+
+
+def _link(src, dst):
+    """dst becomes src's content (hard link, copy across devices), swapped in atomically."""
+    if dst.exists() and os.path.samefile(src, dst):  # rename between two links of one file is a no-op
+        return
+    tmp = dst.with_name(f".{dst.name}.{uuid.uuid4().hex[:6]}.tmp")
+    try:
+        os.link(src, tmp)
+    except OSError:
+        shutil.copyfile(src, tmp)
+    os.replace(tmp, dst)
+
+
+def _stash(p):
+    """Save the active sequence's EDL + render into sequences/<sid>.json/.mp4."""
+    d = pdir(p["id"]) / "sequences"
+    d.mkdir(exist_ok=True)
+    sid = p["active_sequence"]
+    (d / f"{sid}.json").write_text(json.dumps({**edl(p), "render": p["render"]}))
+    if (pdir(p["id"]) / "out.mp4").exists():
+        _link(pdir(p["id"]) / "out.mp4", d / f"{sid}.mp4")
+    for s in p["sequences"]:
+        if s["id"] == sid:
+            s["updated"] = now()
+
+
+def _unstash(p, sid, snap):
+    """Make sid active from its snapshot. Returns True if it has no render file and needs one."""
+    d = pdir(p["id"])
+    set_edl(p, snap)
+    (d / "sequences" / f"{sid}.json").unlink(missing_ok=True)
+    f = d / "sequences" / f"{sid}.mp4"
+    need = not f.exists()
+    if not need:
+        _link(f, d / "out.mp4")
+        f.unlink()
+        p["render"] = snap["render"]
+    p["active_sequence"] = sid
+    (d / "history.json").unlink(missing_ok=True)  # history is per sequence
+    p.update(can_undo=False, can_redo=False, undo_label=None)
+    return need
+
+
+def _busy(p):
+    if p["status"] in ("processing", "rendering"):
+        raise RuntimeError("wait for the render to finish")
+
+
+def snapshot(p, sid):
+    if sid == p["active_sequence"]:
+        return {**edl(p), "render": p["render"]}
+    f = pdir(p["id"]) / "sequences" / f"{sid}.json"
+    if not any(s["id"] == sid for s in p["sequences"]) or not f.exists():
+        raise KeyError(sid)
+    return json.loads(f.read_text())
+
+
+def new_sequence(pid, name=None, src=None):
+    flag = {}
+
+    def fn(p):
+        _busy(p)
+        frm = src or p["active_sequence"]
+        snap = snapshot(p, frm)
+        n = max(int(s["id"][1:]) for s in p["sequences"]) + 1
+        sid = f"s{n}"
+        mp4 = pdir(pid) / ("out.mp4" if frm == p["active_sequence"] else f"sequences/{frm}.mp4")
+        _stash(p)
+        (pdir(pid) / "sequences" / f"{sid}.json").write_text(json.dumps(snap))
+        if mp4.exists():
+            _link(mp4, pdir(pid) / "sequences" / f"{sid}.mp4")
+        p["sequences"].append({"id": sid, "name": str(name or "").strip()[:60] or f"Sequence {n:02d}", "created": now(), "updated": now()})
+        flag["render"] = _unstash(p, sid, snap)
+    p = update(pid, fn)
+    return after_switch(pid, p, flag["render"])
+
+
+def activate_sequence(pid, sid):
+    flag = {"render": False}
+
+    def fn(p):
+        if sid == p["active_sequence"]:
+            return
+        _busy(p)
+        snap = snapshot(p, sid)
+        _stash(p)
+        flag["render"] = _unstash(p, sid, snap)
+    p = update(pid, fn)
+    return after_switch(pid, p, flag["render"])
+
+
+def after_switch(pid, p, need_render):
+    if need_render:
+        return request_render(pid)
+    d = pdir(pid)  # cover.jpg is shared: remake it for this sequence (skipped when it already matches)
+    if (d / p["source"]["file"]).exists() and p.get("segments"):
+        src_t = cuts.to_src(float(p["cover"].get("at", 1.2)), p["segments"])
+        render.make_cover(d / p["source"]["file"], src_t, p["cover"].get("title") or p.get("hook", ""), d / "cover.jpg")
+    return p
+
+
+def rename_sequence(pid, sid, name):
+    def fn(p):
+        s = next((s for s in p["sequences"] if s["id"] == sid), None)
+        if s is None:
+            raise KeyError(sid)
+        s.update(name=name, updated=now())
+    return update(pid, fn)
+
+
+def delete_sequence(pid, sid):
+    p = load(pid)
+    if not any(s["id"] == sid for s in p["sequences"]):
+        raise KeyError(sid)
+    if len(p["sequences"]) < 2:
+        raise ValueError("can't delete the last sequence")
+    if sid == p["active_sequence"]:
+        p = activate_sequence(pid, next(s["id"] for s in p["sequences"] if s["id"] != sid))
+
+    def fn(p):
+        p["sequences"] = [s for s in p["sequences"] if s["id"] != sid]
+        for ext in ("json", "mp4"):
+            (pdir(pid) / "sequences" / f"{sid}.{ext}").unlink(missing_ok=True)
+    return update(pid, fn)
+
+
+# ---------- undo / redo: EDL snapshots per sequence in history.json ----------
+
+UNDO_CAP = 50
+LABELS = {"approved_variant": "hook pick", "words": "cut words", "segments": "layout", "titles": "titles",
+          "captions": "captions", "style_sheet": "style", "music": "music", "sfx": "sound effects", "broll": "b-roll",
+          "cover": "cover", "hook": "hook", "structure": "structure"}
+
+
+def history(p):
+    f = pdir(p["id"]) / "history.json"
+    return json.loads(f.read_text()) if f.exists() else {"undo": [], "redo": []}
+
+
+def save_history(p, h):
+    h["undo"] = h["undo"][-UNDO_CAP:]
+    (pdir(p["id"]) / "history.json").write_text(json.dumps(h))
+    p.update(can_undo=bool(h["undo"]), can_redo=bool(h["redo"]), undo_label=h["undo"][-1]["label"] if h["undo"] else None)
+
+
+def edit(p, patch, label=None):
+    """apply_patch plus an undo step when the EDL changed. label defaults to the first field that changed."""
+    before = edl(p)
+    need = apply_patch(p, patch)
+    after = edl(p)
+    if after != before:
+        h = history(p)
+        h["undo"].append({"label": label or next(LABELS[k] for k in LABELS if before.get(k) != after.get(k)), "edl": before})
+        h["redo"] = []
+        save_history(p, h)
+    return need
+
+
+def undo(pid, redo=False):
+    a, b = ("redo", "undo") if redo else ("undo", "redo")
+
+    def fn(p):
+        h = history(p)
+        if not h[a]:
+            raise LookupError(f"nothing to {a}")
+        step = h[a].pop()
+        h[b].append({"label": step["label"], "edl": edl(p)})
+        set_edl(p, step["edl"])
+        save_history(p, h)
+    update(pid, fn)
+    return request_render(pid)
