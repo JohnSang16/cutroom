@@ -117,3 +117,5 @@ export function fmtTC(t: number, fps = 30) {
 }
 
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+export const fmtBytes = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(b < 1e7 ? 1 : 0)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`)

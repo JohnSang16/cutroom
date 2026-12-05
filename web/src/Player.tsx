@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
-import { AlertCircle, ArrowLeftToLine, ArrowRightToLine, Camera, Check, ChevronDown, Frame, Maximize, Pause, Play, RotateCw, StepBack, StepForward } from 'lucide-react'
+import { AlertCircle, ArrowLeftToLine, ArrowRightToLine, Camera, Check, ChevronDown, Frame, Menu, Pause, Play, RotateCw, StepBack, StepForward } from 'lucide-react'
 import { api, MOCK, toast, type Project } from './api'
 import { cap, fmtTC, outToSrc, seqName, type Cue, type OutSeg } from './edl'
-import { RenderBar, type PatchFn, type RunFn } from './Editor'
+import { RenderBar, type InOut, type PatchFn, type RunFn } from './Editor'
 import { MOCK_FRAME } from './mock'
 import Hooks from './Hooks'
 
@@ -45,12 +45,15 @@ interface Props {
   onSafe: () => void
   patch: PatchFn
   run: RunFn
+  fs: boolean
+  inOut: InOut
+  setInOut: (v: InOut) => void
 }
 
 const FITS = [{ v: 1, label: 'Fit' }, { v: 0.75, label: '75%' }, { v: 0.5, label: '50%' }]
 const ic = { size: 15, strokeWidth: 1.5 }
 
-export default function Player({ p, media, time, playing, duration, segs, cues, onToggle, onSeek, safe, onSafe, patch, run }: Props) {
+export default function Player({ p, media, time, playing, duration, segs, cues, onToggle, onSeek, safe, onSafe, patch, run, fs, inOut, setInOut }: Props) {
   const video = useRef<HTMLVideoElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const resume = useRef(0)
@@ -60,7 +63,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
   const firstRun = !p.render
 
   useEffect(() => {
-    if (!MOCK) { media.current = video.current; return }
+    if (!MOCK) { media.current = video.current; if (video.current) video.current.volume = +(localStorage.getItem('cutroom.volume') ?? 1); return }
     const prev = media.current
     const fake = new FakeMedia(duration)
     const start = Number(new URLSearchParams(location.search).get('t') || 0)
@@ -71,6 +74,10 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
 
   const seg = segs.find((g) => time >= g.os && time < g.oe)
   const cue = cues.find((c) => time >= c.s && time < c.e)
+  const title = (p.titles ?? []).find((t) => time >= t.at && time < t.at + t.dur)
+  // mock only: the real video is already rendered with the transform baked in
+  const look = seg && { transform: `translate(${((seg.x ?? 0) / 1080) * 100}%, ${((seg.y ?? 0) / 1920) * 100}%) scale(${1.12 * (seg.zoom ?? 1) * (seg.scale ?? 1)}) rotate(${seg.rotation ?? 0}deg)`,
+    opacity: seg.opacity ?? 1, objectFit: seg.fit === 'fit' ? 'contain' as const : 'cover' as const }
   const stop = (e: React.MouseEvent) => e.preventDefault()
 
   const setCover = () => patch({ cover: { ...p.cover, at: +outToSrc(time, segs).toFixed(2) } })
@@ -79,20 +86,21 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
   return (
     <>
       <div className="mon-head">
-        <span className="meta">{preview ? 'Hook preview' : seqName(p)}</span>
+        <span className="ph-t">{preview ? 'Hook preview' : `Program: ${seqName(p)}`}</span>
+        <Menu size={13} strokeWidth={1.5} className="muted" />
       </div>
       <Hooks p={p} patch={patch} preview={preview} setPreview={(u) => { setPreview(u); if (u) setTimeout(() => { resume.current = 0; video.current?.play()?.catch(() => {}) }, 50) }} />
-      <div className="stage">
-        <span className="ptag"><i className="dot" />Program</span>
-        <span className="res">{p.source ? `${p.source.width} x ${p.source.height}` : '1080 x 1920'}, {p.source?.fps ?? 30} fps</span>
+      <div className={`stage ${fs ? 'fs' : ''}`} onDoubleClick={(e) => e.currentTarget === document.fullscreenElement && document.exitFullscreen()}>
         <div ref={frame} className={`frame ${busy || p.status === 'error' ? 'is-dim' : ''}`} style={{ ['--fit' as string]: fit }}>
           {MOCK ? (
-            <img className="mock-frame" src={MOCK_FRAME} alt="" style={{ transform: `scale(${1.12 * (seg?.zoom ?? 1)})` }} />
+            <img className="mock-frame" src={MOCK_FRAME} alt="" style={look || undefined} />
           ) : !p.render?.url ? <div className="frame-empty" /> : (
             <video ref={video} src={preview ?? p.render.url} playsInline preload="auto"
               onLoadedMetadata={(e) => { e.currentTarget.currentTime = resume.current }}
               onEmptied={() => { resume.current = time }} />
           )}
+          {MOCK && title?.behind && <div className="mock-behind">{title.text}</div>}
+          {MOCK && title && !title.behind && <div className="mock-title">{title.text}</div>}
           {safe && <SafeZones />}
           {MOCK && p.render && p.captions.enabled && cue && (
             <div className={`cap cap-${p.captions.style}`} style={capStyle}>{p.captions.style === 'bold' ? cue.text.toUpperCase() : cue.text}</div>
@@ -119,30 +127,35 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
           <ChevronDown size={13} strokeWidth={1.5} />
         </label>
         <span style={{ flex: 1 }} />
+        <span className="meta-s">{p.source?.fps ?? 30} fps, 1080 x 1920</span>
         <span className="tc tc-total">{fmtTC(duration)}</span>
       </div>
-      <Scrub time={time} duration={duration} onSeek={onSeek} />
+      <Scrub time={time} duration={duration} onSeek={onSeek} inOut={inOut} />
       <div className="transport">
         <div className="l">
           <button className={`ib ${safe ? 'on' : ''}`} onMouseDown={stop} onClick={onSafe} aria-label="Safe zones" aria-pressed={safe} title="Safe zones (G)"><Frame {...ic} /></button>
         </div>
-        <button className="ib" onMouseDown={stop} onClick={() => onSeek(0)} aria-label="Go to start" title="Go to start"><ArrowLeftToLine {...ic} /></button>
+        <button className="ib glyph" onMouseDown={stop} onClick={() => setInOut({ ...inOut, i: time })} aria-label="Mark in" title="Mark in (I)">{'{'}</button>
+        <button className="ib glyph" onMouseDown={stop} onClick={() => setInOut({ ...inOut, o: time })} aria-label="Mark out" title="Mark out (O)">{'}'}</button>
+        <span className="tsep" />
+        <button className="ib" onMouseDown={stop} onClick={() => onSeek(inOut.i ?? 0)} aria-label="Go to in" title="Go to in"><ArrowLeftToLine {...ic} /></button>
         <button className="ib" onMouseDown={stop} onClick={() => onSeek(time - 1 / 30)} aria-label="Step back one frame" title="Step back (←)"><StepBack {...ic} /></button>
         <button className="ib play" onMouseDown={stop} onClick={onToggle} aria-label={playing ? 'Pause' : 'Play'} title="Play (space)" disabled={!p.render}>
           {playing ? <Pause size={15} strokeWidth={1.5} fill="currentColor" /> : <Play size={15} strokeWidth={1.5} fill="currentColor" />}
         </button>
         <button className="ib" onMouseDown={stop} onClick={() => onSeek(time + 1 / 30)} aria-label="Step forward one frame" title="Step forward (→)"><StepForward {...ic} /></button>
-        <button className="ib" onMouseDown={stop} onClick={() => onSeek(duration)} aria-label="Go to end" title="Go to end"><ArrowRightToLine {...ic} /></button>
+        <button className="ib" onMouseDown={stop} onClick={() => onSeek(inOut.o ?? duration)} aria-label="Go to out" title="Go to out"><ArrowRightToLine {...ic} /></button>
+        <span className="tsep" />
+        <button className="ib" onMouseDown={stop} disabled={!p.render} onClick={setCover} aria-label="Use this frame as the cover" title="Use this frame as the cover"><Camera {...ic} /></button>
         <div className="r">
-          <button className="ib" onMouseDown={stop} disabled={!p.render} onClick={setCover} aria-label="Use this frame as the cover" title="Use this frame as the cover"><Camera {...ic} /></button>
-          <button className="ib" onMouseDown={stop} onClick={() => frame.current?.requestFullscreen?.()} aria-label="Fullscreen" title="Fullscreen"><Maximize {...ic} /></button>
+          {(inOut.i != null || inOut.o != null) && <button className="pill ghost sm" onMouseDown={stop} onClick={() => setInOut({ i: null, o: null })}>Clear in and out</button>}
         </div>
       </div>
     </>
   )
 }
 
-function Scrub({ time, duration, onSeek }: { time: number; duration: number; onSeek: (t: number) => void }) {
+export function Scrub({ time, duration, onSeek, inOut }: { time: number; duration: number; onSeek: (t: number) => void; inOut?: InOut }) {
   const ref = useRef<HTMLDivElement>(null)
   const at = (x: number) => {
     const r = ref.current!.getBoundingClientRect()
@@ -156,6 +169,9 @@ function Scrub({ time, duration, onSeek }: { time: number; duration: number; onS
       onPointerMove={(e) => e.buttons && at(e.clientX)}>
       <div className="ticks" />
       <div className="track" />
+      {inOut && (inOut.i != null || inOut.o != null) && duration > 0 && (
+        <div className="inout" style={{ left: `${((inOut.i ?? 0) / duration) * 100}%`, right: `${100 - ((inOut.o ?? duration) / duration) * 100}%` }} />
+      )}
       <div className="fill" style={{ width: `${pct}%` }} />
       <div className="knob" style={{ left: `${pct}%` }} />
     </div>

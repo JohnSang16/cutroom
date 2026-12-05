@@ -1,45 +1,50 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { AlertCircle, ArrowLeftRight, ArrowUp, Home, PanelBottom, PanelLeft, PanelRight, Redo2, RotateCcw, Undo2, X } from 'lucide-react'
+import { AlertCircle, ArrowLeftRight, Check, Maximize2, MessageSquareText, PanelsTopLeft, Redo2, RotateCcw, Share, Undo2, Volume2, VolumeX, X } from 'lucide-react'
 import { api, MOCK, toast, type Project } from './api'
 import { bestTakes, buildCues, cap, isBusy, keywordWords, outSegments, outWords, type OutSeg } from './edl'
-import { StyleList, StyleSelect } from './tools/StylePicker'
+import { StyleList } from './tools/StylePicker'
 import Player, { type Media } from './Player'
 import Timeline from './Timeline'
 import Transcript from './Transcript'
 import Inspector from './Inspector'
+import Chat from './Chat'
+import TopBar, { type Page } from './TopBar'
+import ImportPage from './ImportPage'
+import ExportPage from './ExportPage'
 import { Gutter, px, useLayout, type Layout } from './Resize'
-import CaptionsPanel from './tools/CaptionsPanel'
+import CaptionsPanel, { Seg } from './tools/CaptionsPanel'
 import MusicPanel from './tools/MusicPanel'
 import BrollPanel from './tools/BrollPanel'
 import SfxPanel from './tools/SfxPanel'
 import ShortsPanel from './tools/ShortsPanel'
+import TitlesPanel from './tools/TitlesPanel'
+import StudyPanel from './tools/StudyPanel'
+import { CleanVoicePanel } from './tools/EditPanel'
 
 export type PatchFn = (body: Partial<Project>) => Promise<void>
 export type RunFn = (f: () => Promise<Project>) => Promise<void>
 export interface PanelProps { p: Project; patch: PatchFn; run: RunFn; time: number; seek: (t: number) => void; segs: OutSeg[] }
-export type Selection = { kind: 'segment' | 'broll' | 'cue' | 'music' | 'sfx'; i: number } | null
+export type Selection = { kind: 'segment' | 'broll' | 'cue' | 'music' | 'sfx' | 'title' | 'voice'; i: number } | null
+export type InOut = { i: number | null; o: number | null }
 
-const LEFT_TABS = ['transcript', 'captions', 'b-roll', 'music', 'sfx', 'shorts'] as const
+const LEFT_TABS = ['transcript', 'captions', 'graphics', 'audio', 'shorts', 'study'] as const
 type LeftTab = (typeof LEFT_TABS)[number]
-const WORKSPACES = [
-  { key: 'edit', tab: 'transcript' },
-  { key: 'captions', tab: 'captions' },
-  { key: 'audio', tab: 'music' },
-  { key: 'shorts', tab: 'shorts' },
-  { key: 'export', tab: null },
-] as const
+type AudioTab = 'voice' | 'music' | 'sfx'
+const ic = { size: 16, strokeWidth: 1.5 }
 
-export default function Editor({ id }: { id: string }) {
+export default function Editor({ id, page }: { id: string; page: Page }) {
   const q = new URLSearchParams(location.search)
   const [p, setP] = useState<Project | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [left, setLeft] = useState<LeftTab>(LEFT_TABS.find((t) => t === q.get('tab')) ?? 'transcript')
-  const [exporting, setExporting] = useState(q.get('tab') === 'export')
+  const [audioTab, setAudioTab] = useState<AudioTab>('music')
   const [sel, setSel] = useState<Selection>(null)
   const [time, setTime] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [safe, setSafe] = useState(q.has('safe'))
   const [help, setHelp] = useState(q.has('keys'))
+  const [fs, setFs] = useState(q.has('fs'))  // fallback fullscreen overlay, the real one is the element api
+  const [inOut, setInOut] = useState<InOut>({ i: null, o: null })
   const [lay, setLay, resetLay] = useLayout()
   const media = useRef<Media | null>(null)
   const inflight = useRef(0)
@@ -128,15 +133,28 @@ export default function Editor({ id }: { id: string }) {
     else m.pause()
   }, [duration])
 
+  const go = useCallback((pg: Page) => { location.hash = `#/p/${id}${pg === 'edit' ? '' : `/${pg}`}` }, [id])
+  /** the program video alone, edge to edge on black. element fullscreen, else a fixed overlay */
+  const fullscreen = useCallback(() => {
+    if (document.fullscreenElement || fs) { setFs(false); return void document.exitFullscreen?.().catch(() => {}) }
+    const enter = () => {
+      const el = document.querySelector<HTMLElement>('.stage')
+      if (el?.requestFullscreen) el.requestFullscreen().catch(() => setFs(true))
+      else setFs(true)
+    }
+    if (page !== 'edit') { go('edit'); setTimeout(enter, 80) } else enter()
+  }, [fs, page, go])
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
       if (t.closest('input, textarea, select, [contenteditable="true"]')) return
       const k = e.key.toLowerCase()
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && k === 'f') { e.preventDefault(); return fullscreen() }
       if ((e.metaKey || e.ctrlKey) && !e.altKey && k === 'z') { e.preventDefault(); return e.shiftKey ? redo() : undo() }
-      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.metaKey || e.ctrlKey || e.altKey || page === 'import') return
       if (e.key === '?') return setHelp((h) => !h)
-      if (k === 'escape') { setHelp(false); setSel(null) }
+      if (k === 'escape') { setHelp(false); setSel(null); setFs(false) }
       const m = media.current
       if (!m) return
       if (k === ' ') { e.preventDefault(); toggle() }
@@ -147,10 +165,12 @@ export default function Editor({ id }: { id: string }) {
       } else if (k === 'arrowleft') { e.preventDefault(); seek(m.currentTime - (e.shiftKey ? 1 : 1 / 30)) }
       else if (k === 'arrowright') { e.preventDefault(); seek(m.currentTime + (e.shiftKey ? 1 : 1 / 30)) }
       else if (k === 'g') setSafe((s) => !s)
+      else if (k === 'i') setInOut((x) => ({ ...x, i: m.currentTime }))
+      else if (k === 'o') setInOut((x) => ({ ...x, o: m.currentTime }))
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [seek, toggle, undo, redo])
+  }, [seek, toggle, undo, redo, fullscreen, page])
 
   if (loadError) return (
     <div className="center-state">
@@ -162,90 +182,151 @@ export default function Editor({ id }: { id: string }) {
   if (!p) return <div className="center-state"><div className="muted">Opening project</div></div>
 
   const panelProps = { p, patch, run, time, seek, segs }
-  const workspace = exporting ? 'export' : WORKSPACES.find((w) => w.tab === left)?.key ?? 'edit'
-  const goWorkspace = (key: string) => {
-    const w = WORKSPACES.find((x) => x.key === key)!
-    if (w.tab) { setLeft(w.tab); setExporting(false); setLay('hideL', false) } else { setExporting(true); setSel(null); setLay('hideR', false) }
-  }
   const select = (s: Selection) => {
     setSel(s)
-    setExporting(false)
-    if (s?.kind === 'music') setLeft('music')
+    if (s?.kind === 'music') { setLeft('audio'); setAudioTab('music') }
+    if (s?.kind === 'sfx') { setLeft('audio'); setAudioTab('sfx') }
+    if (s?.kind === 'title') setLeft('graphics')
   }
+  const openNotes = (p.notes ?? []).filter((n) => n.status === 'open').length
+
+  const right = (
+    <>
+      {page === 'edit' && <LayoutMenu lay={lay} setLay={setLay} reset={resetLay} />}
+      <button className="ib" aria-label="Export" title="Export" disabled={!p.render?.url} onClick={() => go('export')}><Share {...ic} /></button>
+      <span className="tb-sep" />
+      <button className="ib" disabled={!p.can_undo} onClick={undo} aria-label="Undo" title={p.can_undo ? `Undo ${p.undo_label ?? 'last edit'} (⌘Z)` : 'Nothing to undo'}><Undo2 {...ic} /></button>
+      <button className="ib" disabled={!p.can_redo} onClick={redo} aria-label="Redo" title={p.can_redo ? 'Redo (⇧⌘Z)' : 'Nothing to redo'}><Redo2 {...ic} /></button>
+      <span className="tb-sep" />
+      <button className={`ib badge-wrap ${lay.notes ? 'lit' : ''}`} aria-pressed={!!lay.notes} aria-label="Notes for your editor" title="Notes for your editor"
+        onClick={() => { setLay('notes', !lay.notes); if (page !== 'edit') go('edit') }}>
+        <MessageSquareText {...ic} />{openNotes > 0 && <i className="badge">{openNotes}</i>}
+      </button>
+      <VolumeMenu media={media} />
+      <button className="ib" aria-label="Fullscreen" title="Fullscreen (⇧⌘F)" disabled={!p.render?.url && !MOCK} onClick={fullscreen}><Maximize2 {...ic} /></button>
+    </>
+  )
 
   return (
     <div className="editor">
-      <header className="titlebar">
-        <nav className="seg" aria-label="Workspace">
-          <a className="seg-btn" href="#/"><Home size={13} strokeWidth={1.5} />Home</a>
-          {WORKSPACES.map((w) => (
-            <button key={w.key} className={`seg-btn ${workspace === w.key ? 'on' : ''}`} aria-pressed={workspace === w.key} onClick={() => goWorkspace(w.key)}>{cap(w.key)}</button>
-          ))}
-        </nav>
-        <div className="hist" role="group" aria-label="History">
-          <button className="ib" disabled={!p.can_undo} onClick={undo} aria-label="Undo" title={p.can_undo ? `Undo ${p.undo_label ?? 'last edit'} (⌘Z)` : 'Nothing to undo'}><Undo2 size={15} strokeWidth={1.5} /></button>
-          <button className="ib" disabled={!p.can_redo} onClick={redo} aria-label="Redo" title={p.can_redo ? 'Redo (⇧⌘Z)' : 'Nothing to redo'}><Redo2 size={15} strokeWidth={1.5} /></button>
-        </div>
-        <div className="title">
+      <TopBar page={page} go={go} canEdit center={(
+        <>
           <NameField value={p.name} onCommit={(name) => patch({ name })} />
           <span className="title-st">
             {statusLine(p)}{MOCK ? ', mock data' : ''}
             {p.status === 'rendering' && <RenderBar p={p} run={run} />}
           </span>
-        </div>
-        <div className="tb-right">
-          <div className="layout-btns" role="group" aria-label="Layout">
-            {([['hideL', PanelLeft, 'tools panel'], ['hideT', PanelBottom, 'timeline'], ['hideR', PanelRight, 'properties panel']] as const).map(([k, Icon, name]) => (
-              <button key={k} className={`ib ${lay[k] ? '' : 'lit'}`} aria-pressed={!lay[k]} title={`${lay[k] ? 'Show' : 'Hide'} ${name}`} aria-label={`Show ${name}`}
-                onClick={() => setLay(k, !lay[k])}><Icon size={15} strokeWidth={1.5} /></button>
-            ))}
-            <button className="ib" title="Swap side panels" aria-label="Swap side panels" aria-pressed={!!lay.swap} onClick={() => setLay('swap', !lay.swap)}><ArrowLeftRight size={15} strokeWidth={1.5} /></button>
-            <button className="ib" title="Reset layout" aria-label="Reset layout" onClick={resetLay}><RotateCcw size={14} strokeWidth={1.5} /></button>
-          </div>
-          <StyleSelect p={p} patch={patch} />
-          <button className="pill primary" onClick={() => goWorkspace('export')} disabled={!p.render?.url}>
-            Export<ArrowUp size={13} strokeWidth={1.5} />
-          </button>
-        </div>
-      </header>
+        </>
+      )} right={right} />
 
-      <main className={`work${lay.hideT ? ' no-tl' : ''}`} style={gridStyle(lay)}>
-        <section className="panel left-panel" aria-label="Edit tools" hidden={lay.hideL}>
-          <div className="ptabs" role="tablist">
-            {LEFT_TABS.filter((t) => t !== 'shorts').map((t) => (  // shorts opens from its workspace button, the tab row is full
-              <button key={t} role="tab" aria-selected={left === t} className={left === t ? 'on' : ''} onClick={() => { setLeft(t); setExporting(false) }}>{t === 'sfx' ? 'SFX' : cap(t)}</button>
-            ))}
-          </div>
-          <div className="panel-body" key={left}>
-            {left === 'transcript' && <Transcript p={p} ow={ow} best={best} kw={kw} time={time} playing={playing} patch={patch} seek={seek} duration={duration} />}
-            {left === 'captions' && <div className="scroll"><StyleList p={p} patch={patch} /><CaptionsPanel {...panelProps} /></div>}
-            {left === 'b-roll' && <div className="scroll"><BrollPanel {...panelProps} /></div>}
-            {left === 'music' && <div className="scroll"><MusicPanel {...panelProps} /></div>}
-            {left === 'sfx' && <div className="scroll"><SfxPanel {...panelProps} /></div>}
-            {left === 'shorts' && <div className="scroll"><ShortsPanel {...panelProps} /></div>}
-          </div>
-        </section>
+      {page === 'import' && <ImportPage onCancel={() => go('edit')} />}
+      {page === 'export' && <ExportPage {...panelProps} media={media} playing={playing} toggle={toggle} duration={duration} inOut={inOut} setInOut={setInOut} />}
 
-        <section className="panel monitor-panel" aria-label="Program monitor">
-          <Player p={p} media={media} time={time} playing={playing} duration={duration} segs={segs} cues={cues}
-            onToggle={toggle} onSeek={seek} safe={safe} onSafe={() => setSafe((s) => !s)} patch={patch} run={run} />
-        </section>
+      {page === 'edit' && (
+        <main className={`work${lay.hideT ? ' no-tl' : ''}`} style={gridStyle(lay)}>
+          <section className="panel left-panel" aria-label="Edit tools" hidden={lay.hideL}>
+            <div className="ptabs" role="tablist">
+              {LEFT_TABS.map((t) => (
+                <button key={t} role="tab" aria-selected={left === t} className={left === t ? 'on' : ''} onClick={() => setLeft(t)}>{cap(t)}</button>
+              ))}
+            </div>
+            <div className="panel-body" key={left}>
+              {left === 'transcript' && <Transcript p={p} ow={ow} best={best} kw={kw} time={time} playing={playing} patch={patch} seek={seek} duration={duration} />}
+              {left === 'captions' && <div className="scroll"><StyleList p={p} patch={patch} /><CaptionsPanel {...panelProps} /></div>}
+              {left === 'graphics' && <div className="scroll"><TitlesPanel {...panelProps} select={select} /><BrollPanel {...panelProps} /></div>}
+              {left === 'audio' && (
+                <div className="scroll">
+                  <div className="sec subtabs"><Seg value={audioTab} options={['music', 'sfx', 'voice'] as AudioTab[]} format={(v) => (v === 'sfx' ? 'Sound effects' : cap(v))} label="Audio" onChange={setAudioTab} /></div>
+                  {audioTab === 'music' && <MusicPanel {...panelProps} />}
+                  {audioTab === 'sfx' && <SfxPanel {...panelProps} />}
+                  {audioTab === 'voice' && <CleanVoicePanel {...panelProps} />}
+                </div>
+              )}
+              {left === 'shorts' && <div className="scroll"><ShortsPanel {...panelProps} /></div>}
+              {left === 'study' && <div className="scroll"><StudyPanel {...panelProps} /></div>}
+            </div>
+          </section>
 
-        <Inspector {...panelProps} sel={sel} setSel={setSel} exporting={exporting} cues={cues} send={sendChat} sendNotes={sendNotes} nh={lay.nh} setNh={(v) => setLay('nh', v)} hidden={!!lay.hideR}
-          notesMin={!!lay.notesMin} toggleNotes={() => setLay('notesMin', !lay.notesMin)} />
+          <section className="panel monitor-panel" aria-label="Program monitor">
+            <Player p={p} media={media} time={time} playing={playing} duration={duration} segs={segs} cues={cues} fs={fs} inOut={inOut} setInOut={setInOut}
+              onToggle={toggle} onSeek={seek} safe={safe} onSafe={() => setSafe((s) => !s)} patch={patch} run={run} />
+          </section>
 
-        <Timeline {...panelProps} hidden={lay.hideT} ow={ow} cues={cues} duration={duration} sel={sel} select={select} />
+          <Inspector {...panelProps} sel={sel} setSel={setSel} cues={cues} hidden={!!lay.hideR} />
 
-        {!lay.hideL && <Gutter axis="x" dir={lay.swap ? -1 : 1} className="g-side" style={lay.swap ? { right: 'var(--lw)' } : { left: 'var(--lw)' }}
-          label="Resize tools panel" target=".left-panel" min={240}
-          max={() => px('.work', 'x') - px('.right-panel', 'x') - 360} onChange={(v) => setLay('lw', v)} />}
-        {!lay.hideR && <Gutter axis="x" dir={lay.swap ? 1 : -1} className="g-side" style={lay.swap ? { left: 'var(--rw)' } : { right: 'var(--rw)' }}
-          label="Resize properties panel" target=".right-panel" min={240}
-          max={() => px('.work', 'x') - px('.left-panel', 'x') - 360} onChange={(v) => setLay('rw', v)} />}
-        {!lay.hideT && <Gutter axis="y" dir={-1} className="g-tl" label="Resize timeline" target=".tl" min={160}
-          max={() => px('.work', 'y') - 260} onChange={(v) => setLay('th', v)} />}
-      </main>
+          <Timeline {...panelProps} hidden={lay.hideT} ow={ow} cues={cues} duration={duration} sel={sel} select={select} inOut={inOut} />
+
+          {lay.notes && <Chat p={p} send={sendChat} sendNotes={sendNotes} seek={seek} onClose={() => setLay('notes', false)} />}
+
+          {!lay.hideL && <Gutter axis="x" dir={lay.swap ? -1 : 1} className="g-side" style={lay.swap ? { right: 'var(--lw)' } : { left: 'var(--lw)' }}
+            label="Resize tools panel" target=".left-panel" min={240}
+            max={() => px('.work', 'x') - px('.right-panel', 'x') - 360} onChange={(v) => setLay('lw', v)} />}
+          {!lay.hideR && <Gutter axis="x" dir={lay.swap ? 1 : -1} className="g-side" style={lay.swap ? { left: 'var(--rw)' } : { right: 'var(--rw)' }}
+            label="Resize properties panel" target=".right-panel" min={240}
+            max={() => px('.work', 'x') - px('.left-panel', 'x') - 360} onChange={(v) => setLay('rw', v)} />}
+          {!lay.hideT && <Gutter axis="y" dir={-1} className="g-tl" label="Resize timeline" target=".tl" min={160}
+            max={() => px('.work', 'y') - 260} onChange={(v) => setLay('th', v)} />}
+        </main>
+      )}
       {help && <Shortcuts onClose={() => setHelp(false)} />}
+    </div>
+  )
+}
+
+/** Premiere's workspace menu: which panels show, swap sides, reset sizes */
+function LayoutMenu({ lay, setLay, reset }: { lay: Layout; setLay: ReturnType<typeof useLayout>[1]; reset: () => void }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const off = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false)
+    addEventListener('pointerdown', off)
+    return () => removeEventListener('pointerdown', off)
+  }, [open])
+  const rows = [['hideL', 'Tools panel'], ['hideR', 'Properties'], ['hideT', 'Timeline']] as const
+  return (
+    <div className="menu-wrap" ref={ref}>
+      <button className={`ib ${open ? 'lit' : ''}`} aria-haspopup="menu" aria-expanded={open} aria-label="Layout" title="Layout" onClick={() => setOpen(!open)}><PanelsTopLeft {...ic} /></button>
+      {open && (
+        <div className="menu" role="menu" onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
+          <span className="menu-h">Panels</span>
+          {rows.map(([k, name]) => (
+            <button key={k} role="menuitemcheckbox" aria-checked={!lay[k]} onClick={() => setLay(k, !lay[k])}>
+              <span className="mk">{!lay[k] && <Check size={13} strokeWidth={1.75} />}</span>{name}
+            </button>
+          ))}
+          <i className="menu-sep" />
+          <button role="menuitemcheckbox" aria-checked={!!lay.swap} onClick={() => setLay('swap', !lay.swap)}>
+            <span className="mk">{lay.swap ? <Check size={13} strokeWidth={1.75} /> : <ArrowLeftRight size={13} strokeWidth={1.5} />}</span>Swap side panels
+          </button>
+          <button role="menuitem" onClick={() => { reset(); setOpen(false) }}><span className="mk"><RotateCcw size={13} strokeWidth={1.5} /></span>Reset layout</button>
+          <i className="menu-sep" />
+          <span className="menu-k">Click a panel, then ` to maximize it</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** playback volume for the monitor, only this window, not the render */
+function VolumeMenu({ media }: { media: React.MutableRefObject<Media | null> }) {
+  const [open, setOpen] = useState(false)
+  const [v, setV] = useState(() => +(localStorage.getItem('cutroom.volume') ?? 1))
+  useEffect(() => {
+    localStorage.setItem('cutroom.volume', String(v))
+    const m = media.current as (Media & { volume?: number }) | null
+    if (m && 'volume' in m) m.volume = v
+  })
+  return (
+    <div className="menu-wrap" onMouseLeave={() => setOpen(false)}>
+      <button className="ib" aria-label="Monitor volume" title={`Monitor volume ${Math.round(v * 100)}%`} onClick={() => setOpen(!open)}
+        onDoubleClick={() => setV(v ? 0 : 1)}>{v ? <Volume2 {...ic} /> : <VolumeX {...ic} />}</button>
+      {open && (
+        <div className="menu vol">
+          <input type="range" className="slider" min={0} max={1} step={0.05} value={v} aria-label="Monitor volume" style={{ ['--p' as string]: `${v * 100}%` }} onChange={(e) => setV(+e.target.value)} />
+          <span className="tc">{Math.round(v * 100)}</span>
+        </div>
+      )}
     </div>
   )
 }
@@ -267,7 +348,7 @@ const KEYS: [string, [string, string[]][]][] = [
     ['Step one frame', ['←', '→']], ['Step one second', ['⇧', '← →']], ['Safe zones', ['G']]]],
   ['Edit', [['Undo', ['⌘', 'Z']], ['Redo', ['⇧', '⌘', 'Z']], ['Cut or keep a word', ['Click']], ['Cut a range of words', ['⇧', 'Click']],
     ['Seek to a word', ['⌘', 'Click']], ['Remove selected sound effect', ['Delete']], ['Clear selection', ['Esc']]]],
-  ['Timeline', [['Pin a note at the playhead', ['N']], ['Pin a note on a track', ['⌥', 'Click']], ['Zoom', ['⌘', 'Scroll']]]],
+  ['Timeline', [['Mark in', ['I']], ['Mark out', ['O']], ['Fullscreen', ['⇧', '⌘', 'F']], ['Maximize panel', ['`']], ['Pin a note at the playhead', ['N']], ['Pin a note on a track', ['⌥', 'Click']], ['Zoom', ['⌘', 'Scroll']]]],
   ['Help', [['Show shortcuts', ['?']]]],
 ]
 

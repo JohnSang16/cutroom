@@ -11,7 +11,7 @@ export default function Plan() {
   const [topic, setTopic] = useState('')
   const [state, setState] = useState<'idle' | 'busy' | 'off' | 'error'>('idle')
   const [out, setOut] = useState<Script | null>(null)
-  const { pick, el } = useUpload()
+  const { el } = useUpload()
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -31,7 +31,7 @@ export default function Plan() {
 
   return (
     <div className="home">
-      <Side on="plan" onNew={pick} onOpen={() => (location.hash = '#/')} />
+      <Side on="plan" onNew={() => (location.hash = '#/import')} onOpen={() => (location.hash = '#/')} />
       {el}
       <main className="main">
         <div className="hello"><div><h1>Plan a video</h1><span className="hello-sub">Give it a topic. Get hooks, an outline, rehooks and a call to action.</span></div></div>

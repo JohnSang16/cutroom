@@ -273,6 +273,7 @@ function makeProject(id: string, name: string, status: Status, daysAgo: number):
     music: { track: 'graze-the-roof', volume: 0.12, duck: true },
     audio: { clean_voice: 'off' },
     broll: [{ file: 'lifestyle/headphones.jpg', at: 21.4, dur: 2.5 }, { file: 'screen/terminal.mov', at: 33.2, dur: 2.5 }],
+    sfx: [{ at: 0.43, name: 'whoosh', gain_db: -12 }, { at: 24.03, name: 'hit', gain_db: -8 }, { at: 37.9, name: 'riser', gain_db: -14 }, { at: 46.2, name: 'ding', gain_db: -14 }],
     hook: "here's exactly how i edit every reel with ai.",
     cover: { title: 'how i edit reels with ai', at: 1.2 },
     render: { url: `/media/${id}/out.mp4?v=3`, version: 3, seconds: 41.2 },

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, ChevronDown, Sparkles } from 'lucide-react'
+import { ArrowUp, Sparkles, X } from 'lucide-react'
 import type { Project } from './api'
 import { cap, fmtShort } from './edl'
 
 const EXAMPLES = ['Music is too loud at the start', 'Cut the part where I ramble', 'Captions two words at a time']
 
-export default function Chat({ p, send, sendNotes, seek, collapsed, onToggle }: {
-  p: Project; send: (m: string) => Promise<void>; sendNotes: () => Promise<void>; seek: (t: number) => void; collapsed: boolean; onToggle: () => void
+export default function Chat({ p, send, sendNotes, seek, onClose }: {
+  p: Project; send: (m: string) => Promise<void>; sendNotes: () => Promise<void>; seek: (t: number) => void; onClose: () => void
 }) {
   const [text, setText] = useState('')
   const [waiting, setWaiting] = useState(false)
@@ -31,11 +31,12 @@ export default function Chat({ p, send, sendNotes, seek, collapsed, onToggle }: 
   const notes = p.chat.filter((m) => m.role === 'user').length + pins.length
   const suggestions = EXAMPLES.filter((e) => !p.chat.some((m) => m.text === e))
   return (
-    <section className="notes-wrap" aria-label="Notes for your editor">
-      <button className="notes-h" aria-expanded={!collapsed} title={collapsed ? 'Show notes' : 'Hide notes'} onClick={onToggle}>
+    <aside className="panel notes-drawer" aria-label="Notes for your editor">
+      <div className="notes-h">
         <span>Notes for your editor</span>
-        <span className="meta-s">{notes > 0 && `${notes} ${notes === 1 ? 'note' : 'notes'}`}<ChevronDown size={14} strokeWidth={1.5} className="chev" /></span>
-      </button>
+        <span className="meta-s">{notes > 0 && `${notes} ${notes === 1 ? 'note' : 'notes'}`}
+          <button className="ib xs" aria-label="Close notes" title="Close notes" onClick={onClose}><X size={13} strokeWidth={1.5} /></button></span>
+      </div>
       <div className="notes" ref={list}>
         {p.chat.length === 0 && pins.length === 0 && !waiting && (
           <>
@@ -72,6 +73,6 @@ export default function Chat({ p, send, sendNotes, seek, collapsed, onToggle }: 
         <input ref={field} value={text} placeholder="Leave a note" aria-label="Note" onChange={(e) => setText(e.target.value)} />
         <button type="submit" className="send" aria-label="Send note" disabled={!text.trim() || waiting}><ArrowUp size={13} strokeWidth={1.75} /></button>
       </form>
-    </section>
+    </aside>
   )
 }

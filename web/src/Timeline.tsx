@@ -2,21 +2,22 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, Copy, Eye, EyeOff, Lock, LockOpen, Pencil, Trash2, ZoomIn, ZoomOut } from 'lucide-react'
 import { api, brollUrl, coverUrl, type Note, type NoteTrack, type Project } from './api'
 import { cap, fmtShort, fmtTC, seqName, type Cue, type OutWord } from './edl'
-import type { PanelProps, Selection } from './Editor'
+import type { InOut, PanelProps, Selection } from './Editor'
 import CoverPanel from './tools/CoverPanel'
 
 interface Props extends PanelProps {
-  ow: OutWord[]; cues: Cue[]; duration: number; sel: Selection; select: (s: Selection) => void; hidden?: boolean
+  ow: OutWord[]; cues: Cue[]; duration: number; sel: Selection; select: (s: Selection) => void; hidden?: boolean; inOut: InOut
 }
 
 const STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60]
-const TRACKS: { id: string; name: string; sw: string; on?: boolean; note: NoteTrack }[] = [
-  { id: 'v2', name: 'B-roll', sw: '#3f7479', note: 'broll' },
-  { id: 'v1', name: 'Video', sw: '#4a6a88', on: true, note: 'video' },
-  { id: 'c1', name: 'Captions', sw: '#4b5a82', note: 'captions' },
-  { id: 'a1', name: 'Voice', sw: '#6f9fd0', on: true, note: 'voice' },
-  { id: 'a2', name: 'Music', sw: '#8e8fb8', note: 'music' },
-  { id: 'a3', name: 'SFX', sw: '#9a8f78', note: 'sfx' },
+const TRACKS: { id: string; name: string; sw: string; on?: boolean }[] = [
+  { id: 'c1', name: 'Captions', sw: '#4b5a82' },
+  { id: 'v3', name: 'B-roll', sw: '#3f7479' },
+  { id: 'v2', name: 'Titles', sw: '#7a5a9a' },
+  { id: 'v1', name: 'Video', sw: '#4a6a88', on: true },
+  { id: 'a1', name: 'Voice', sw: '#6f9fd0', on: true },
+  { id: 'a2', name: 'Music', sw: '#8e8fb8' },
+  { id: 'a3', name: 'SFX', sw: '#9a8f78' },
 ]
 export const NOTE_TRACKS: NoteTrack[] = ['video', 'broll', 'captions', 'voice', 'music', 'sfx', 'cover']
 type Draft = { id?: string; at: number; track: NoteTrack; top: number }
@@ -36,7 +37,7 @@ function wave(n: number, max: number, amp: (f: number) => number) {
 }
 
 export default function Timeline(props: Props) {
-  const { p, segs, ow, cues, time, duration, seek, sel, select, patch } = props
+  const { p, segs, ow, cues, time, duration, seek, sel, select, patch, inOut } = props
   const scroller = useRef<HTMLDivElement>(null)
   const [tab, setTab] = useState<'seq' | 'cover'>('seq')
   const [menu, setMenu] = useState(new URLSearchParams(location.search).has('seqs'))
@@ -208,13 +209,29 @@ export default function Timeline(props: Props) {
                   {notes.map((n) => <i key={n.id} className={`ntick ${n.status}`} style={{ left: x(n.at) }} />)}
                 </div>
 
-                <div className={`lane h-v2 ${locked.v2 ? 'locked' : ''}`} data-track="broll">
+                <div className={`lane h-c1 ${p.captions.enabled ? '' : 'off'} ${locked.c1 ? 'locked' : ''}`} data-track="captions">
+                  {cues.map((c, i) => (
+                    <button key={i} className={`c word ${i === activeCue ? 'hl' : ''} ${isSel('cue', i) ? 'sel' : ''}`}
+                      style={{ left: x(c.s), width: Math.max(3, (c.e - c.s) * pps - 2) }} onClick={pick('c1', { kind: 'cue', i })} title={c.text}>
+                      {c.text}
+                    </button>
+                  ))}
+                </div>
+
+                <div className={`lane h-v3 ${locked.v3 ? 'locked' : ''}`} data-track="broll">
                   {p.broll.map((b, i) => (
                     <button key={i} className={`c bclip ${isSel('broll', i) ? 'sel' : ''}`} style={{ left: x(b.at), width: Math.max(4, b.dur * pps) }}
-                      onClick={pick('v2', { kind: 'broll', i })} title={b.file}>
+                      onClick={pick('v3', { kind: 'broll', i })} title={b.file}>
                       <div className="lb">{b.file.split('/').pop()?.replace(/\.\w+$/, '').replace(/-/g, ' ')}</div>
                       <div className="strip" style={{ backgroundImage: /\.(jpe?g|png|webp|gif)$/i.test(b.file) ? `url("${brollUrl(b.file)}")` : undefined }} />
                     </button>
+                  ))}
+                </div>
+
+                <div className={`lane h-v2 ${locked.v2 ? 'locked' : ''}`}>
+                  {(p.titles ?? []).map((t, i) => (
+                    <button key={i} className={`c tclip ${t.behind ? 'behind' : ''} ${isSel('title', i) ? 'sel' : ''}`} style={{ left: x(t.at), width: Math.max(4, t.dur * pps - 2) }}
+                      onClick={pick('v2', { kind: 'title', i })} title={t.text}>{t.text}</button>
                   ))}
                 </div>
 
@@ -231,21 +248,12 @@ export default function Timeline(props: Props) {
                   })}
                 </div>
 
-                <div className={`lane h-c1 ${p.captions.enabled ? '' : 'off'} ${locked.c1 ? 'locked' : ''}`} data-track="captions">
-                  {cues.map((c, i) => (
-                    <button key={i} className={`c word ${i === activeCue ? 'hl' : ''} ${isSel('cue', i) ? 'sel' : ''}`}
-                      style={{ left: x(c.s), width: Math.max(3, (c.e - c.s) * pps - 2) }} onClick={pick('c1', { kind: 'cue', i })} title={c.text}>
-                      {c.text}
-                    </button>
-                  ))}
-                </div>
-
                 <div className={`lane h-a1 ${locked.a1 ? 'locked' : ''}`} data-track="voice">
                   {duration > 0 && (
-                    <div className="c aclip" style={{ left: 1, width: duration * pps - 2 }}>
+                    <button className={`c aclip ${isSel('voice', 0) ? 'sel' : ''}`} style={{ left: 1, width: duration * pps - 2 }} onClick={pick('a1', { kind: 'voice', i: 0 })} title="Voice, click for clean voice">
                       <span className="lb">Voice</span>
                       <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden><path d={voicePath} fill="rgba(111,159,208,.8)" /></svg>
-                    </div>
+                    </button>
                   )}
                 </div>
 
@@ -279,6 +287,7 @@ export default function Timeline(props: Props) {
                   left={Math.min(x(draft.at), inner - 260)} onClose={() => setDraft(null)}
                   onSave={(n) => saveNotes(notes.some((o) => o.id === n.id) ? notes.map((o) => (o.id === n.id ? n : o)) : [...notes, n])}
                   onDelete={(id) => saveNotes(notes.filter((o) => o.id !== id))} />}
+                {(inOut.i != null || inOut.o != null) && <div className="tl-inout" style={{ left: x(inOut.i ?? 0), width: x((inOut.o ?? duration) - (inOut.i ?? 0)) }} />}
                 <div className="ph" style={{ left: x(time) }} />
               </div>
             </div>

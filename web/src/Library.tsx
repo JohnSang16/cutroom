@@ -112,7 +112,7 @@ export default function Library() {
 
   return (
     <div className="home">
-      <Side on="home" onNew={pick} onOpen={toRecent} />
+      <Side on="home" onNew={() => (location.hash = '#/import')} onOpen={toRecent} />
       {el}
 
       <main className="main">

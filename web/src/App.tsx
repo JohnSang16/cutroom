@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import Library from './Library'
 import Editor from './Editor'
 import Plan from './Plan'
+import ImportPage from './ImportPage'
+import TopBar from './TopBar'
 
 export default function App() {
   const [hash, setHash] = useState(location.hash)
@@ -20,10 +22,12 @@ export default function App() {
     return () => { removeEventListener('hashchange', onHash); removeEventListener('toast', onToast) }
   }, [])
 
-  const id = hash.match(/^#\/p\/([\w-]+)/)?.[1]
+  const [, id, page] = hash.match(/^#\/p\/([\w-]+)(?:\/(import|export))?/) ?? []
   return (
     <>
-      {id ? <Editor key={id} id={id} /> : hash.startsWith('#/plan') ? <Plan /> : <Library />}
+      {id ? <Editor key={id} id={id} page={(page as 'import' | 'export') ?? 'edit'} />
+        : hash.startsWith('#/import') ? <div className="editor"><TopBar page="import" go={() => {}} canEdit={false} center={<b className="name-field">New project</b>} /><ImportPage onCancel={() => (location.hash = '#/')} /></div>
+        : hash.startsWith('#/plan') ? <Plan /> : <Library />}
       {msg && <div className="toast" role="status">{msg}</div>}
     </>
   )

@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from 'react'
 
 /** panel sizes in px (missing = stylesheet default) plus which panels are hidden */
-export type Layout = Partial<Record<'lw' | 'rw' | 'th' | 'nh', number> & Record<'hideL' | 'hideR' | 'hideT' | 'notesMin' | 'swap', boolean>>
+export type Layout = Partial<Record<'lw' | 'rw' | 'th', number> & Record<'hideL' | 'hideR' | 'hideT' | 'notes' | 'swap', boolean>>
 const KEY = 'cutroom.layout'
 
 export function useLayout() {
