@@ -22,15 +22,16 @@ the reel cuts were classified from the signal (attack, decay, spectrum), not by 
 starter names per category: transition = whoosh, shutter. suspense = riser. popup = click, impact.
 reward = ding. money = register. wake = puff.
 
-## density (from docs/editing-research.md: consensus, not measured)
-- at least 2s apart, about 4 per 30s. fewer is better than more.
-- no sound on a plain cut or zoom. whoosh only on a layout switch or a real transition.
+## density and levels (measured rules, docs/oss-review.md round 2)
+- 0.4 to 0.9 audible hits per 10s, at least 2s apart, at most 3 per 30s. fewer is better than more.
+- no sound on a plain cut or zoom. whoosh only on a layout switch or a real transition (graphics, not cuts).
 - never over speech peaks: land on cuts, pauses and headline starts, not on top of the loudest word.
+- levels are relative to this speaker's voice, not absolute: ui 14 dB under, whoosh 12, reward 12, riser 10, impact 8, meme 3. auto placement sets `gain_db` from each file's measured loudness (`lufs` in GET /api/sfx) to hit that. music sits about 20 dB under. the final mix is normalized to -14 LUFS, -1 dBTP.
+- the loudest moment of the sound lands one frame after its picture event (a riser's peak one frame after the rehook starts), so `at` = event + 1 frame - the file's peak offset.
+- rotate 2 or 3 variants per sound (whoosh, whoosh-cinematic, ...) so a row of hits never repeats one sample.
 - a creator's real review note: "This boom hits a little too hard under the hook", fixed with a 4 dB cut. keep hook sfx soft.
-- sit 12 to 15 dB under the voice (`gain_db` -14 is the default). music sits about 20 dB under. the final mix is normalized to -14 LUFS, -1 dBTP.
 - a before and after reveal is a real transition: land the impact (or the music's beat drop) exactly on the cut to the after state. creator template: "Sync the cut to a beat drop, trending sound, or snap/clap."
-- a riser ends exactly on its beat (a rehook start), so it starts its length earlier. the real riser.wav lands its hit about 2.4s in.
-- auto placement priority when two compete: impact > riser > register > whoosh.
+- auto placement priority when two compete: impact > riser > register > ding > puff > whoosh.
 
 ## meme sounds (ours)
 drop real clips into `data/sfx/meme/<name>.wav`. the seed never writes there and never overwrites a file.
@@ -45,6 +46,6 @@ drop real clips into `data/sfx/meme/<name>.wav`. the seed never writes there and
 
 rules:
 - none on educational, emotional, deep or storytelling reels (top educational creators use zero).
-- comedy or casual reels: at most 2, only on a punchline.
+- comedy or casual reels: at most 2 (1 to 3 per minute), never the same one twice, only on a punchline.
 - place it in the 0.1s gap after the line, never over speech.
 - never auto placed by the deterministic pass. only claude (structure pass or chat) or the user adds them.

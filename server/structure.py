@@ -12,7 +12,10 @@ REHOOK_ANY = ("here's the thing", "the real reason")
 FULL_RUN = 6.0       # auto layout: at most ~6s of full frame before switching to split
 LEAD_SKIP = {"so", "and", "but", "now", "okay", "ok", "well", "then", "um", "uh"}
 SFX_GAIN = -14.0     # sfx sit about -14 dB under the voice (server/sfx.md)
-SFX_GAP, SFX_WINDOW, SFX_PER_WINDOW = 2.0, 30.0, 4   # docs/editing-research.md: >=2s apart, ~4 per 30s
+SFX_GAP, SFX_WINDOW, SFX_PER_WINDOW = 2.0, 30.0, 3   # >=2s apart, at most 3 per 30s
+SFX_RATE = 0.9       # audible hits per 10s at most (ghost-editor's calibration of top reels: 0.4 to 0.9 per 10s)
+SFX_UNDER = {"ui": 14, "whoosh": 12, "riser": 10, "reward": 12, "impact": 8, "meme": 3}  # dB under the voice (ghost-editor)
+FRAME = 1 / 30       # a hit lands one frame after its picture event (hyperframes)
 MEME_MOODS = {"funny", "hype", "energetic", "challenge", "upbeat"}
 SFX_RANK = ("impact", "riser", "register", "ding", "puff", "whoosh")  # who wins when the cap has to drop one
 MEME_SFX = ("vine-boom", "bruh", "huh", "roblox-oof", "bonk", "taco-bell", "ahh", "core")  # claude/user only, never auto
@@ -237,11 +240,14 @@ def auto_layout(segs, sections, words, broll):
     return segs
 
 
-def auto_sfx(p, durs=None, hints=()):
+def auto_sfx(p, cat=None, hints=(), voice=None):
     """Deterministic sfx after layout: whoosh on full/split switches, impact on headline starts, register on money
-    words, a riser ending on each rehook start, plus claude's ding/puff hints. Then the density cap."""
+    words, a riser hitting on each rehook start, plus claude's ding/puff hints. Then the density cap, then per hit:
+    the file's peak lands one frame after the event, variants rotate, and the level sits SFX_UNDER[role] dB under the
+    voice. cat = pipeline.sfx_catalog() ({name: {role, lufs, peak, dur}}), voice = the take's loudness (LUFS)."""
+    cat = cat or {}
     segs, total = p["segments"], cuts.out_duration(p["segments"])
-    cands, acc = [], 0.0
+    cands, acc = [], 0.0  # (base name, picture event time)
     for k, g in enumerate(segs):
         prev = segs[k - 1] if k else None
         # research: a whoosh on every plain cut or zoom reads as noise, so only on full/split switches
@@ -255,23 +261,50 @@ def auto_sfx(p, durs=None, hints=()):
         if w["kept"] and MONEY.fullmatch(re.sub(r"[^a-z0-9$.]", "", w["w"].lower()).strip(".")):
             at = cuts.to_out(w["s"], segs)
             cands += [("register", at)] if at is not None else []
-    rise = (durs or {}).get("riser", 2.0)
-    cands += [("riser", x["s"] - rise) for x in (p.get("structure") or {}).get("sections", []) if x["kind"] == "rehook"]
+    cands += [("riser", x["s"]) for x in (p.get("structure") or {}).get("sections", []) if x["kind"] == "rehook"]
     # sfx.md: meme sounds only on comedic reels (none on educational), at most 2
     funny = ((p.get("music") or {}).get("mood") or "") in MEME_MOODS
     memes = [h for h in hints if h.get("name") in MEME_SFX][:2] if funny else []
     cands += [(h["name"], float(h["at"])) for h in [h for h in hints if h.get("name") in ("ding", "puff")] + memes
               if isinstance(h.get("at"), (int, float))]
-    return [{"at": round(t, 3), "name": n, "gain_db": SFX_GAIN} for n, t in cap_sfx(cands, total)]
+    peak = lambda n: (cat.get(n) or {}).get("peak", 0.0)
+    placed = [(n, max(0.0, t + FRAME - peak(n))) for n, t in cands]  # an event near 0s: start at 0, the peak lands late
+    out, turn = [], {}
+    for n, t in cap_sfx(placed, total):
+        vs = variants(n, cat)
+        name = vs[turn.get(n, 0) % len(vs)]
+        turn[n] = turn.get(n, 0) + 1
+        t += peak(n) - peak(name)  # a variant peaks elsewhere: keep the peak on the event
+        out.append({"at": round(max(0.0, t), 3), "name": name, "gain_db": sfx_gain(cat.get(name), voice)})
+    return out
+
+
+def variants(base, cat):
+    """Up to 3 files to rotate for a base sound: itself, then '<base>-*' files of the same role whose hit sits at the
+    same relative spot (a riser that peaks at its end, not a one-shot named riser-hit)."""
+    b = cat.get(base)
+    if not b:
+        return [base]
+    rel = lambda x: x["peak"] / max(x["dur"], 1e-3)
+    alt = sorted(n for n, x in cat.items() if n.startswith(base + "-") and x["role"] == b["role"] and abs(rel(x) - rel(b)) <= 0.25)
+    return [base] + alt[:2]
+
+
+def sfx_gain(item, voice):
+    """gain_db so the hit's loudness sits SFX_UNDER[role] dB under the voice. SFX_GAIN without measurements."""
+    if not item or item.get("lufs") is None or voice is None:
+        return SFX_GAIN
+    return round(min(6.0, max(-30.0, voice - SFX_UNDER.get(item["role"], 12) - item["lufs"])), 1)
 
 
 def cap_sfx(cands, total):
-    """Greedy by SFX_RANK then time: keep a candidate if it is 2s from every kept one and no 30s window holds over 6."""
+    """Greedy by SFX_RANK then time: keep a candidate if it is 2s from every kept one, no 30s window holds more than
+    SFX_PER_WINDOW and the reel stays under SFX_RATE per 10s."""
     rank = {n: k for k, n in enumerate(SFX_RANK)}
-    keep = []
+    keep, most = [], max(1, int(SFX_RATE * total / 10 + 0.5))
     for n, t in sorted(cands, key=lambda c: (rank.get(c[0], len(rank)), c[1])):
         # 0.1s slack: a riser ends on the section's first word, which sits ~0.06s after the cut its impact lands on
-        if not 0 <= t < total - 0.2 or any(abs(t - u) < SFX_GAP - 0.1 for _, u in keep):
+        if len(keep) >= most or not 0 <= t < total - 0.2 or any(abs(t - u) < SFX_GAP - 0.1 for _, u in keep):
             continue
         ts = sorted([u for _, u in keep] + [t])
         if any(ts[i + SFX_PER_WINDOW] - ts[i] < SFX_WINDOW for i in range(len(ts) - SFX_PER_WINDOW)):
@@ -334,17 +367,30 @@ if __name__ == "__main__":
     ws[30]["w"] = "$500"
     st = analyze(ws, segs)
     auto_layout(segs, st["sections"], ws, [])
-    fx = auto_sfx({"segments": segs, "words": ws, "structure": st, "titles": []}, {"riser": 2.0})
+    cat = {"riser": {"role": "riser", "lufs": -16.0, "peak": 2.0, "dur": 2.1}, "riser-2": {"role": "riser", "lufs": -18.0, "peak": 1.0, "dur": 1.1},
+           "riser-hit": {"role": "riser", "lufs": -14.0, "peak": 0.02, "dur": 9.0}, "impact": {"role": "impact", "lufs": -14.0, "peak": 0.1, "dur": 1.0},
+           "register": {"role": "reward", "lufs": -13.0, "peak": 0.1, "dur": 1.4}, "whoosh": {"role": "whoosh", "lufs": -17.0, "peak": 0.5, "dur": 0.7}}
+    p_ = {"segments": segs, "words": ws, "structure": st, "titles": []}
+    fx = auto_sfx(p_, cat, (), -15.0)
+    assert [f["name"] for f in fx].count("impact") == len(fx) == 4, fx  # 45s reel: 4 hits max, impact outranks the rest
+    assert fx[0]["gain_db"] == -15.0 - 8 + 14.0, fx  # impact 8 dB under the voice
+    plain = [{k: v for k, v in g.items() if k != "title"} | {"layout": "full"} for g in segs]
+    fx = auto_sfx({**p_, "segments": plain}, cat, (), -15.0)
     re_s = next(x["s"] for x in st["sections"] if x["kind"] == "rehook")
-    assert any(f["name"] == "riser" and abs(f["at"] + 2.0 - re_s) < 1e-3 for f in fx), fx
-    assert any(f["name"] == "impact" and abs(f["at"] - re_s) < 0.1 for f in fx), fx
-    assert any(f["name"] == "register" for f in fx) and fx[0]["name"] == "impact", fx
+    riser = next(f for f in fx if f["name"].startswith("riser"))
+    assert abs(riser["at"] + cat[riser["name"]]["peak"] - (re_s + FRAME)) < 1e-3, (fx, re_s)  # peak one frame after the rehook
+    assert riser["gain_db"] == round(-15.0 - 10 - cat[riser["name"]]["lufs"], 1) and any(f["name"] == "register" for f in fx), fx
     ts = [f["at"] for f in fx]
-    assert all(b - a >= SFX_GAP - 0.1 for a, b in zip(ts, ts[1:])), ts
-    assert all(ts[i + 6] - ts[i] >= SFX_WINDOW for i in range(len(ts) - 6)), ts
+    total = cuts.out_duration(segs)
+    assert len(fx) <= int(SFX_RATE * total / 10 + 0.5) and all(b - a >= SFX_GAP - 0.1 for a, b in zip(ts, ts[1:])), (fx, total)
     assert not any(f["name"] in MEME_SFX for f in fx)  # memes are never auto placed
+    assert variants("riser", cat) == ["riser", "riser-2"] and variants("nope", cat) == ["nope"]
+    assert sfx_gain(None, -15) == SFX_GAIN and sfx_gain(cat["impact"], None) == SFX_GAIN
+    # rotation: three whoosh events far apart alternate files
+    many = [("whoosh", 1.0 + 12 * k) for k in range(3)]
+    assert len(cap_sfx(many, 40)) == 3 and len(cap_sfx(many, 20)) == 2
     mh = [{"name": "bruh", "at": 12.0}, {"name": "huh", "at": 20.0}, {"name": "bonk", "at": 47.0}]
-    assert sum(f["name"] in MEME_SFX for f in auto_sfx({"segments": segs, "words": ws, "structure": st, "titles": []}, None, mh)) <= 2
+    assert sum(f["name"] in MEME_SFX for f in auto_sfx({**p_, "music": {"mood": "funny"}}, None, mh)) <= 2
     dense = cap_sfx([("whoosh", k * 0.5) for k in range(200)], 100)
-    assert len(dense) <= 4 * 4 and [n for n, _ in cap_sfx([("whoosh", 1.0), ("impact", 1.5)], 10)] == ["impact"], dense
+    assert len(dense) <= 9 and [n for n, _ in cap_sfx([("whoosh", 1.0), ("impact", 1.5)], 10)] == ["impact"], dense
     print("structure ok")

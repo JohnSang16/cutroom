@@ -8,7 +8,6 @@ import threading
 import time
 import traceback
 import uuid
-import wave
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -304,7 +303,7 @@ def run_full(pid):
     def fn2(p):
         p["structure"] = st
         structure.auto_layout(p["segments"], st["sections"], p["words"], p["broll"])
-        p["sfx"] = structure.auto_sfx(p, sfx_durs(), hints)
+        p["sfx"] = structure.auto_sfx(p, sfx_catalog(), hints, project_voice(p))
     update(pid, fn2)
     run_render(pid)
 
@@ -476,7 +475,7 @@ def apply_patch(p, patch):
     if recut and render_needed and isinstance(p.get("structure"), dict):  # keep sections and auto layout in step with the new cut
         structure.finish(p["structure"], p["words"], p["segments"])
         structure.auto_layout(p["segments"], p["structure"]["sections"], p["words"], p.get("broll"))
-        p["sfx"] = structure.auto_sfx(p, sfx_durs())  # ponytail: a recut re-places sfx, hand edits to sfx are lost
+        p["sfx"] = structure.auto_sfx(p, sfx_catalog(), (), project_voice(p))  # ponytail: a recut re-places sfx, hand edits to sfx are lost
     return render_needed
 
 
@@ -739,25 +738,109 @@ def download_track(url, mood):
 
 
 def sfx_items():
-    """data/sfx/<category>/<name>.<ext>, sorted by category then name."""
+    """data/sfx/<category>/<name>.<ext>, sorted by category then name, with the measured role and lufs (sfx_catalog)."""
     out = []
     for cat in SFX_CATS:
         for f in sorted((SFX / cat).glob("*")):
             if f.is_file() and f.suffix.lower() in AUDIO_EXT and not f.name.startswith("."):
                 out.append({"name": f.stem, "category": cat, "file": f"{cat}/{f.name}", "url": f"/media/sfx/{cat}/{f.name}?v={int(f.stat().st_mtime)}"})  # ?v busts the webview cache when a file is replaced
-    return out
+    cat = sfx_catalog(out)
+    return [x | {"role": cat[x["name"]]["role"], "lufs": cat[x["name"]]["lufs"]} for x in out]
 
 
-def sfx_durs():
-    """{name: seconds} for wav sfx (stdlib wave), auto placement uses it to end a riser on its beat."""
-    out = {}
-    for x in sfx_items():
+ROLE_WORDS = (("riser", "riser"), ("whoosh", "whoosh"), ("swoosh", "whoosh"), ("flashback", "whoosh"), ("shutter", "ui"),
+              ("click", "ui"), ("flash", "ui"), ("glitch", "ui"), ("pop", "ui"), ("impact", "impact"),
+              ("boom", "impact"), ("hit", "impact"), ("ding", "reward"), ("register", "reward"), ("coin", "reward"))
+
+
+def sfx_role(category, name):
+    """whoosh | impact | riser | ui | reward | meme, from the folder then the file name."""
+    if category == "meme":
+        return "meme"
+    n = name.lower()
+    for word, role in ROLE_WORDS:
+        if word in n:
+            return role
+    return {"transition": "whoosh", "suspense": "riser", "reward": "reward", "money": "reward"}.get(category, "ui")
+
+
+def momentary(path, pad=0.0):
+    """EBU R128 momentary loudness (LUFS) every 100 ms. pad appends silence so a click shorter than the 400 ms window
+    still gets measured."""
+    af = (f"apad=pad_dur={pad},") if pad else ""
+    r = subprocess.run([render.FFMPEG, "-nostats", "-v", "info", "-i", str(path), "-vn", "-af", f"{af}ebur128",
+                        "-f", "null", "-"], capture_output=True, text=True, timeout=300)
+    return [float(m) for m in re.findall(r"\bM:\s*(-?[\d.]+)", r.stderr) if float(m) > -70]
+
+
+def _pcm(path, rate=48000):
+    r = subprocess.run([render.FFMPEG, "-v", "error", "-i", str(path), "-ac", "1", "-ar", str(rate), "-f", "f32le", "-"],
+                       capture_output=True, timeout=120)
+    return numpy.frombuffer(r.stdout, numpy.float32)
+
+
+_cat_lock = threading.Lock()
+
+
+def sfx_catalog(items=None):
+    """{name: {role, lufs, peak, dur}} for every sfx file. lufs = loudest momentary loudness of the hit, peak = seconds
+    from the file start to its loudest sample (placement lands that one frame after the picture event). Measured at
+    request time, cached in data/cache/sfx_catalog.json by (file, size, mtime), so replaced files are re-measured."""
+    items = items if items is not None else [x for x in sfx_items()]
+    cf = DATA / "cache" / "sfx_catalog.json"
+    with _cat_lock:
         try:
-            with wave.open(str(SFX / x["file"])) as w:
-                out.setdefault(x["name"], w.getnframes() / w.getframerate())
-        except (wave.Error, EOFError):
-            pass
-    return out
+            store = json.loads(cf.read_text()) if cf.exists() else {}
+        except json.JSONDecodeError:
+            store = {}
+        todo = {}
+        for x in items:
+            f = SFX / x["file"]
+            st = f.stat()
+            todo[x["name"]] = (f"{x['file']}|{st.st_size}|{int(st.st_mtime)}", f, x)
+
+        def measure(key, f, x):
+            a = _pcm(f)
+            m = momentary(f, 0.5)
+            return key, {"role": sfx_role(x["category"], x["name"]), "lufs": round(max(m), 1) if m else None,
+                         "peak": round(float(numpy.argmax(numpy.abs(a))) / 48000, 3) if a.size else 0.0,
+                         "dur": round(a.size / 48000, 3)}
+        miss = [v for v in todo.values() if v[0] not in store]
+        if miss:
+            with ThreadPoolExecutor(8) as ex:
+                store.update(dict(ex.map(lambda v: measure(*v), miss)))
+            cf.parent.mkdir(parents=True, exist_ok=True)
+            tmp = cf.with_suffix(".tmp")
+            tmp.write_text(json.dumps(store))
+            tmp.replace(cf)
+        out = {}
+        for name, (key, _, _) in todo.items():
+            out.setdefault(name, store[key])  # same name in two folders: the first one wins, like the render's lookup
+        return out
+
+
+def voice_lufs(src):
+    """The speaker's level: 95th percentile momentary loudness of the take (its loud spoken words), cached next to it."""
+    src = Path(src)
+    cf = src.with_name(src.name + ".loud.json")
+    key = f"{src.stat().st_size}|{int(src.stat().st_mtime)}"
+    try:
+        c = json.loads(cf.read_text())
+        if c.get("key") == key:
+            return c["lufs"]
+    except (OSError, json.JSONDecodeError, KeyError):
+        pass
+    m = momentary(src)
+    v = round(float(numpy.percentile(m, 95)), 1) if m else None
+    cf.write_text(json.dumps({"key": key, "lufs": v}))
+    return v
+
+
+def project_voice(p):
+    try:
+        return voice_lufs(pdir(p["id"]) / p["source"]["file"])
+    except (KeyError, OSError, FileNotFoundError):
+        return None
 
 
 def broll_items():

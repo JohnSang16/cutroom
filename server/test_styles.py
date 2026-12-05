@@ -67,3 +67,9 @@ assert q["captions"]["enabled"] is False and q["audio"]["clean_voice"] == "norma
 assert q["import_settings"] == {"cut": False, "hooks": False, "captions": False, "language": "en", "mood": "hype"}, q
 assert pl.import_settings({"captions": {}, "audio": {}}, {"language": "auto", "mood": "auto", "clean_voice": "loud"})["import_settings"] == {}
 print("import settings ok")
+
+# sfx roles: folder first for memes, then name words, then the folder default
+assert [pl.sfx_role(c, n) for c, n in (("meme", "vine-boom"), ("transition", "camera-shutter"), ("transition", "flashback"),
+        ("suspense", "riser-impact"), ("popup", "impact"), ("money", "register"), ("wake", "puff"), ("transition", "x"))] == \
+    ["meme", "ui", "whoosh", "riser", "impact", "reward", "ui", "whoosh"]
+print("sfx roles ok")
