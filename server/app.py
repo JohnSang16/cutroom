@@ -375,6 +375,15 @@ def music():
     return pl.music_library()
 
 
+@app.get("/api/music/{slug}/peaks")
+def music_peaks(slug: str):
+    t = next((t for t in pl.music_library() if t["slug"] == slug and t.get("file")), None)
+    f = pl.MUSIC / t["file"] if t else None
+    if not f or not f.is_file() or pl.MUSIC.resolve() not in f.resolve().parents:
+        raise HTTPException(404, "no audio for this track")
+    return pl.peaks(f)
+
+
 @app.post("/api/music")
 async def add_music(request: Request):
     if request.headers.get("content-type", "").startswith("application/json"):

@@ -166,6 +166,7 @@ data/
 | GET | /api/script/rubric | | `server/retention.md` as text/markdown |
 | GET | /api/scripts | | saved scripts, newest first |
 | GET | /api/music | | `[{slug,title,mood,file,url,artist?,ig_search?,source?}]`: library.json tracks, then `server/music_refs.json` reference entries (`source: "reference"`, no `file`, `url` null) not yet attached |
+| GET | /api/music/{slug}/peaks | | `{peaks: [48 ints 0..100], duration}`: mini waveform (peak per bucket of a 2 kHz mono ffmpeg decode, normalized), cached in data/cache/peaks by mtime. 404 for reference entries with no file |
 | POST | /api/music | `{"url": "https://youtube..."}` or multipart `file` + optional `mood`, `title` | track. a title matching a reference entry attaches the mp3 to it |
 | GET | /api/sfx | | `[{name,category,file,url,role,lufs,dur,peak}]`. `role`: whoosh\|impact\|riser\|ui\|reward\|meme (meme and ui folders as is, then name words: riser, whoosh/swoosh/flashback, shutter/click/flash/glitch/pop = ui, impact/boom/hit, ding/register/coin = reward, then the folder default). `lufs`: loudest EBU R128 momentary loudness of the file (padded so a short click is measured). `peak`: seconds to its loudest sample. measured at request time, cached by (file, size, mtime) in data/cache, so replaced files are picked up |
 | POST | /api/sfx | multipart `file` (wav/mp3/m4a/aac/ogg) + `category` | item |

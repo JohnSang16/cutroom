@@ -738,6 +738,24 @@ def music_library():
     return out + [{**t, "kind": "song", "url": None} for t in music_refs() if t["slug"] not in have]
 
 
+def peaks(path: Path, n=48):
+    """Mini waveform of an audio file: n bars 0..100 (peak per bucket, 2 kHz mono decode) plus duration, cached by mtime."""
+    st = path.stat()
+    cf = DATA / "cache" / "peaks" / f"{slugify(path.stem)}-{st.st_mtime_ns}-{n}.json"
+    if cf.exists():
+        return json.loads(cf.read_text())
+    raw = subprocess.run([render.FFMPEG, "-v", "error", "-i", str(path), "-ac", "1", "-ar", "2000", "-f", "s16le", "-"],
+                         capture_output=True, check=True).stdout
+    a = numpy.abs(numpy.frombuffer(raw[: len(raw) // 2 * 2], dtype=numpy.int16).astype(numpy.int32))
+    step = max(1, len(a) // n)
+    bars = [int(a[i * step:(i + 1) * step].max(initial=0)) for i in range(n)]
+    top = max(bars) or 1
+    out = {"peaks": [round(b * 100 / top) for b in bars], "duration": round(len(a) / 2000, 2)}
+    cf.parent.mkdir(parents=True, exist_ok=True)
+    cf.write_text(json.dumps(out))
+    return out
+
+
 def stand_in_track(mood):
     """A playable library track to hear under a reference song (no file): same mood first, else any. None if the library is empty."""
     have = [t for t in music_library() if t.get("file") and (MUSIC / t["file"]).exists()]
