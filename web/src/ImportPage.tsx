@@ -22,7 +22,7 @@ export default function ImportPage({ onCancel }: { onCancel: () => void }) {
   const [picked, setPicked] = useState<string[]>([])
   const [anchor, setAnchor] = useState<number | null>(null)
   const [view, setView] = useState<'grid' | 'list'>(() => (localStorage.getItem('cutroom.importView') === 'list' ? 'list' : 'grid'))
-  const [size, setSize] = useState(() => +(localStorage.getItem('cutroom.importSize') ?? 220))
+  const [size, setSize] = useState(() => +(localStorage.getItem('cutroom.importSize') ?? 190))
   const [q, setQ] = useState('')
   const [busy, setBusy] = useState(false)
   const [name, setName] = useState('')
