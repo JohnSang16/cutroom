@@ -151,7 +151,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
           {MOCK && title?.behind && <div className="mock-behind">{title.text}</div>}
           {MOCK && title && !title.behind && <div className="mock-title">{title.text}</div>}
           {!preview && !(direct && p.hidden?.includes('v2')) && (p.titles ?? []).map((t, i) => t.style === 'plain' && time >= t.at && time < t.at + t.dur && (
-            <PlainTitle key={i} t={t} frame={frame} size={size} show={direct} onCommit={(part) => patch({ titles: (p.titles ?? []).map((o, j) => (j === i ? { ...o, ...part } : o)) })} />
+            <PlainTitle key={i} t={t} frame={frame} size={size} show={direct} onDelete={() => patch({ titles: (p.titles ?? []).filter((_, j) => j !== i) })} onCommit={(part) => patch({ titles: (p.titles ?? []).map((o, j) => (j === i ? { ...o, ...part } : o)) })} />
           ))}
           {safe && <SafeZones />}
           {MOCK && p.render && p.captions.enabled && cue && (
@@ -159,7 +159,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
           )}
           {busy && <Progress p={p} firstRun={firstRun} run={run} />}
           {seg && !preview && sel?.kind === 'segment' && segs[sel.i] === seg && (
-            <Transform size={size} g={seg} i={sel.i} frame={frame} onCommit={(part) => patch({ segments: p.segments.map((s, j) => ((sel.many ?? [sel.i]).includes(j) ? { ...s, ...part } : s)) })} />
+            <Transform size={size} src={p.source ? [p.source.width, p.source.height] : undefined} g={seg} i={sel.i} frame={frame} onCommit={(part) => patch({ segments: p.segments.map((s, j) => ((sel.many ?? [sel.i]).includes(j) ? { ...s, ...part } : s)) })} />
           )}
           {p.status === 'error' && (
             <div className="frame-overlay" role="alert">

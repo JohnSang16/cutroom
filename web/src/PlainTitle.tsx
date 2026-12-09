@@ -5,8 +5,8 @@ import type { Title } from './api'
 const SIZE = 64, Y = 0.8
 
 /** the daily-lc caption on the monitor: drag to move, double click to edit. Invisible over the baked text until touched. */
-export default function PlainTitle({ t, frame, size: [W, H], onCommit, show }: {
-  show?: boolean; t: Title; frame: RefObject<HTMLDivElement>; size: [number, number]; onCommit: (part: Partial<Title>) => void
+export default function PlainTitle({ t, frame, size: [W, H], onCommit, show, onDelete }: {
+  show?: boolean; onDelete?: () => void; t: Title; frame: RefObject<HTMLDivElement>; size: [number, number]; onCommit: (part: Partial<Title>) => void
 }) {
   const [fw, setFw] = useState(0)
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
@@ -35,6 +35,23 @@ export default function PlainTitle({ t, frame, size: [W, H], onCommit, show }: {
     return () => removeEventListener('pointerdown', off, true)
   }, [on])
   const scale = sc ?? t.scale ?? 1
+  const [guide, setGuide] = useState(false)
+  useEffect(() => {  // selected: arrows nudge 1px (shift 10px), Delete removes it
+    if (!on || edit) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('input, textarea, select')) return
+      const k = e.key.toLowerCase()
+      if (k === 'escape') return setOn(false)
+      if ((k === 'delete' || k === 'backspace') && onDelete) { e.preventDefault(); e.stopImmediatePropagation(); return onDelete() }
+      const d = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k]
+      if (!d) return
+      e.preventDefault(); e.stopImmediatePropagation()
+      const n = e.shiftKey ? 10 : 1
+      onCommit({ x: (t.x ?? 0) + d[0] * n, y: (t.y ?? 0) + d[1] * n })
+    }
+    addEventListener('keydown', onKey, true)
+    return () => removeEventListener('keydown', onKey, true)
+  }, [on, edit, t.x, t.y, onCommit, onDelete])
   const rs = useRef<{ cx: number; cy: number; d0: number; s0: number } | null>(null)
   const x = pos?.x ?? t.x ?? 0, y = pos?.y ?? t.y ?? 0
   const style = {
@@ -42,6 +59,8 @@ export default function PlainTitle({ t, frame, size: [W, H], onCommit, show }: {
   }
   const done = (text: string) => { setEdit(false); if (text.trim() && text !== t.text) onCommit({ text }) }
   return (
+    <>
+    {guide && <div className="snap-guide v" />}
     <div ref={box} className={`plain-title ${pos || edit || sc || rot != null ? 'live' : ''} ${show ? 'show' : ''} ${on ? 'on' : ''}`} style={style} title="Drag to move, drag a corner to resize, double click to edit"
       onClick={(e) => { e.stopPropagation(); setOn(true) }}
       onDoubleClick={(e) => { e.stopPropagation(); setEdit(true) }}
@@ -52,9 +71,15 @@ export default function PlainTitle({ t, frame, size: [W, H], onCommit, show }: {
       }}
       onPointerMove={(e) => {
         const d = drag.current
-        if (d && e.buttons && (pos || Math.hypot(e.clientX - d.x0 - (x / W) * fw, e.clientY - d.y0 - (y / W) * fw) >= 6)) setPos({ x: Math.round((e.clientX - d.x0) * d.k), y: Math.round((e.clientY - d.y0) * d.k) })
+        if (d && e.buttons && (pos || Math.hypot(e.clientX - d.x0 - (x / W) * fw, e.clientY - d.y0 - (y / W) * fw) >= 6)) {
+          let nx = Math.round((e.clientX - d.x0) * d.k)
+          const snapped = !(e.metaKey || e.ctrlKey) && Math.abs(nx) < 8 * d.k  // pull to the frame's center line
+          if (snapped) nx = 0
+          setGuide(snapped)
+          setPos({ x: nx, y: Math.round((e.clientY - d.y0) * d.k) })
+        }
       }}
-      onPointerUp={() => { drag.current = null; if (pos && (pos.x !== (t.x ?? 0) || pos.y !== (t.y ?? 0))) onCommit(pos) }}>
+      onPointerUp={() => { drag.current = null; setGuide(false); if (pos && (pos.x !== (t.x ?? 0) || pos.y !== (t.y ?? 0))) onCommit(pos) }}>
       {edit ? (
         <textarea autoFocus defaultValue={t.text} rows={t.text.split('\n').length} cols={Math.max(...t.text.split('\n').map((l) => l.length))}
           onFocus={(e) => { const i = e.currentTarget.value.indexOf('  '); if (i >= 0) e.currentTarget.setSelectionRange(i + 1, i + 1) }}
@@ -88,5 +113,6 @@ export default function PlainTitle({ t, frame, size: [W, H], onCommit, show }: {
           onPointerUp={(e) => { e.stopPropagation(); rs.current = null; if (sc != null && sc !== (t.scale ?? 1)) onCommit({ scale: sc }) }} />
       ))}
     </div>
+    </>
   )
 }
