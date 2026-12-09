@@ -23,7 +23,7 @@ export function ago(iso: string) {
 export function Side({ on, onNew, onOpen }: { on: 'home' | 'plan' | 'study'; onNew: () => void; onOpen: () => void }) {
   return (
     <aside className="side">
-      <div className="brand"><div className="mark"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12" /></svg></div><b>cutroom</b></div>
+      <div className="brand"><img className="mark" src="/logo-mark.svg" alt="" /><b>cutroom</b></div>
       <button className="pill primary" onClick={onNew}><Plus {...sm} />New project</button>
       <button className="side-link" onClick={onOpen}>Open project</button>
       <div className="side-rule" />
