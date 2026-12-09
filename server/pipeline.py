@@ -1604,7 +1604,10 @@ LIVE_KEYS = ("x", "y", "scale", "rotation", "opacity")  # clip transform fields 
 
 def moved_only(before, after):
     """True when the only change is clip position/scale/rotation/opacity on the same segments (no render needed to see it)."""
-    strip = lambda e: {**e, "segments": [{k: v for k, v in g.items() if k not in LIVE_KEYS} for g in e.get("segments") or []]}
+    plain = lambda e: all(t.get("style") == "plain" for t in e.get("titles") or [])  # drawn live by the player
+    def strip(e):
+        e = {**e, "segments": [{k: v for k, v in g.items() if k not in LIVE_KEYS} for g in e.get("segments") or []]}
+        return {k: v for k, v in e.items() if k != "titles"} if plain(before) and plain(after) else e
     return len(before.get("segments") or []) == len(after.get("segments") or []) and strip(before) == strip(after)
 
 
