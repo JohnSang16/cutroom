@@ -11,6 +11,7 @@ interface Props extends PanelProps {
 }
 
 const STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60]
+const PAD = 1.5  // the timeline scrolls to 1.5x the sequence, empty space after the end like premiere
 const TRACK_OFF = ['v3', 'v2', 'v1', 'a1', 'a3'] as const  // server render.TRACK_OFF
 const TRACKS: { id: string; name: string; sw: string; on?: boolean }[] = [
   { id: 'c1', name: 'Captions', sw: '#4b5a82' },
@@ -44,7 +45,7 @@ export default function Timeline(props: Props) {
   const [tab, setTab] = useState<'seq' | 'cover'>('seq')
   const [menu, setMenu] = useState(new URLSearchParams(location.search).has('seqs'))
   const [width, setWidth] = useState(800)
-  const [zoom, setZoom] = useState(() => Math.min(12, Math.max(1, Number(new URLSearchParams(location.search).get('z')) || 1)))
+  const [zoom, setZoom] = useState(() => Math.max(1, Number(new URLSearchParams(location.search).get('z')) || PAD))  // PAD: the clip fills the view
   const [locked, setLocked] = useState<Record<string, boolean>>({})
   const [sl, setSl] = useState(0)  // timeline scrollLeft
   const [snap, setSnap] = useState(localStorage.getItem('cutroom.snap') !== '0')
@@ -60,8 +61,8 @@ export default function Timeline(props: Props) {
   }
   const view = useRef({ a: 0, b: 1 })
   const pend = useRef<number | null>(null)  // scrollLeft to apply after a zoom re-lays out the lanes
-  const maxZ = Math.max(12, duration / 4)  // zoom in to about 4 visible seconds, whatever the length
-  const MIN_Z = 0.5  // zoomed all the way out the sequence fills half the timeline, like premiere
+  const maxZ = Math.max(12, duration / 4) * PAD  // zoom in to about 4 visible seconds, whatever the length
+  const MIN_Z = 1  // all the way out: the whole scroll range, the clip plus the empty space after it
   useLayoutEffect(() => {
     if (pend.current != null && scroller.current) { scroller.current.scrollLeft = pend.current; setSl(scroller.current.scrollLeft); pend.current = null }
   })
@@ -142,9 +143,9 @@ export default function Timeline(props: Props) {
     return () => { ro.disconnect(); el.removeEventListener('wheel', onWheel); el.removeEventListener('scroll', onScroll) }
   }, [tab])
 
-  const pps = duration ? (width / duration) * zoom : 10
+  const pps = duration ? (width / (duration * PAD)) * zoom : 10
   // premiere's zoom scrollbar: the visible window is [a, b] of the whole sequence; zoom = 1 / (b - a)
-  const inner0 = Math.max(width, duration * pps)
+  const inner0 = Math.max(width, duration * PAD * pps)
   const a = inner0 ? sl / inner0 : 0, b = inner0 ? Math.min(1, (sl + width) / inner0) : 1
   view.current = { a, b }
   const setRange = (na: number, nb: number) => {
@@ -156,11 +157,10 @@ export default function Timeline(props: Props) {
   }
   function zoomAt(f: number, k: number) {  // f: 0..1 across the visible window, kept under the cursor
     const { a, b } = view.current, at = a + f * (b - a)
-    if (b - a >= 0.999 && k < 1) return setZoom((z) => Math.max(MIN_Z, z * k))  // already showing it all: zoom out past the end
     const span = Math.min(1, Math.max(1 / maxZ, (b - a) / k))
     setRange(at - f * span, at - f * span + span)
   }
-  const inner = Math.max(width, duration * pps)
+  const inner = Math.max(width, duration * PAD * pps)
   const x = (t: number) => t * pps
 
   useEffect(() => {
