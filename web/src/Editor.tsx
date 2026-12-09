@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { AlertCircle, ArrowLeftRight, BookOpen, Bookmark, Check, FolderOpen, ChevronDown, Film, Image, Maximize2, MessageSquare, Music, PanelsTopLeft, Redo2, RotateCcw, Share, Smartphone, Sparkles, Type, Undo2, Wand2, Volume2, VolumeX, X } from 'lucide-react'
 import { api, EDIT_TYPES, MOCK, toast, type EditType, type Project } from './api'
-import { bestTakes, buildCues, isBusy, keywordWords, outSegments, outWords, seqSettings, splitAt, type OutSeg } from './edl'
+import { bestTakes, buildCues, extractRange, isBusy, keywordWords, outSegments, outWords, seqSettings, splitAt, type OutSeg } from './edl'
 import { StyleList } from './tools/StylePicker'
 import Player, { type Media } from './Player'
 import Timeline from './Timeline'
@@ -195,6 +195,41 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [seek, toggle, undo, redo, fullscreen, page])
+
+  // editing keys (capcut / premiere): Cmd+K split, Q/W trim to the playhead, ' extract in-out, Delete removes the selection
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (page !== 'edit' || e.altKey || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')) return
+      const q = pRef.current, m = media.current
+      if (!q || !m) return
+      const k = e.key.toLowerCase(), cmd = e.metaKey || e.ctrlKey, t = m.currentTime
+      const os = outSegments(q.segments), cur = os.findIndex((g) => t >= g.os && t < g.oe)
+      const cut = (a: number, b: number, to: number) => {
+        const next = extractRange(q.segments, os, a, b)
+        if (next) { patch({ segments: next }); seek(to) } else toast('That would remove the whole video')
+      }
+      if (cmd && !e.shiftKey && k === 'k') { e.preventDefault(); return onCmd.current('add-edit') }
+      if (cmd) return
+      if ((k === "'" || k === ';') && inOut.i != null && inOut.o != null) {
+        e.preventDefault(); cut(Math.min(inOut.i, inOut.o), Math.max(inOut.i, inOut.o), Math.min(inOut.i, inOut.o)); setInOut({ i: null, o: null })
+      } else if (k === 'q' && cur >= 0) cut(os[cur].os, t, os[cur].os)
+      else if (k === 'w' && cur >= 0) cut(t, os[cur].oe, t)
+      else if ((k === 'delete' || k === 'backspace') && sel && sel.kind !== 'sfx') {
+        e.preventDefault()
+        if (sel.kind === 'segment') {
+          const drop = new Set(sel.many ?? [sel.i])
+          const next = q.segments.filter((_, j) => !drop.has(j))
+          if (!next.length) return toast('That would remove the whole video')
+          patch({ segments: next })  // ripple: the clips after close the gap
+        } else if (sel.kind === 'title') patch({ titles: (q.titles ?? []).filter((_, j) => j !== sel.i) })
+        else if (sel.kind === 'broll') patch({ broll: q.broll.filter((_, j) => j !== sel.i) })
+        else return
+        setSel(null)
+      }
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  })
 
   if (loadError) return (
     <div className="center-state">

@@ -145,3 +145,17 @@ export const FX_CSS: Record<Effect, string> = {
   blur: 'blur(6px)', vignette: 'brightness(0.95)', sharpen: 'contrast(1.08)', bw: 'grayscale(1)',
   warm: 'sepia(0.25) saturate(1.1)', cool: 'hue-rotate(-12deg) saturate(0.9)', film: 'sepia(0.2) contrast(1.06) saturate(0.85)',
 }
+
+/** remove output range [a, b] from the sequence and close the gap (extract / ripple delete). null if nothing would be left */
+export function extractRange(segments: Segment[], segs: OutSeg[], a: number, b: number): Segment[] | null {
+  if (b - a < 0.01) return null
+  const out = segs.flatMap((g, j) => {
+    const sp = speedOf(g), s = segments[j]
+    if (g.oe <= a || g.os >= b) return [s]
+    const keep: Segment[] = []
+    if (g.os < a) keep.push({ ...s, e: +(g.s + (a - g.os) * sp).toFixed(3) })
+    if (g.oe > b) keep.push({ ...s, s: +(g.s + (b - g.os) * sp).toFixed(3), ...(g.os < a ? { title: undefined } : {}) })
+    return keep.filter((k) => k.e - k.s >= 0.05)
+  })
+  return out.length ? out : null
+}

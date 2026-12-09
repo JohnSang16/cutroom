@@ -95,8 +95,10 @@ export const KEYS: [string, [string, string[]][]][] = [
   ['Playback', [['Play or pause', ['Space']], ['Pause', ['K']], ['Back 5 seconds', ['J']], ['Play, press again to speed up', ['L']],
     ['Step one frame', ['←', '→']], ['Step one second', ['⇧', '← →']], ['Safe zones', ['G']]]],
   ['Edit', [['Undo', ['⌘', 'Z']], ['Redo', ['⇧', '⌘', 'Z']], ['Cut or keep a word', ['Click']], ['Cut a range of words', ['⇧', 'Click']],
-    ['Seek to a word', ['⌘', 'Click']], ['Remove selected sound effect', ['Delete']], ['Clear selection', ['Esc']]]],
-  ['Timeline', [['Select all clips', ['⌘', 'A']], ['Add a clip to the selection', ['⇧', 'Click']], ['Select clips in a range', ['⇧', 'Drag']], ['Selection tool', ['V']], ['Blade tool', ['B']], ['Mark in', ['I']], ['Mark out', ['O']], ['Add marker', ['M']], ['Add edit at playhead', ['⇧', '⌘', 'K']], ['Fullscreen', ['⇧', '⌘', 'F']], ['Sequence settings', ['⇧', '⌘', '9']], ['Maximize panel', ['`']], ['Pin a note at the playhead', ['N']], ['Pin a note on a track', ['⌥', 'Click']], ['Zoom', ['⌘', 'Scroll']]]],
+    ['Seek to a word', ['⌘', 'Click']], ['Delete the selection (clips close the gap)', ['Delete']], ['Clear selection', ['Esc']],
+    ['Split at the playhead', ['⌘', 'K']], ['Trim clip start to the playhead', ['Q']], ['Trim clip end to the playhead', ['W']], ['Cut out the in to out range', ["'"]]]],
+  ['Video box', [['Nudge the selected clip or caption', ['←', '→', '↑', '↓']], ['Nudge 10px', ['⇧', 'Arrows']], ['Move without snapping', ['⌘', 'Drag']], ['Rotate in 15° steps', ['⇧', 'Drag']], ['Reset the clip', ['Double click']], ['Edit the caption', ['Double click']]]],
+  ['Timeline', [['Select all clips', ['⌘', 'A']], ['Add a clip to the selection', ['⇧', 'Click']], ['Select clips in a range', ['⇧', 'Drag']], ['Selection tool', ['V']], ['Blade tool', ['B']], ['Mark in', ['I']], ['Mark out', ['O']], ['Add marker', ['M']], ['Add edit at playhead', ['⇧', '⌘', 'K']], ['Fullscreen', ['⇧', '⌘', 'F']], ['Sequence settings', ['⇧', '⌘', '9']], ['Maximize panel', ['`']], ['Pin a note at the playhead', ['N']], ['Pin a note on a track', ['⌥', 'Click']], ['Zoom', ['⌘', 'Scroll']], ['Zoom in or out', ['+', '−']], ['Fit the whole video', ['\\']], ['Trim a clip', ['Drag its edge']]]],
   ['Help', [['Show shortcuts', ['?']]]],
 ]
 const SHOWN = ['Play or pause', 'Pause', 'Back 5 seconds', 'Step one frame', 'Mark in', 'Mark out', 'Selection tool', 'Blade tool', 'Undo', 'Clear selection', 'Pin a note at the playhead', 'Fullscreen']
