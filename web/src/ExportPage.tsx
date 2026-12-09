@@ -115,7 +115,16 @@ export default function ExportPage(props: Props) {
         <div className="props">
           <div className="sec form">
             <label className="frow"><span>File name</span><input className="input" value={file} onChange={(e) => setFile(e.target.value)} aria-label="File name" /><span className="meta-s">.{mp?.ext ?? 'mp4'}</span></label>
-            <label className="frow"><span>Location</span><input className="input loc" value={dir} onChange={(e) => setDir(e.target.value)} onBlur={() => localStorage.setItem('cutroom.exportDir', dir.trim() || DEFAULT_DIR)} aria-label="Location" spellCheck={false} /></label>
+            <div className="frow"><span>Location</span>
+              <span className="loc-row">
+                <input className="input loc" value={dir} onChange={(e) => setDir(e.target.value)} onBlur={() => localStorage.setItem('cutroom.exportDir', dir.trim() || DEFAULT_DIR)} aria-label="Location" spellCheck={false} />
+                {'pywebview' in window && <button className="pill outline sm" title="Choose a folder" onClick={async () => {
+                  const api = (window as unknown as { pywebview: { api: { pick_folder: (s: string) => Promise<string | null> } } }).pywebview.api
+                  const d = await api.pick_folder(dir)
+                  if (d) { setDir(d); localStorage.setItem('cutroom.exportDir', d) }
+                }}>Choose</button>}
+              </span>
+            </div>
             <label className="frow"><span>Preset</span>
               <Select value={mainKey} onChange={setMainKey} label="Preset">{(presets ?? []).map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select>
             </label>

@@ -31,6 +31,15 @@ def native(fn):  # run fn(wkwebview) on the main thread for every open window
 
 
 class Api:  # window.pywebview.api in the page (panels.ts)
+    def pick_folder(self, start=None):
+        """native folder picker (Export location). Returns the folder with ~ for home, or None if cancelled."""
+        start = str(Path(start).expanduser()) if start else str(Path.home() / "Movies")
+        r = win.create_file_dialog(webview.FileDialog.FOLDER, directory=start)
+        if not r:
+            return None
+        home = str(Path.home())
+        return "~" + r[0][len(home):] if r[0].startswith(home) else r[0]
+
     def zoom(self, z):
         native(lambda wv: wv.setPageZoom_(max(0.5, min(2.0, float(z)))))
 
