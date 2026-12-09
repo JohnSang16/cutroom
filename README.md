@@ -36,8 +36,11 @@ cutroom does that pass for you. You film one unedited take, drop it in, and get 
 - **Long video to shorts.** Picks standalone clips from a long recording and snaps them to word boundaries.
 - **Export for anywhere.** Reels, TikTok, Shorts, 4:5 feed, square, landscape, 4K vertical, a small share file, ProRes master and audio only. Plus SRT, VTT and a cover JPG.
 
-![The cutroom editor: transcript with cuts marked, preview, timeline and chat notes](docs/img/editor.png)
-<sub>The editor. Struck through words are cut, and the notes panel is how you talk to your editor.</sub>
+![The cutroom editor: preview, tools and a multitrack timeline with titles, video, voice, music and sfx](docs/img/editor.png)
+<sub>The editor. A real timeline with title, video, voice, music and sound effect tracks.</sub>
+
+![The cutroom export screen: destinations, settings, a ready to copy post caption and the render queue](docs/img/export.png)
+<sub>Export. Pick destinations, copy the post caption, and grab the cover JPG.</sub>
 
 ## Quick start
 
