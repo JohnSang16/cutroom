@@ -92,6 +92,19 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
     const v = video.current
     if (v && liveOn?.cur.speed) v.playbackRate = liveOn.cur.speed / (liveOn.base.speed || 1)  // a new src resets it to 1
   }, [liveOn])
+  // simple takes (one untrimmed clip at 100%, nothing rendered on top but plain titles): play the original recording
+  // and place it like premiere, so moving or shrinking it shows the whole frame, not the cropped render
+  const one = p.segments.length === 1 ? p.segments[0] : null
+  const direct = !MOCK && !preview && !!p.source && !!one && one.s === 0 && (one.speed ?? 1) === 1 && !p.captions.enabled
+    && !(p.broll ?? []).length && !(p.sfx ?? []).length && !p.music?.track && (p.titles ?? []).every((t) => t.style === 'plain')
+  const directStyle = (() => {
+    if (!direct || !one || !p.source) return undefined
+    const g = { ...one, ...(liveRaw?.cur ?? {}) }, sw = p.source.width, sh = p.source.height
+    const base = (g.fit === 'fit' ? Math.min : Math.max)(ss.w / sw, ss.h / sh) * (g.scale ?? 1) * (ss.punch_ins ? g.zoom ?? 1 : 1) * ss.scale
+    return { position: 'absolute' as const, width: `${(sw * base / ss.w) * 100}%`, height: `${(sh * base / ss.h) * 100}%`, maxWidth: 'none',
+      left: `calc(50% + ${(((g.x ?? 0) + ss.x) / ss.w) * 100}%)`, top: `calc(50% + ${(((g.y ?? 0) + ss.y) / ss.h) * 100}%)`,
+      transform: `translate(-50%, -50%) rotate(${g.rotation ?? 0}deg)`, objectFit: 'fill' as const, opacity: g.opacity ?? 1 }
+  })()
   const cue = cues.find((c) => time >= c.s && time < c.e)
   const title = (p.titles ?? []).find((t) => time >= t.at && time < t.at + t.dur)
   // mock only: the real video is already rendered with the transform baked in
@@ -130,7 +143,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
           {MOCK ? (
             <img className="mock-frame" src={MOCK_FRAME} alt="" style={look || undefined} />
           ) : !p.render?.url ? <div className="frame-empty" /> : (
-            <video ref={video} src={preview ?? p.render.url} playsInline preload="auto" style={liveOn && !preview ? liveStyle(liveOn, seg!, size) : undefined}
+            <video ref={video} src={direct ? `/media/${p.id}/${p.source!.file}` : preview ?? p.render.url} playsInline preload="auto" style={directStyle ?? (liveOn && !preview ? liveStyle(liveOn, seg!, size) : undefined)}
               onLoadedMetadata={(e) => { e.currentTarget.currentTime = resume.current }}
               onEmptied={() => { resume.current = time }} />
           )}
@@ -138,7 +151,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
           {MOCK && title?.behind && <div className="mock-behind">{title.text}</div>}
           {MOCK && title && !title.behind && <div className="mock-title">{title.text}</div>}
           {!preview && (p.titles ?? []).map((t, i) => t.style === 'plain' && time >= t.at && time < t.at + t.dur && (
-            <PlainTitle key={i} t={t} frame={frame} size={size} onCommit={(part) => patch({ titles: (p.titles ?? []).map((o, j) => (j === i ? { ...o, ...part } : o)) })} />
+            <PlainTitle key={i} t={t} frame={frame} size={size} show={direct} onCommit={(part) => patch({ titles: (p.titles ?? []).map((o, j) => (j === i ? { ...o, ...part } : o)) })} />
           ))}
           {safe && <SafeZones />}
           {MOCK && p.render && p.captions.enabled && cue && (

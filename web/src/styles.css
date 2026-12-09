@@ -984,3 +984,4 @@ button.aclip { text-align: left; }
 .plain-title:hover { outline-color: rgba(255, 255, 255, .5); }
 .plain-title.live { color: #fff; background: #000; outline-color: #6ea8ff; }
 .plain-title textarea { font: inherit; line-height: inherit; color: #fff; background: #000; border: 0; outline: 0; resize: none; padding: 0; overflow: hidden; white-space: pre; }
+.plain-title.show { color: #fff; }  /* direct preview: the render isn't on screen, so draw the caption */

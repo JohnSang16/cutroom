@@ -5,8 +5,8 @@ import type { Title } from './api'
 const SIZE = 70, Y = 0.8
 
 /** the daily-lc caption on the monitor: drag to move, double click to edit. Invisible over the baked text until touched. */
-export default function PlainTitle({ t, frame, size: [W, H], onCommit }: {
-  t: Title; frame: RefObject<HTMLDivElement>; size: [number, number]; onCommit: (part: Partial<Title>) => void
+export default function PlainTitle({ t, frame, size: [W, H], onCommit, show }: {
+  show?: boolean; t: Title; frame: RefObject<HTMLDivElement>; size: [number, number]; onCommit: (part: Partial<Title>) => void
 }) {
   const [fw, setFw] = useState(0)
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
@@ -26,7 +26,7 @@ export default function PlainTitle({ t, frame, size: [W, H], onCommit }: {
   }
   const done = (text: string) => { setEdit(false); if (text.trim() && text !== t.text) onCommit({ text }) }
   return (
-    <div className={`plain-title ${pos || edit ? 'live' : ''}`} style={style} title="Drag to move, double click to edit"
+    <div className={`plain-title ${pos || edit ? 'live' : ''} ${show ? 'show' : ''}`} style={style} title="Drag to move, double click to edit"
       onClick={(e) => e.stopPropagation()}
       onDoubleClick={(e) => { e.stopPropagation(); setEdit(true) }}
       onPointerDown={(e) => {
