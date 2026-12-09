@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { AlertCircle, ArrowLeftToLine, ArrowRightToLine, Camera, Check, ChevronDown, Frame, Menu, Pause, Play, RotateCw, StepBack, StepForward } from 'lucide-react'
 import { api, MOCK, toast, type Project } from './api'
 import { cap, FX_CSS, fmtTC, outToSrc, seqName, seqSettings, type Cue, type OutSeg } from './edl'
-import { clearLive, liveStyle, useLive } from './live'
+import { clearLive, liveStyle, useLive, type Live } from './live'
 import { RenderBar, type InOut, type PatchFn, type RunFn } from './Editor'
 import { MOCK_FRAME } from './mock'
 import Hooks from './Hooks'
@@ -82,7 +82,11 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
   const ss = seqSettings(p), size: [number, number] = [ss.w, ss.h]
   const seg = segs.find((g) => time >= g.os && time < g.oe)
   const live = useLive()
-  const liveOn = !MOCK && live && seg && segs[live.i] === seg ? live : null
+  const segI = seg ? segs.indexOf(seg) : -1
+  const baked = segI >= 0 ? p.render?.baked?.[segI] : undefined
+  const liveRaw = !MOCK && live && seg && segs[live.i] === seg ? live : null
+  // moves not rendered yet: preview them as css on top of the render (base = what's baked in, cur = the clip now)
+  const liveOn: Live | null = !MOCK && seg && baked ? { i: segI, base: baked, cur: { x: seg.x ?? 0, y: seg.y ?? 0, scale: seg.scale ?? 1, rotation: seg.rotation ?? 0, opacity: seg.opacity ?? 1, ...liveRaw?.cur } } : liveRaw
   useEffect(() => clearLive, [p.render?.url])  // the new render has the dragged values baked in
   useEffect(() => {
     const v = video.current

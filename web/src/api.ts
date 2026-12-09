@@ -22,7 +22,7 @@ export interface SfxCue { at: number; name: string; gain_db: number }
 export type SfxRole = 'whoosh' | 'impact' | 'riser' | 'ui' | 'reward' | 'meme'
 export interface SfxItem { name: string; category: string; file: string; url: string; role?: SfxRole; lufs?: number }
 export interface BrollClip { file: string; at: number; dur: number }
-export interface Render { url: string; version: number; seconds: number; faces?: [number, number[] | null][] }
+export interface Render { url: string; version: number; seconds: number; faces?: [number, number[] | null][]; baked?: Partial<Record<'x' | 'y' | 'scale' | 'rotation' | 'opacity', number>>[] }
 export interface ChatTurn { role: 'user' | 'assistant'; text: string }
 export type NoteTrack = 'video' | 'broll' | 'captions' | 'voice' | 'music' | 'sfx' | 'cover'
 export interface Note { id: string; at: number; track: NoteTrack; text: string; status: 'open' | 'done'; reply: string; version: number | null }

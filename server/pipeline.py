@@ -537,6 +537,7 @@ def run_render(pid):
         v = max((p.get("render") or {}).get("version", 0), p.get("last_version", 0)) + 1  # unique across sequences
         p["render"] = {"url": f"/media/{pid}/out.mp4?v={v}", "version": v, "seconds": secs, "faces": faces}
         p["last_version"], p["render_progress"] = v, None
+        p.pop("render_stale", None)
         p["status"], p["error"] = "ready", None
         p["music"]["reference"] = {k: v for k, v in track.items() if k != "url"} if track and not track.get("file") else None
         p["music"]["stand_in"] = {k: stand_in[k] for k in ("slug", "title", "mood")} if stand_in else None
@@ -1265,6 +1266,8 @@ def set_export(pid, eid, **kw):
 
 def run_export(pid, e):
     d, st = pdir(pid), e["settings"]
+    if load(pid).get("render_stale"):  # clip moves were only previewed live: bake them in now
+        run_render(pid)
     p = load(pid)
     pr = render.preset(e["preset"])
     slug = slugify(p.get("name") or "reel") or "reel"
@@ -1588,7 +1591,21 @@ def edit(p, patch, label=None):
         h["undo"].append({"label": label or next(LABELS[k] for k in LABELS if before.get(k) != after.get(k)), "edl": before})
         h["redo"] = []
         save_history(p, h)
+    if need and after != before and moved_only(before, after):  # the player shows it live (css), export renders it
+        r = p.setdefault("render", {})
+        r.setdefault("baked", [{k: g.get(k, render.XFORM[k]) for k in LIVE_KEYS} for g in before["segments"]])
+        p["render_stale"] = True
+        return False
     return need and after != before  # a patch that changes nothing (a click on a clip, a field re-set) never re-renders
+
+
+LIVE_KEYS = ("x", "y", "scale", "rotation", "opacity")  # clip transform fields the player can preview as css
+
+
+def moved_only(before, after):
+    """True when the only change is clip position/scale/rotation/opacity on the same segments (no render needed to see it)."""
+    strip = lambda e: {**e, "segments": [{k: v for k, v in g.items() if k not in LIVE_KEYS} for g in e.get("segments") or []]}
+    return len(before.get("segments") or []) == len(after.get("segments") or []) and strip(before) == strip(after)
 
 
 def reset_stuck():
