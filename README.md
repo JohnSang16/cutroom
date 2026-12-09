@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/img/logo.png" width="420" alt="cutroom">
+  <img src="docs/img/cutroom-logo.png" width="420" alt="cutroom">
   <p><b>Drop in a raw talking head take. Get back a cut 9:16 reel.</b></p>
   <p>A local AI reel editor for Mac. Your video never leaves your computer.</p>
 
