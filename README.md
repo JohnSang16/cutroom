@@ -1,7 +1,8 @@
 <div align="center">
   <img src="docs/img/cutroom-logo.png" width="420" alt="cutroom">
-  <p><b>Drop in a raw talking head take. Get back a cut 9:16 reel.</b></p>
+  <p><b>Film one raw take. Get back a finished 9:16 reel.</b></p>
   <p>A local AI reel editor for Mac. Your video never leaves your computer.</p>
+  <p><a href="#quick-start">Quick start</a> is three commands.</p>
 
   ![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB)
   ![React + Vite](https://img.shields.io/badge/ui-React%20%2B%20Vite-61DAFB)
@@ -15,9 +16,9 @@
 
 ## Why cutroom
 
-Posting a reel every day means editing a reel every day. The slow part is not filming. It is cutting the retakes, the ums and the dead air, then captioning, adding sound effects and checking the structure holds attention.
+Posting a reel every day means editing a reel every day. Filming is quick. The time goes to cutting the retakes, ums and dead air, then captions, sound effects and a check that the structure holds attention.
 
-cutroom does that pass for you. You film one unedited take, drop it in, and get a finished vertical cut. Then you fix anything by typing a note to it, the way you would tell a human editor.
+cutroom does that whole pass. Drop in one unedited take and get a finished vertical cut. If something is off, type a note, the way you would tell a human editor.
 
 ## What you get
 
@@ -46,7 +47,7 @@ cutroom does that pass for you. You film one unedited take, drop it in, and get 
 You need a Mac with [uv](https://docs.astral.sh/uv/), [Node](https://nodejs.org/), [ffmpeg](https://ffmpeg.org/) and the [Claude Code CLI](https://claude.com/claude-code) installed.
 
 ```bash
-git clone git@github.com:JohnSang16/cutroom.git
+git clone https://github.com/JohnSang16/cutroom.git
 cd cutroom
 sh app/build.sh
 ```
@@ -129,7 +130,7 @@ Early and built for one creator's workflow. Not yet battle tested on many differ
 
 ## Contributing
 
-Issues and pull requests are welcome once the repo goes public. The contract in [`CONTRACT.md`](CONTRACT.md) is the best place to start.
+Issues and pull requests are welcome. The contract in [`CONTRACT.md`](CONTRACT.md) is the best place to start.
 
 ## License
 
