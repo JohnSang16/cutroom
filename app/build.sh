@@ -29,6 +29,7 @@ cd "$ROOT/server" && exec uv run python desktop.py >> "$ROOT/data/app.log" 2>&1
 EOF
 chmod +x "$APP/Contents/MacOS/cutroom"
 echo "built $APP"
-# spotlight finds apps in ~/Applications: install a copy there (the bundle is only a launcher, it runs from this repo)
-mkdir -p "$HOME/Applications" && rm -rf "$HOME/Applications/cutroom.app" && cp -R "$APP" "$HOME/Applications/"
-mdimport "$HOME/Applications/cutroom.app" 2>/dev/null || true
+# spotlight lists apps in /Applications: keep a copy there, updated in place (deleting it each build made spotlight
+# drop it). the bundle is only a launcher, it runs from this repo
+rsync -a --delete "$APP/" /Applications/cutroom.app/ && touch /Applications/cutroom.app
+mdimport /Applications/cutroom.app 2>/dev/null || true
