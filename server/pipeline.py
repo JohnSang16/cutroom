@@ -109,8 +109,8 @@ def import_settings(p, st):
     import voice
     st = st if isinstance(st, dict) else {}
     keep = {k: bool(st[k]) for k in ("cut", "hooks", "captions") if isinstance(st.get(k), bool)}
-    if st.get("mode") in ("raw", "auto"):  # raw: transcribe only, the plain take; auto edit steps run later from the Edit page
-        keep["mode"] = st["mode"]
+    # raw (default, also for a plain drop): transcribe only, the plain take; edit styles and auto steps run from the Edit page
+    keep["mode"] = st["mode"] if st.get("mode") in ("raw", "auto") else "raw"
     if isinstance(st.get("language"), str) and re.fullmatch(r"[a-z]{2,3}", st["language"]):
         keep["language"] = st["language"]
     if st.get("mood") in chat.MOODS:
@@ -419,6 +419,53 @@ def run_auto(pid, steps):
     return request_render(pid)
 
 
+DAILY_LC_MAX = 59.0  # output seconds, just under a minute
+DAILY_LC_TEXT = "day  of solving\nleetcode until i get a j*b"
+
+
+def run_daily_lc(pid):
+    """daily-lc edit style: 1080x1920 60fps, the take sped up to just under a minute and muted (one proxy file, so later
+    re-renders are cheap), fit to width, and the plain "day _ of solving" caption. Runs in a thread; status shows it."""
+    p = load(pid)
+    if p["status"] in ("processing", "rendering"):
+        raise RuntimeError("busy")
+    d = pdir(pid)
+    raw = d / (p.get("original_file") or p["source"]["file"])
+    dur = probe(raw)["duration"]
+    sp = max(1.0, dur / DAILY_LC_MAX)
+    update(pid, lambda p: p.update(status="processing", error=None, render_progress=0.0))
+
+    def work():
+        out, tmp = d / "daily_lc.mp4", d / "daily_lc.tmp.mp4"
+        try:
+            render.run_ffmpeg([render.FFMPEG, "-y", "-v", "error", "-i", str(raw), "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+                               "-map", "0:v:0", "-map", "1:a", "-vf", f"setpts=(PTS-STARTPTS)/{sp:.6f},fps=60", "-c:v", "libx264",
+                               "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(tmp)],
+                              dur / sp, lambda f: update(pid, lambda p: p.update(render_progress=round(f, 3))))
+            os.replace(tmp, out)
+            meta = probe(out)
+
+            def fn(p):
+                p.setdefault("original_file", p["source"]["file"])
+                p["source"] = {"file": out.name, **meta}
+                p.update(words=[], hook="", variants=[], approved_variant=None, sfx=[], broll=[], keywords=[], edit_style="daily-lc",
+                         segments=[{"s": 0.0, "e": round(meta["duration"], 3), "zoom": 1.0, "fit": "fit"}],
+                         sequence_settings=render.clean_seq({"w": 1080, "h": 1920, "fps": 60, "punch_ins": False}),
+                         titles=[{"at": 0.0, "dur": round(meta["duration"], 3), "text": DAILY_LC_TEXT, "style": "plain"}])
+                p["captions"]["enabled"] = False
+                p["music"]["track"] = None
+                p.pop("structure", None)
+                save_history(p, {"undo": [], "redo": []})  # ponytail: undo can't swap the source back; re-drop the take to start over
+            update(pid, fn)
+            submit(pid, "render")
+        except Exception as e:
+            traceback.print_exc()
+            tmp.unlink(missing_ok=True)
+            update(pid, lambda p: p.update(status="error", error=f"daily-lc failed: {e}", render_progress=None))
+    threading.Thread(target=work, daemon=True).start()
+    return load(pid)
+
+
 def structure_pass(p):
     """hook/body/rehook/cta sections, 25s gaps, suggestions and score. claude when it can, heuristics otherwise."""
     plan = None
@@ -618,6 +665,8 @@ def clean_titles(ts):
         for k in ("x", "y"):
             if render.num(t.get(k)):
                 x[k] = render.num(t.get(k))
+        if t.get("style") == "plain":
+            x["style"] = "plain"
         if t.get("animation") in caption_track.ANIMATIONS and t["animation"] != "none":
             x["animation"] = t["animation"]
         if t.get("behind") and not any(o.get("behind") and o["at"] < x["at"] + x["dur"] and x["at"] < o["at"] + o["dur"] for o in out):

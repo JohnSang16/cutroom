@@ -7,6 +7,7 @@ import { RenderBar, type InOut, type PatchFn, type RunFn } from './Editor'
 import { MOCK_FRAME } from './mock'
 import Hooks from './Hooks'
 import Transform from './Transform'
+import PlainTitle from './PlainTitle'
 import type { Selection } from './Editor'
 
 export type Media = Pick<HTMLVideoElement, 'currentTime' | 'paused' | 'play' | 'pause' | 'playbackRate'>
@@ -132,6 +133,9 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
           </div>
           {MOCK && title?.behind && <div className="mock-behind">{title.text}</div>}
           {MOCK && title && !title.behind && <div className="mock-title">{title.text}</div>}
+          {!preview && (p.titles ?? []).map((t, i) => t.style === 'plain' && time >= t.at && time < t.at + t.dur && (
+            <PlainTitle key={i} t={t} frame={frame} size={size} onCommit={(part) => patch({ titles: (p.titles ?? []).map((o, j) => (j === i ? { ...o, ...part } : o)) })} />
+          ))}
           {safe && <SafeZones />}
           {MOCK && p.render && p.captions.enabled && cue && (
             <div className={`cap cap-${p.captions.style}`} style={capStyle}>{p.captions.style === 'bold' ? cue.text.toUpperCase() : cue.text}</div>

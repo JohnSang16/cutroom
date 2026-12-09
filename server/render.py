@@ -130,6 +130,27 @@ def split_frame(cover: Path | None, out: Path):
     return out
 
 
+PLAIN = {"size": 70, "y": 0.80, "lh": 1.2}  # daily-lc caption: regular white text, left aligned lines, centered at 80% height
+
+
+def plain_png(text, cache_dir: Path):
+    """White Helvetica Neue regular, one line per \\n, left aligned, no box (the daily-lc caption). Cached per text and size."""
+    size = round(PLAIN["size"] * W / 1080)
+    path = cache_dir / ("p" + hashlib.md5(f"{size}|{text}".encode()).hexdigest()[:16] + ".png")
+    if path.exists():
+        return path
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    f = ImageFont.truetype(FONT, size, index=0)
+    lines_ = text.split("\n")
+    lh = round(size * PLAIN["lh"])
+    img = Image.new("RGBA", (max(2, round(max(f.getlength(ln) for ln in lines_)) + 4), lh * len(lines_)), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    for k, ln in enumerate(lines_):
+        d.text((2, k * lh), ln, font=f, fill="white")
+    img.save(path)
+    return path
+
+
 def headline_png(text, cache_dir: Path):
     """Bold white text on red highlight boxes, one box per line, max 2 lines. Cached per text."""
     path = cache_dir / ("h" + hashlib.md5(text.encode()).hexdigest()[:16] + ".png")
@@ -186,7 +207,7 @@ def title_of(t):
     """titles[] entry -> {text, a, b (output s), x, y (px nudge), anim, behind}."""
     a = num(t.get("at"))
     return {"text": str(t["text"]).strip(), "a": a, "b": a + num(t.get("dur"), 3.0), "x": num(t.get("x")), "y": num(t.get("y")),
-            "anim": t.get("animation") if t.get("animation") in caption_track.ANIMATIONS else "none", "behind": bool(t.get("behind"))}
+            "plain": t.get("style") == "plain", "anim": t.get("animation") if t.get("animation") in caption_track.ANIMATIONS else "none", "behind": bool(t.get("behind"))}
 
 
 TEXT_Y = 453  # letter animated titles: ink centered here, like the reference reel (cap height 174 px at 240 px)
@@ -500,9 +521,12 @@ def _render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path,
         fc.append(f"[{v}][{idx}:v]overlay=x=(W-w)/2:y='max(40,{HEAD_Y}-h/2)':enable='{en}'[vh{k}]")
         v, idx = f"vh{k}", idx + 1
     for k, t in enumerate(t for t in titles if not t.get("drawn")):
-        png, a, b = headline_png(t["text"], data / "cache" / "headlines"), t["a"], t["b"]
+        png, a, b = (plain_png if t["plain"] else headline_png)(t["text"], data / "cache" / "headlines"), t["a"], t["b"]
         pos = f"x=(W-w)/2+{t['x']:g}:y='max(40,{HEAD_Y}-h/2)+{t['y']:g}'"
-        if t["anim"] in caption_track.LETTER_ANIMS:  # docs/text-animations.md: plain white word, no box, centered y 453
+        if t["plain"]:
+            args += ["-i", str(png)]
+            fc.append(f"[{v}][{idx}:v]overlay=x=(W-w)/2+{t['x']:g}:y={H * PLAIN['y']:.0f}-h/2+{t['y']:g}:enable='between(t,{a:.3f},{b:.3f})'[vtt{k}]")
+        elif t["anim"] in caption_track.LETTER_ANIMS:  # docs/text-animations.md: plain white word, no box, centered y 453
             clip, band_h = letter_title(t, b - a, data / "cache" / "headlines")
             args += ["-i", str(clip)]
             fc.append(f"[{idx}:v]setpts=PTS-STARTPTS+{a:.3f}/TB[tc{k}]")

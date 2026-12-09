@@ -204,6 +204,18 @@ def auto_edit(pid: str, body: dict):
         raise HTTPException(409, str(e))
 
 
+@app.post("/api/projects/{pid}/style")
+def edit_style(pid: str, body: dict):
+    """edit styles: auto-reel (every auto edit step) or daily-lc (pipeline.run_daily_lc)"""
+    name = body.get("name")
+    if name == "auto-reel":
+        return auto_edit(pid, {"steps": ["all"]})
+    if name != "daily-lc":
+        raise HTTPException(400, "name: auto-reel or daily-lc")
+    get(pid)
+    return call(pl.run_daily_lc, pid)
+
+
 @app.post("/api/projects/{pid}/render")
 def rerender(pid: str):
     get(pid)

@@ -977,3 +977,10 @@ button.aclip { text-align: left; }
 .media-row .media-th { width: 44px; height: 28px; flex: none; border-radius: 4px; overflow: hidden; background: var(--raised); display: grid; place-items: center; color: var(--t2); }
 .media-row .media-th img, .media-row .media-th video { width: 100%; height: 100%; object-fit: cover; }
 .media-row.is-on { background: var(--raised2); }
+
+/* daily-lc caption handle (PlainTitle.tsx): transparent over the baked text, shown while dragging or editing */
+.plain-title { position: absolute; transform: translate(-50%, -50%); white-space: pre; font-family: 'Helvetica Neue', Helvetica, sans-serif;
+  font-weight: 400; line-height: 1.2; color: transparent; cursor: move; outline: 1px dashed transparent; z-index: 3; }
+.plain-title:hover { outline-color: rgba(255, 255, 255, .5); }
+.plain-title.live { color: #fff; background: #000; outline-color: #6ea8ff; }
+.plain-title textarea { font: inherit; line-height: inherit; color: #fff; background: #000; border: 0; outline: 0; resize: none; padding: 0; overflow: hidden; white-space: pre; }

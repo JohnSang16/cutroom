@@ -11,7 +11,7 @@ export interface Segment { s: number; e: number; zoom: number; layout?: 'full' |
 export const EFFECTS = ['blur', 'vignette', 'sharpen', 'bw', 'warm', 'cool', 'film'] as const
 export type Effect = typeof EFFECTS[number]
 export type CaptionAnim = 'none' | 'pop' | 'bounce' | 'fade' | 'karaoke' | 'typewriter' | 'squeeze' | 'stretch' | 'flicker' | 'rise' | 'blur'
-export interface Title { at: number; dur: number; text: string; behind?: boolean; x?: number; y?: number; animation?: CaptionAnim }
+export interface Title { at: number; dur: number; text: string; behind?: boolean; style?: 'plain'; x?: number; y?: number; animation?: CaptionAnim }
 export interface Captions { enabled: boolean; max_words: number; style: string; position: number; active_word?: boolean; highlight?: string; animation?: CaptionAnim; drop_fillers?: boolean }
 export type CleanVoice = 'off' | 'light' | 'normal' | 'strong'
 export interface Audio { clean_voice: CleanVoice }
@@ -170,6 +170,7 @@ export const api = {
   styles: () => req<StyleSheet[]>('GET', '/api/styles'),
   music: () => req<Track[]>('GET', '/api/music'),
   addMusic: (url: string) => req<Track>('POST', '/api/music', { url }),
+  style: (id: string, name: 'auto-reel' | 'daily-lc') => req<Project>('POST', `/api/projects/${id}/style`, { name }),
   auto: (id: string, steps: AutoStep[]) => req<Project>('POST', `/api/projects/${id}/auto`, { steps }),
   peaks: (slug: string) => req<{ peaks: number[]; duration: number }>('GET', `/api/music/${slug}/peaks`),
   attachMusic: (file: File, title: string) => {

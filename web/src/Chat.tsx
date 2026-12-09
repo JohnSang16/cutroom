@@ -27,6 +27,10 @@ function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
       </button>
       {open && (
         <div className="autoedit-b">
+          <span className="meta-s">Edit styles</span>
+          <button className="chip" disabled={busy} title="Cut, captions, music, punch ins, headlines and sound effects" onClick={() => run(() => api.style(p.id, 'auto-reel'))}>auto-reel</button>
+          <button className="chip" disabled={busy} title="1080x1920 60fps, sped up to under a minute, muted, day _ of solving caption" onClick={() => run(() => api.style(p.id, 'daily-lc'))}>daily-lc</button>
+          <span className="meta-s">Steps</span>
           {AUTO.map(([k, label]) => <button key={k} className="chip" disabled={busy} onClick={() => go([k])}>{label}</button>)}
           {p.edit_type && <button className="chip" disabled={busy} onClick={() => go(['edit_type'])}>Apply {p.edit_type.type}</button>}
           <button className="pill primary sm" disabled={busy} onClick={() => go(['all'])}>Do everything</button>
