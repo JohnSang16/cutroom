@@ -1024,3 +1024,9 @@ button.aclip { text-align: left; }
 .pt-h { position: absolute; width: 9px; height: 9px; background: #fff; border: 1px solid #6ea8ff; border-radius: 2px; }
 .pt-nw { left: -5px; top: -5px; cursor: nwse-resize; } .pt-se { right: -5px; bottom: -5px; cursor: nwse-resize; }
 .pt-ne { right: -5px; top: -5px; cursor: nesw-resize; } .pt-sw { left: -5px; bottom: -5px; cursor: nesw-resize; }
+
+/* rotate handles (Transform.tsx, PlainTitle.tsx): a dot above the top center on a short stem */
+.xf-rot, .pt-rot { position: absolute; left: 50%; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px var(--acc, #6ea8ff); pointer-events: auto; touch-action: none; cursor: grab; }
+.xf-rot { top: -34px; } .pt-rot { top: -26px; }
+.xf-rot::after, .pt-rot::after { content: ""; position: absolute; left: 5px; top: 12px; width: 1px; background: var(--acc, #6ea8ff); }
+.xf-rot::after { height: 22px; } .pt-rot::after { height: 14px; }

@@ -15,24 +15,28 @@ export default function Transform({ g, i, frame, onCommit, size: [W, H] }: {
 }) {
   const live = useLive()
   const [locked, setLocked] = useState(false)
-  const drag = useRef<{ mode: 'move' | 'scale'; x0: number; y0: number; v: Record<string, number>; cx: number; cy: number; d0: number } | null>(null)
+  const drag = useRef<{ mode: 'move' | 'scale' | 'rotate'; x0: number; y0: number; v: Record<string, number>; cx: number; cy: number; d0: number } | null>(null)
   const val = (k: LiveKey) => (live?.i === i ? live.cur[k] : undefined) ?? (g[k] as number | undefined) ?? DEF[k]!
   const x = val('x'), y = val('y'), scale = val('scale'), rot = val('rotation')
 
-  const start = (mode: 'move' | 'scale') => (e: React.PointerEvent) => {
+  const start = (mode: 'move' | 'scale' | 'rotate') => (e: React.PointerEvent) => {
     e.stopPropagation()
     if (locked || e.button) return
     e.currentTarget.setPointerCapture(e.pointerId)
     const r = frame.current!.getBoundingClientRect()
     const cx = r.left + r.width / 2 + (x / W) * r.width, cy = r.top + r.height / 2 + (y / H) * r.height
-    drag.current = { mode, x0: e.clientX, y0: e.clientY, v: { x, y, scale, k: W / r.width }, cx, cy, d0: Math.hypot(e.clientX - cx, e.clientY - cy) || 1 }
+    drag.current = { mode, x0: e.clientX, y0: e.clientY, v: { x, y, scale, rot, k: W / r.width, a0: Math.atan2(e.clientY - cy, e.clientX - cx) }, cx, cy, d0: Math.hypot(e.clientX - cx, e.clientY - cy) || 1 }
   }
   const move = (e: React.PointerEvent) => {
     const d = drag.current
     if (!d || !e.buttons) return
     if (!d.v.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 6) return  // a click with a wiggle is not a drag
     d.v.moved = 1
-    if (d.mode === 'move') {
+    if (d.mode === 'rotate') {  // shift snaps to 15 degrees
+      let r = d.v.rot + ((Math.atan2(e.clientY - d.cy, e.clientX - d.cx) - d.v.a0) * 180) / Math.PI
+      r = ((r + 540) % 360) - 180
+      setLive(i, 'rotation', g.rotation ?? 0, Math.round(e.shiftKey ? Math.round(r / 15) * 15 : r * 10) / (e.shiftKey ? 1 : 10))
+    } else if (d.mode === 'move') {
       setLive(i, 'x', (g.x ?? 0), Math.round(d.v.x + (e.clientX - d.x0) * d.v.k))
       setLive(i, 'y', (g.y ?? 0), Math.round(d.v.y + (e.clientY - d.y0) * d.v.k))
     } else {
@@ -44,7 +48,7 @@ export default function Transform({ g, i, frame, onCommit, size: [W, H] }: {
     const d = drag.current
     drag.current = null
     if (!d) return
-    const part: Partial<Segment> = d.mode === 'move' ? { x: val('x'), y: val('y') } : { scale: val('scale') }
+    const part: Partial<Segment> = d.mode === 'move' ? { x: val('x'), y: val('y') } : d.mode === 'rotate' ? { rotation: val('rotation') } : { scale: val('scale') }
     if (Object.entries(part).some(([k, v]) => v !== ((g[k as LiveKey] as number | undefined) ?? DEF[k as LiveKey]))) onCommit(part)
   }
 
@@ -55,6 +59,7 @@ export default function Transform({ g, i, frame, onCommit, size: [W, H] }: {
       {!locked && HANDLES.map((h) => (
         <i key={h} className={`xf-h xf-${h}`} onPointerDown={start('scale')} onPointerMove={move} onPointerUp={end} aria-hidden />
       ))}
+      {!locked && <i className="xf-rot" title="Drag to rotate (shift: 15° steps)" onPointerDown={start('rotate')} onPointerMove={move} onPointerUp={end} aria-hidden />}
       {!locked && (
         <button className="xf-move" aria-label="Move clip" title="Drag to move" onPointerDown={start('move')} onPointerMove={move} onPointerUp={end}>
           <Move size={14} strokeWidth={1.5} />

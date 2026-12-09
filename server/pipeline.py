@@ -680,6 +680,8 @@ def clean_titles(ts):
             x["style"] = "plain"
             if render.num(t.get("scale"), 1.0) != 1.0:  # corner handle resize
                 x["scale"] = round(min(4.0, max(0.3, render.num(t.get("scale"), 1.0))), 3)
+            if render.num(t.get("rotation")) % 360:  # top handle tilt, degrees
+                x["rotation"] = round(((render.num(t.get("rotation")) + 180) % 360) - 180, 1)
         if t.get("animation") in caption_track.ANIMATIONS and t["animation"] != "none":
             x["animation"] = t["animation"]
         if t.get("behind") and not any(o.get("behind") and o["at"] < x["at"] + x["dur"] and x["at"] < o["at"] + o["dur"] for o in out):

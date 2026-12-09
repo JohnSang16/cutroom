@@ -23,6 +23,10 @@ export default function PlainTitle({ t, frame, size: [W, H], onCommit, show }: {
   const [on, setOn] = useState(false)  // selected: corner handles show
   const [sc, setSc] = useState<number | null>(null)  // scale while a corner is dragged
   useEffect(() => setSc(null), [t.scale])
+  const [rot, setRot] = useState<number | null>(null)  // rotation while the top handle is dragged
+  useEffect(() => setRot(null), [t.rotation])
+  const angle = rot ?? t.rotation ?? 0
+  const rd = useRef<{ cx: number; cy: number; a0: number; r0: number } | null>(null)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {  // click anywhere else deselects
     if (!on) return
@@ -34,11 +38,11 @@ export default function PlainTitle({ t, frame, size: [W, H], onCommit, show }: {
   const rs = useRef<{ cx: number; cy: number; d0: number; s0: number } | null>(null)
   const x = pos?.x ?? t.x ?? 0, y = pos?.y ?? t.y ?? 0
   const style = {
-    left: `${50 + (x / W) * 100}%`, top: `${Y * 100 + (y / H) * 100}%`, fontSize: (SIZE * W / 1080) * scale * fw / W,
+    left: `${50 + (x / W) * 100}%`, top: `${Y * 100 + (y / H) * 100}%`, fontSize: (SIZE * W / 1080) * scale * fw / W, transform: `translate(-50%, -50%) rotate(${angle}deg)`,
   }
   const done = (text: string) => { setEdit(false); if (text.trim() && text !== t.text) onCommit({ text }) }
   return (
-    <div ref={box} className={`plain-title ${pos || edit || sc ? 'live' : ''} ${show ? 'show' : ''} ${on ? 'on' : ''}`} style={style} title="Drag to move, drag a corner to resize, double click to edit"
+    <div ref={box} className={`plain-title ${pos || edit || sc || rot != null ? 'live' : ''} ${show ? 'show' : ''} ${on ? 'on' : ''}`} style={style} title="Drag to move, drag a corner to resize, double click to edit"
       onClick={(e) => { e.stopPropagation(); setOn(true) }}
       onDoubleClick={(e) => { e.stopPropagation(); setEdit(true) }}
       onPointerDown={(e) => {
@@ -57,6 +61,22 @@ export default function PlainTitle({ t, frame, size: [W, H], onCommit, show }: {
           onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') setEdit(false); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); done(e.currentTarget.value) } }}
           onBlur={(e) => done(e.currentTarget.value)} />
       ) : t.text}
+      {on && !edit && (
+        <i className="pt-rot" title="Drag to rotate (shift: 15° steps)"
+          onPointerDown={(e) => {
+            e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId)
+            const r = box.current!.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2
+            rd.current = { cx, cy, a0: Math.atan2(e.clientY - cy, e.clientX - cx), r0: angle }
+          }}
+          onPointerMove={(e) => {
+            const d = rd.current
+            if (!d || !e.buttons) return
+            let r = d.r0 + ((Math.atan2(e.clientY - d.cy, e.clientX - d.cx) - d.a0) * 180) / Math.PI
+            r = ((r + 540) % 360) - 180
+            setRot(e.shiftKey ? Math.round(r / 15) * 15 : Math.round(r * 10) / 10)
+          }}
+          onPointerUp={(e) => { e.stopPropagation(); rd.current = null; if (rot != null && rot !== (t.rotation ?? 0)) onCommit({ rotation: rot }) }} />
+      )}
       {on && !edit && (['nw', 'ne', 'sw', 'se'] as const).map((c) => (
         <i key={c} className={`pt-h pt-${c}`}
           onPointerDown={(e) => {

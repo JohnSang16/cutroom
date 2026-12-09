@@ -133,10 +133,10 @@ def split_frame(cover: Path | None, out: Path):
 PLAIN = {"size": 64, "y": 0.80, "lh": 1.2, "font": "/System/Library/Fonts/LucidaGrande.ttc"}  # daily-lc caption: Lucida Grande regular (premiere default), left aligned lines, centered at 80% height
 
 
-def plain_png(text, cache_dir: Path, scale=1.0):
+def plain_png(text, cache_dir: Path, scale=1.0, rotation=0.0):
     """White Lucida Grande regular, one line per \\n, left aligned, no box (the daily-lc caption). Cached per text and size."""
     size = round(PLAIN["size"] * W / 1080 * scale)
-    path = cache_dir / ("p" + hashlib.md5(f"{size}|{text}".encode()).hexdigest()[:16] + ".png")
+    path = cache_dir / ("p" + hashlib.md5(f"{size}|{rotation:g}|{text}".encode()).hexdigest()[:16] + ".png")
     if path.exists():
         return path
     cache_dir.mkdir(parents=True, exist_ok=True)
@@ -147,6 +147,8 @@ def plain_png(text, cache_dir: Path, scale=1.0):
     d = ImageDraw.Draw(img)
     for k, ln in enumerate(lines_):
         d.text((2, k * lh), ln, font=f, fill="white")
+    if rotation:  # clockwise like css rotate; expand keeps the center, which is where the overlay centers it
+        img = img.rotate(-rotation, resample=Image.BICUBIC, expand=True)
     img.save(path)
     return path
 
@@ -207,7 +209,7 @@ def title_of(t):
     """titles[] entry -> {text, a, b (output s), x, y (px nudge), anim, behind}."""
     a = num(t.get("at"))
     return {"text": str(t["text"]).strip(), "a": a, "b": a + num(t.get("dur"), 3.0), "x": num(t.get("x")), "y": num(t.get("y")),
-            "plain": t.get("style") == "plain", "scale": num(t.get("scale"), 1.0), "anim": t.get("animation") if t.get("animation") in caption_track.ANIMATIONS else "none", "behind": bool(t.get("behind"))}
+            "plain": t.get("style") == "plain", "scale": num(t.get("scale"), 1.0), "rotation": num(t.get("rotation")), "anim": t.get("animation") if t.get("animation") in caption_track.ANIMATIONS else "none", "behind": bool(t.get("behind"))}
 
 
 TEXT_Y = 453  # letter animated titles: ink centered here, like the reference reel (cap height 174 px at 240 px)
@@ -546,7 +548,7 @@ def _render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path,
         fc.append(f"[{v}][{idx}:v]overlay=x=(W-w)/2:y='max(40,{HEAD_Y}-h/2)':enable='{en}'[vh{k}]")
         v, idx = f"vh{k}", idx + 1
     for k, t in enumerate(t for t in titles if not t.get("drawn")):
-        png = plain_png(t["text"], data / "cache" / "headlines", t["scale"]) if t["plain"] else headline_png(t["text"], data / "cache" / "headlines")
+        png = plain_png(t["text"], data / "cache" / "headlines", t["scale"], t["rotation"]) if t["plain"] else headline_png(t["text"], data / "cache" / "headlines")
         a, b = t["a"], t["b"]
         pos = f"x=(W-w)/2+{t['x']:g}:y='max(40,{HEAD_Y}-h/2)+{t['y']:g}'"
         if t["plain"]:
