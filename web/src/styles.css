@@ -1030,3 +1030,12 @@ button.aclip { text-align: left; }
 .xf-rot { top: -34px; } .pt-rot { top: -26px; }
 .xf-rot::after, .pt-rot::after { content: ""; position: absolute; left: 5px; top: 12px; width: 1px; background: var(--acc, #6ea8ff); }
 .xf-rot::after { height: 22px; } .pt-rot::after { height: 14px; }
+/* clip edge trim handles (Timeline.tsx): capcut style white grips on hover */
+.vclip .trim { position: absolute; top: 0; bottom: 0; width: 7px; cursor: ew-resize; z-index: 2; touch-action: none; }
+.vclip .trim.l { left: 0; border-radius: 4px 0 0 4px; } .vclip .trim.r { right: 0; border-radius: 0 4px 4px 0; }
+.vclip:hover .trim, .vclip.sel .trim, .vclip.trimming .trim { background: rgba(255, 255, 255, .85); }
+.vclip .trim::after { content: ""; position: absolute; left: 3px; top: 35%; bottom: 35%; width: 1px; background: #333; }
+
+/* capcut style snap guides over the monitor (Transform.tsx, PlainTitle.tsx) */
+.snap-guide { position: absolute; z-index: 4; pointer-events: none; background: #ff4fa3; }
+.snap-guide.v { left: 50%; top: 0; bottom: 0; width: 1px; } .snap-guide.h { top: 50%; left: 0; right: 0; height: 1px; }
