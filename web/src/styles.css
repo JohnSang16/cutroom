@@ -1019,3 +1019,8 @@ button.aclip { text-align: left; }
 .titlebar .title > * { max-width: 100%; }
 .titlebar .name-field, .titlebar .title-st { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .titlebar .tb-right { flex: none; }
+
+.plain-title.on { outline: 1px solid #6ea8ff; }
+.pt-h { position: absolute; width: 9px; height: 9px; background: #fff; border: 1px solid #6ea8ff; border-radius: 2px; }
+.pt-nw { left: -5px; top: -5px; cursor: nwse-resize; } .pt-se { right: -5px; bottom: -5px; cursor: nwse-resize; }
+.pt-ne { right: -5px; top: -5px; cursor: nesw-resize; } .pt-sw { left: -5px; bottom: -5px; cursor: nesw-resize; }

@@ -20,14 +20,26 @@ export default function PlainTitle({ t, frame, size: [W, H], onCommit, show }: {
     return () => ro.disconnect()
   }, [frame])
   useEffect(() => setPos(null), [t.x, t.y])
+  const [on, setOn] = useState(false)  // selected: corner handles show
+  const [sc, setSc] = useState<number | null>(null)  // scale while a corner is dragged
+  useEffect(() => setSc(null), [t.scale])
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {  // click anywhere else deselects
+    if (!on) return
+    const off = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOn(false) }
+    addEventListener('pointerdown', off, true)
+    return () => removeEventListener('pointerdown', off, true)
+  }, [on])
+  const scale = sc ?? t.scale ?? 1
+  const rs = useRef<{ cx: number; cy: number; d0: number; s0: number } | null>(null)
   const x = pos?.x ?? t.x ?? 0, y = pos?.y ?? t.y ?? 0
   const style = {
-    left: `${50 + (x / W) * 100}%`, top: `${Y * 100 + (y / H) * 100}%`, fontSize: (SIZE * W / 1080) * fw / W,
+    left: `${50 + (x / W) * 100}%`, top: `${Y * 100 + (y / H) * 100}%`, fontSize: (SIZE * W / 1080) * scale * fw / W,
   }
   const done = (text: string) => { setEdit(false); if (text.trim() && text !== t.text) onCommit({ text }) }
   return (
-    <div className={`plain-title ${pos || edit ? 'live' : ''} ${show ? 'show' : ''}`} style={style} title="Drag to move, double click to edit"
-      onClick={(e) => e.stopPropagation()}
+    <div ref={box} className={`plain-title ${pos || edit || sc ? 'live' : ''} ${show ? 'show' : ''} ${on ? 'on' : ''}`} style={style} title="Drag to move, drag a corner to resize, double click to edit"
+      onClick={(e) => { e.stopPropagation(); setOn(true) }}
       onDoubleClick={(e) => { e.stopPropagation(); setEdit(true) }}
       onPointerDown={(e) => {
         if (edit || e.button) return
@@ -45,6 +57,16 @@ export default function PlainTitle({ t, frame, size: [W, H], onCommit, show }: {
           onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') setEdit(false); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); done(e.currentTarget.value) } }}
           onBlur={(e) => done(e.currentTarget.value)} />
       ) : t.text}
+      {on && !edit && (['nw', 'ne', 'sw', 'se'] as const).map((c) => (
+        <i key={c} className={`pt-h pt-${c}`}
+          onPointerDown={(e) => {
+            e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId)
+            const r = box.current!.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2
+            rs.current = { cx, cy, d0: Math.hypot(e.clientX - cx, e.clientY - cy) || 1, s0: scale }
+          }}
+          onPointerMove={(e) => { const d = rs.current; if (d && e.buttons) setSc(Math.min(4, Math.max(0.3, +(d.s0 * Math.hypot(e.clientX - d.cx, e.clientY - d.cy) / d.d0).toFixed(3)))) }}
+          onPointerUp={(e) => { e.stopPropagation(); rs.current = null; if (sc != null && sc !== (t.scale ?? 1)) onCommit({ scale: sc }) }} />
+      ))}
     </div>
   )
 }
