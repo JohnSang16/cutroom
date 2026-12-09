@@ -1039,3 +1039,4 @@ button.aclip { text-align: left; }
 /* capcut style snap guides over the monitor (Transform.tsx, PlainTitle.tsx) */
 .snap-guide { position: absolute; z-index: 4; pointer-events: none; background: #ff4fa3; }
 .snap-guide.v { left: 50%; top: 0; bottom: 0; width: 1px; } .snap-guide.h { top: 50%; left: 0; right: 0; height: 1px; }
+.still { position: absolute; inset: 0; pointer-events: none; }  /* export preview caption: display only */

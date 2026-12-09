@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import { AudioLines, ChevronDown, Copy, Download, FolderOpen, Pause, Play, StepBack, StepForward, Trash2, X } from 'lucide-react'
 import { api, captionsUrl, coverUrl, MOCK, toast, type ExportPreset, type ExportRecord, type Fit, type Quality } from './api'
-import { cap, fmtBytes, fmtTC, seqName, seqSettings } from './edl'
+import { cap, directSrc, directStyle, fmtBytes, fmtTC, isDirect, seqName, seqSettings } from './edl'
+import PlainTitle from './PlainTitle'
 import type { InOut, PanelProps } from './Editor'
 import type { Media } from './Player'
 import { Scrub } from './Player'
@@ -45,8 +46,6 @@ export default function ExportPage(props: Props) {
   const [vtt, setVtt] = useState(false)
   const vid = useRef<HTMLVideoElement>(null)
   useEffect(() => { api.presets().then(setPresets, (e) => { toast(e.message); setPresets([]) }) }, [])
-  // edits only previewed live in Edit (moves, tilts, caption): render them now so this preview and the export match
-  useEffect(() => { if (p.render_stale && p.status === 'ready') run(() => api.render(p.id)) }, [p.render_stale, p.status])
   useEffect(() => { if (!MOCK && vid.current) media.current = vid.current }, [media])
 
   const r = p.render
@@ -55,6 +54,12 @@ export default function ExportPage(props: Props) {
   const span = rs ? rs.e - rs.s : length
   const byKey = (k: string) => presets?.find((x) => x.key === k)
   const mp = byKey(mainKey)
+  // simple takes preview live like Edit (premiere style), the render happens on Export. Anything else plays the render:
+  // edits only previewed live in Edit get rendered now so it matches
+  const frameRef = useRef<HTMLDivElement>(null)
+  const ssq = seqSettings(p)
+  const livePrev = !MOCK && isDirect(p) && (!mp?.w || !mp.h || mp.w * ssq.h === mp.h * ssq.w)
+  useEffect(() => { if (!livePrev && p.render_stale && p.status === 'ready') run(() => api.render(p.id)) }, [livePrev, p.render_stale, p.status])
   const keys = [...new Set([...(main ? [mainKey] : []), ...extra])]
   const chosen = keys.map(byKey).filter(Boolean) as ExportPreset[]
   const canFit = chosen.some((x) => x.fit)
@@ -148,10 +153,14 @@ export default function ExportPage(props: Props) {
       <section className="panel exp-prev" aria-label="Preview">
         <div className="ptabs"><button className="on">Preview</button></div>
         <div className="exp-stage">
-          <div className={`exp-frame ${mp?.w && mp.h && mp.w > mp.h ? 'wide' : ''}`} style={{ aspectRatio: mp?.w && mp.h ? `${mp.w} / ${mp.h}` : '9 / 16' }}>
+          <div ref={frameRef} className={`exp-frame ${mp?.w && mp.h && mp.w > mp.h ? 'wide' : ''}`} style={{ aspectRatio: mp?.w && mp.h ? `${mp.w} / ${mp.h}` : '9 / 16' }}>
             {MOCK && blurFill && <img src={MOCK_FRAME} alt="" className="bgblur" />}
             {MOCK ? <img src={MOCK_FRAME} alt="" style={{ objectFit: blurFill ? 'contain' : 'cover' }} />
-              : <video ref={vid} src={r.url} playsInline preload="auto" style={{ objectFit: blurFill ? 'contain' : 'cover' }} />}
+              : <video ref={vid} src={livePrev ? directSrc(p) : r.url} playsInline preload="auto" muted={livePrev && !!p.hidden?.includes('a1')}
+                style={livePrev ? directStyle(p) : { objectFit: blurFill ? 'contain' : 'cover' }} />}
+            {livePrev && !p.hidden?.includes('v2') && (p.titles ?? []).map((t, i) => time >= t.at && time < t.at + t.dur && (
+              <div key={i} className="still"><PlainTitle t={t} frame={frameRef} size={[ssq.w, ssq.h]} show onCommit={() => {}} /></div>
+            ))}
           </div>
         </div>
         <div className="mon-bar"><span className="tc tc-now">{fmtTC(time)}</span><span style={{ flex: 1 }} /><span className="tc tc-total">{fmtTC(span)}</span></div>
