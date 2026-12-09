@@ -196,8 +196,15 @@ def auto_edit(pid: str, body: dict):
     steps = body.get("steps") if isinstance(body.get("steps"), list) else []
     if not steps or not set(steps) <= {*pl.AUTO_STEPS, "all"}:
         raise HTTPException(400, f"steps: any of {', '.join(pl.AUTO_STEPS)} or all")
-    if get(pid).get("status") in ("processing", "rendering"):
+    p = get(pid)
+    if p.get("status") in ("processing", "rendering"):
         raise HTTPException(409, "wait for the current edit to finish")
+    if not p.get("transcribed") and not p.get("words"):  # raw drop: transcribe and run the full auto edit
+        if p.get("original_file"):
+            raise HTTPException(409, "daily-lc already applied, drop the take again for auto edits")
+        pl.update(pid, lambda p: p.setdefault("import_settings", {}).update(mode="auto"))
+        pl.submit(pid, "full")
+        return get(pid)
     try:
         return pl.run_auto(pid, steps)
     except RuntimeError as e:
@@ -532,7 +539,7 @@ app.mount("/media/study", StaticFiles(directory=study.STUDY), name="study")
 app.mount("/media/sfx", StaticFiles(directory=pl.SFX), name="sfx")
 app.mount("/media/music", StaticFiles(directory=pl.MUSIC), name="music")
 app.mount("/media/broll", StaticFiles(directory=pl.BROLL), name="broll")
-app.mount("/media", StaticFiles(directory=pl.PROJECTS), name="media")
+app.mount("/media", StaticFiles(directory=pl.PROJECTS, follow_symlink=True), name="media")  # raw drops: out.mp4 links to the take
 
 
 @app.get("/{path:path}", include_in_schema=False)

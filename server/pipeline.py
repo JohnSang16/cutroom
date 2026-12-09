@@ -266,16 +266,16 @@ def run_full(pid):
     d = pdir(pid)
     src = d / p["source"]["file"]
     meta = probe(src)
+    opts = p.get("import_settings") or {}
+    if opts.get("mode") == "raw":  # instant drop: no transcribe, no render, the player plays the file as is
+        return run_raw(pid, meta)
     set_step(pid, "listen", source={"file": src.name, **meta})
 
-    opts = p.get("import_settings") or {}
     words = transcribe(src, opts.get("language"))
     for k, w in enumerate(words):
         w["i"] = k
     (d / "words.json").write_text(json.dumps(words))
-    p = set_step(pid, "takes")
-    if opts.get("mode") == "raw":
-        return run_raw(pid, words, meta)
+    p = set_step(pid, "takes", transcribed=True)
 
     cuts.mark_cuts(words)
     no_speech = sum(w["e"] - w["s"] for w in words) < 0.02 * meta["duration"]  # screen recording without a mic, etc.
@@ -330,22 +330,27 @@ def run_full(pid):
     run_render(pid)
 
 
-def run_raw(pid, words, meta):
-    """Raw import: every word kept, one full segment at 100%, no captions, music, sfx, b-roll, headlines or hook
-    variants. The edit type is detected (heuristic) but not applied. Renders the plain take."""
-    for w in words:
-        w["kept"], w["reason"] = True, None
-    seg = [{"s": 0.0, "e": round(meta["duration"], 3), "zoom": 1.0}]
+def run_raw(pid, meta):
+    """Raw drop: nothing transcribed or rendered. out.mp4 links to the source so the player and exports work right away;
+    words come later when an edit style that needs them (auto-reel, auto steps) runs the full pipeline."""
+    d = pdir(pid)
+    p = load(pid)
+    out = d / "out.mp4"
+    out.unlink(missing_ok=True)
+    out.symlink_to((d / p["source"]["file"]).resolve())
 
     def fn(p):
-        p.update(words=words, segments=seg, hook="", variants=[], approved_variant=None, sfx=[], broll=[], titles=[], keywords=[])
+        p.update(source={"file": p["source"]["file"], **meta}, words=[], hook="", variants=[], approved_variant=None, sfx=[],
+                 broll=[], titles=[], keywords=[], segments=[{"s": 0.0, "e": round(meta["duration"], 3), "zoom": 1.0}])
         p["captions"]["enabled"] = False
         p["music"]["track"] = None
-        p["edit_type"] = edit_types.detect(p)
-        p["cover"] = {"title": p["cover"].get("title") or "", "at": min(1.2, max(meta["duration"] - 0.1, 0))}
         p.pop("structure", None)
+        v = p.get("last_version", 0) + 1
+        p["render"] = {"url": f"/media/{pid}/out.mp4?v={v}", "version": v, "seconds": 0, "faces": None}
+        p.update(last_version=v, status="ready", error=None, render_progress=None)
+        for s in p["steps"]:
+            s["state"] = "done"
     update(pid, fn)
-    run_render(pid)
 
 
 AUTO_STEPS = ("cut", "broll", "captions", "music", "punch", "headlines", "sfx", "edit_type")
