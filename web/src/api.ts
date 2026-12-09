@@ -78,6 +78,8 @@ export interface Project {
   sequence_settings?: SeqSettings | null
   hidden?: string[]
   render_stale?: boolean
+  edit_style?: 'daily-lc'
+  lc?: { date: string; problem: string | null }
   can_undo?: boolean
   can_redo?: boolean
   undo_label?: string | null
@@ -172,6 +174,7 @@ export const api = {
   styles: () => req<StyleSheet[]>('GET', '/api/styles'),
   music: () => req<Track[]>('GET', '/api/music'),
   addMusic: (url: string) => req<Track>('POST', '/api/music', { url }),
+  lcMeta: (id: string) => req<Project>('POST', `/api/projects/${id}/lc-meta`),
   style: (id: string, name: 'auto-reel' | 'daily-lc') => req<Project>('POST', `/api/projects/${id}/style`, { name }),
   auto: (id: string, steps: AutoStep[]) => req<Project>('POST', `/api/projects/${id}/auto`, { steps }),
   peaks: (slug: string) => req<{ peaks: number[]; duration: number }>('GET', `/api/music/${slug}/peaks`),

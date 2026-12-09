@@ -224,6 +224,18 @@ def edit_style(pid: str, body: dict):
     return call(pl.run_daily_lc, pid)
 
 
+@app.post("/api/projects/{pid}/lc-meta")
+def lc_meta_(pid: str):
+    """daily-lc post caption facts (recording date, LeetCode problem via OCR of the original take), read once and kept"""
+    p = get(pid)
+    if not p.get("lc"):
+        import lc_meta
+        src = pl.pdir(pid) / (p.get("original_file") or p["source"]["file"])
+        m = lc_meta.meta(src, pl.probe(src)["duration"], p.get("name", ""))
+        p = pl.update(pid, lambda q: q.update(lc=m))
+    return p
+
+
 @app.post("/api/projects/{pid}/render")
 def rerender(pid: str):
     get(pid)

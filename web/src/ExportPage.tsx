@@ -66,7 +66,13 @@ export default function ExportPage(props: Props) {
   const est = chosen.reduce((a, x) => a + (x.est_mbps * 1e6) / 8 * span * (x.codec === 'prores' || x.codec === 'aac' ? 1 : QF[quality]), 0)
   const live = (p.exports ?? []).filter((e) => e.status === 'queued' || e.status === 'running').length
   const toggleExtra = (k: string) => setExtra((xs) => (xs.includes(k) ? xs.filter((x) => x !== k) : [...xs, k]))
-  const caption = p.hook || p.cover.title
+  // daily-lc: "day N of solving leetcode until i get a job", blank line, recording date, problem name (read off the video)
+  const daily = p.edit_style === 'daily-lc'
+  const dayN = (p.titles ?? []).map((t) => /day\s+(\d+)/i.exec(t.text)?.[1]).find(Boolean)
+  useEffect(() => { if (daily && !p.lc && !MOCK) run(() => api.lcMeta(p.id)) }, [daily, p.id])
+  const caption = daily
+    ? [`day ${dayN ?? '_'} of solving leetcode until i get a job`, '', p.lc?.date ?? '', p.lc?.problem ?? ''].join('\n').trimEnd()
+    : p.hook || p.cover.title
   const files = useMemo(() => ({ srt: captionsUrl(p, 'srt'), vtt: captionsUrl(p, 'vtt') }), [p.id, p.words, p.captions.max_words])
 
   const start = async () => {
@@ -150,7 +156,7 @@ export default function ExportPage(props: Props) {
             <label className="check"><input type="checkbox" checked={vtt} onChange={(e) => setVtt(e.target.checked)} />Also save a VTT captions file</label>
           </Grp>
           <Grp name="Post">
-            <div className="copy-box">{caption}</div>
+            <div className="copy-box" style={{ whiteSpace: 'pre-line' }}>{caption}{daily && !p.lc && <span className="meta-s">{'\n'}Reading the date and problem from your recording…</span>}</div>
             <div className="btn-row">
               <button className="pill outline sm" onClick={() => navigator.clipboard.writeText(caption).then(() => toast('Caption copied'), () => toast('Couldn’t copy'))}><Copy size={12} strokeWidth={1.5} />Copy caption</button>
               <a className="pill outline sm" href={coverUrl(p)} download={`${slug}-cover.jpg`}>Cover JPG</a>
