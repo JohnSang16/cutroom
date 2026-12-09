@@ -136,7 +136,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
         <Menu size={13} strokeWidth={1.5} className="muted" />
       </div>
       <Hooks p={p} patch={patch} preview={preview} setPreview={(u) => { setPreview(u); if (u) setTimeout(() => { resume.current = 0; video.current?.play()?.catch(() => {}) }, 50) }} />
-      <div ref={stage} className={`stage ${fs ? 'fs' : ''} ${fit > 1 ? 'zoomed' : ''}`} onDoubleClick={(e) => e.currentTarget === document.fullscreenElement && document.exitFullscreen()}>
+      <div ref={stage} className={`stage ${fs ? 'fs' : ''} ${fit > 1 ? 'zoomed' : ''}`} onClick={(e) => e.target === e.currentTarget && sel && select(null)} onDoubleClick={(e) => e.currentTarget === document.fullscreenElement && document.exitFullscreen()}>
         <div ref={frame} className={`frame ${busy || p.status === 'error' ? 'is-dim' : ''}`} style={{ ['--fit' as string]: fit, aspectRatio: `${ss.w} / ${ss.h}`, ...(ss.w > ss.h ? { height: 'auto', width: `calc((100% - 30px) * ${fit})` } : {}) }}
           onClick={() => seg && !preview && select({ kind: 'segment', i: segs.indexOf(seg) })}>
           <div className="clipbox">
