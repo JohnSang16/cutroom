@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, Copy, Eye, EyeOff, Lock, LockOpen, Magnet, MousePointer2, Pencil, Scissors, Trash2, ZoomIn, ZoomOut } from 'lucide-react'
 import { api, brollUrl, coverUrl, type Note, type NoteTrack, type Project } from './api'
-import { cap, fmtShort, fmtTC, seqName, splitAt, type Cue, type OutWord } from './edl'
+import { cap, fmtShort, fmtTC, outSegments as outSegmentsOf, seqName, splitAt, type Cue, type OutWord } from './edl'
 import type { InOut, PanelProps, Selection } from './Editor'
 import CoverPanel from './tools/CoverPanel'
 import { openSeqSettings } from './SeqSettings'
@@ -45,9 +45,10 @@ export default function Timeline(props: Props) {
   const [tab, setTab] = useState<'seq' | 'cover'>('seq')
   const [menu, setMenu] = useState(new URLSearchParams(location.search).has('seqs'))
   const [width, setWidth] = useState(800)
-  const [zoom, setZoom] = useState(() => Math.max(1, Number(new URLSearchParams(location.search).get('z')) || PAD))  // PAD: the clip fills the view
+  const saved = useMemo(() => JSON.parse(localStorage.getItem(`cutroom.view.${p.id}`) || '{}') as { zoom?: number; start?: number }, [p.id])
+  const [zoom, setZoom] = useState(() => Math.max(1, Number(new URLSearchParams(location.search).get('z')) || saved.zoom || PAD))  // PAD: the clip fills the view
   const [locked, setLocked] = useState<Record<string, boolean>>({})
-  const [start, setStart] = useState(0)  // left edge of the visible window, 0..1 of the scroll range (the one source of truth)
+  const [start, setStart] = useState(saved.start ?? 0)  // left edge of the visible window, 0..1 of the scroll range (the one source of truth)
   const [snap, setSnap] = useState(localStorage.getItem('cutroom.snap') !== '0')
   const [names, setNames] = useState<Record<string, string>>(() => JSON.parse(localStorage.getItem('cutroom.tracknames') || '{}'))
   const [renaming, setRenaming] = useState<string | null>(null)
@@ -59,6 +60,7 @@ export default function Timeline(props: Props) {
     if (!v.trim()) delete n[id]
     setNames(n); localStorage.setItem('cutroom.tracknames', JSON.stringify(n)); setRenaming(null)
   }
+  useEffect(() => { localStorage.setItem(`cutroom.view.${p.id}`, JSON.stringify({ zoom, start })) }, [p.id, zoom, start])
   const view = useRef({ a: 0, b: 1 })
   const writing = useRef(false)  // our own scrollLeft write, so its scroll event isn't read back
   const barDrag = useRef(false)  // while the zoom bar is held, the playhead doesn't pull the view
@@ -94,6 +96,9 @@ export default function Timeline(props: Props) {
       if (e.altKey || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')) return
       const k = e.key.toLowerCase()
       if ((e.metaKey || e.ctrlKey) && k !== 'a') return
+      if (k === '=' || k === '+') zoomAt(0.5, 1.4)
+      if (k === '-' || k === '_') zoomAt(0.5, 1 / 1.4)
+      if (k === '\\') setRange(0, 1 / PAD)  // fit the whole sequence
       if (k === 'v') setTool('select')
       if (k === 'b') setTool('blade')
       if (k === 'a' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); selectClips(segs.map((_, i) => i)) }
@@ -101,6 +106,30 @@ export default function Timeline(props: Props) {
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   })
+
+  /** drag a clip's left or right edge to trim it (capcut / premiere ripple trim): the later clips follow */
+  const [trim, setTrim] = useState<{ i: number; side: 'l' | 'r'; s: number; e: number; x0: number } | null>(null)
+  const srcDur = p.source?.duration ?? Infinity
+  const trimDown = (i: number, side: 'l' | 'r') => (e: React.PointerEvent) => {
+    if (locked.v1 || e.button) return
+    e.stopPropagation(); e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId)
+    setTrim({ i, side, s: p.segments[i].s, e: p.segments[i].e, x0: e.clientX })
+  }
+  const trimMove = (e: React.PointerEvent) => {
+    if (!trim || !e.buttons) return
+    const g = p.segments[trim.i], sp = Math.min(4, Math.max(0.25, g.speed || 1)), d = ((e.clientX - trim.x0) / pps) * sp
+    if (trim.side === 'l') setTrim({ ...trim, s: +Math.min(g.e - 0.1, Math.max(0, g.s + d)).toFixed(3) })
+    else setTrim({ ...trim, e: +Math.max(g.s + 0.1, Math.min(srcDur, g.e + d)).toFixed(3) })
+  }
+  const trimUp = (e: React.PointerEvent) => {
+    e.stopPropagation()
+    if (trim) {
+      const g = p.segments[trim.i]
+      if (trim.s !== g.s || trim.e !== g.e) patch({ segments: p.segments.map((x, j) => (j === trim.i ? { ...x, s: trim.s, e: trim.e } : x)) })
+    }
+    setTrim(null)
+  }
+  const vsegs = useMemo(() => (trim ? outSegmentsOf(p.segments.map((x, j) => (j === trim.i ? { ...x, s: trim.s, e: trim.e } : x))) : segs), [trim, p.segments, segs])
 
   /** blade: split clip i at the clicked output time into two clips with the same look */
   const blade = (i: number) => (e: React.MouseEvent) => {
@@ -350,13 +379,15 @@ export default function Timeline(props: Props) {
                 </div>
 
                 <div className={`lane h-v1 ${locked.v1 ? 'locked' : ''}`} data-track="video">
-                  {segs.map((g, i) => {
+                  {vsegs.map((g, i) => {
                     const w = Math.max(3, (g.oe - g.os) * pps - 2)
                     return (
-                      <button key={i} className={`c vclip ${many.has(i) ? 'sel' : ''}`} style={{ left: x(g.os) + 1, width: w }}
+                      <button key={i} className={`c vclip ${many.has(i) ? 'sel' : ''} ${trim?.i === i ? 'trimming' : ''}`} style={{ left: x(g.os) + 1, width: w }}
                         onClick={tool === 'blade' ? blade(i) : pick('v1', { kind: 'segment', i })} title={`Clip ${i + 1}, ${Math.round(g.zoom * 100)}%`}>
                         <div className="lb">{w > 30 && <>Clip {i + 1}</>}{w > 80 && <span className="zb">{Math.round(g.zoom * 100)}%</span>}</div>
                         <div className="strip" style={{ backgroundImage: strip }} />
+                        {tool === 'select' && <i className="trim l" title="Drag to trim the start" onPointerDown={trimDown(i, 'l')} onPointerMove={trimMove} onPointerUp={trimUp} onClick={(e) => e.stopPropagation()} />}
+                        {tool === 'select' && <i className="trim r" title="Drag to trim the end" onPointerDown={trimDown(i, 'r')} onPointerMove={trimMove} onPointerUp={trimUp} onClick={(e) => e.stopPropagation()} />}
                       </button>
                     )
                   })}
