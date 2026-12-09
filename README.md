@@ -118,15 +118,15 @@ Your video and audio do not. Transcription, cutting, rendering and face detectio
 **What does it cost to run?**
 It uses your Claude plan through the CLI, no API key. About two calls per upload and one per chat note. Each call runs lean, with no tools, MCP or project memory, so overhead is about 590 tokens instead of tens of thousands, and answers are cached.
 
-**Windows or Linux?**
-Not yet. Face framing uses Apple Vision and the desktop window is built for macOS.
+**What platform is it for?**
+Mac. Face framing runs on Apple Vision and the desktop window is native.
 
 **Is the music copyrighted?**
 The library holds references, not audio. Add the song in the Instagram app after export, which is where licensed music belongs.
 
 ## Status
 
-Early and built for one creator's workflow. Not yet battle tested on many different takes. Next up is emphasis zooms, a quick zoom in on a punch word and back out.
+Built around a daily posting workflow and improving with every reel. Next up is emphasis zooms, a quick zoom in on a punch word and back out.
 
 ## Contributing
 
