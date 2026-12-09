@@ -22,19 +22,19 @@ cutroom does that whole pass. Drop in one unedited take and get a finished verti
 
 ## What you get
 
-- **Cuts that sound right.** Word level transcript with faster-whisper. Fillers, retakes and silence are removed, and the best take of each line is kept. Whisper hallucinations on silence are dropped.
-- **Captions in your style.** One to three words at a time, driven by the style sheets in [`styles/`](styles) (`hourglass`, `gus`, `sarah`, `pov`).
-- **A structure check.** Hook, body, rehook, CTA. It flags any 25 second stretch with no rehook and scores the reel against [`server/retention.md`](server/retention.md).
-- **Sound effects that land.** 31 sounds placed by the rules in [`server/sfx.md`](server/sfx.md). Meme sounds only go on funny reels.
-- **Music with a start point.** A mood library of 27 reference songs, plus mp3s added by URL or upload, with a "start at" picker.
-- **Face aware framing.** Crops and caption position follow your face using Apple Vision, so captions never sit on it.
-- **Clean voice and loudness.** Optional noise reduction, compression and de-essing for phone audio, then a final mix normalized to -14 LUFS.
-- **Edit by chat.** "Vine boom after the 200 dollars line." Every change is one undo step.
-- **A real timeline.** Transcript, captions, B-roll and music tabs, a multi track timeline, sequences, and undo and redo.
-- **Plan before you film.** Give it a topic and get hooks, an outline, rehooks at 25s and 50s, and a CTA.
-- **Study a reel.** Point it at a creator's post and it measures the edit (cuts, punch ins, sound hits, music tempo, caption look) into a recipe you can apply to your own project.
-- **Long video to shorts.** Picks standalone clips from a long recording and snaps them to word boundaries.
-- **Export for anywhere.** Reels, TikTok, Shorts, 4:5 feed, square, landscape, 4K vertical, a small share file, ProRes master and audio only. Plus SRT, VTT and a cover JPG.
+- Cuts that sound right. Word level transcript with faster-whisper. Fillers, retakes and silence are removed, and the best take of each line is kept. Whisper hallucinations on silence are dropped.
+- Captions in your style. One to three words at a time, driven by the style sheets in [`styles/`](styles) (`hourglass`, `gus`, `sarah`, `pov`).
+- A structure check. Hook, body, rehook, CTA. It flags any 25 second stretch with no rehook and scores the reel against [`server/retention.md`](server/retention.md).
+- Sound effects that land. 31 sounds placed by the rules in [`server/sfx.md`](server/sfx.md). Meme sounds only go on funny reels.
+- Music with a start point. A mood library of 27 reference songs, plus mp3s added by URL or upload, with a "start at" picker.
+- Face aware framing. Crops and caption position follow your face using Apple Vision, so captions never sit on it.
+- Clean voice and loudness. Optional noise reduction, compression and de-essing for phone audio, then a final mix normalized to -14 LUFS.
+- Edit by chat. "Vine boom after the 200 dollars line." Every change is one undo step.
+- A real timeline. Transcript, captions, B-roll and music tabs, a multi track timeline, sequences, and undo and redo.
+- Plan before you film. Give it a topic and get hooks, an outline, rehooks at 25s and 50s, and a CTA.
+- Study a reel. Point it at a creator's post and it measures the edit (cuts, punch ins, sound hits, music tempo, caption look) into a recipe you can apply to your own project.
+- Long video to shorts. Picks standalone clips from a long recording and snaps them to word boundaries.
+- Export for anywhere. Reels, TikTok, Shorts, 4:5 feed, square, landscape, 4K vertical, a small share file, ProRes master and audio only. Plus SRT, VTT and a cover JPG.
 
 ![The cutroom editor: preview, tools and a multitrack timeline with titles, video, voice, music and sfx](docs/img/editor.png)
 <sub>The editor. A real timeline with title, video, voice, music and sound effect tracks.</sub>
@@ -63,12 +63,12 @@ That builds the UI and wraps everything as `cutroom.app` in the repo root. Open 
 
 ## How it works
 
-1. **Listen.** faster-whisper produces word level timestamps.
-2. **Cut.** `cuts.py` removes fillers, retakes and silence. Claude picks the best take of each line.
-3. **Build.** Captions, layouts, headlines, sound effects, music and a cover are added from the style sheet and the rule files.
-4. **Check.** `structure.py` splits the reel into sections, runs the 25 second clock and flags missing rehooks.
-5. **Render.** ffmpeg and Pillow render the master, then export presets are made from it.
-6. **Iterate.** Notes you type go to Claude, which patches the project, and the reel re-renders.
+1. Listen. faster-whisper produces word level timestamps.
+2. Cut. `cuts.py` removes fillers, retakes and silence. Claude picks the best take of each line.
+3. Build. Captions, layouts, headlines, sound effects, music and a cover are added from the style sheet and the rule files.
+4. Check. `structure.py` splits the reel into sections, runs the 25 second clock and flags missing rehooks.
+5. Render. ffmpeg and Pillow render the master, then export presets are made from it.
+6. Iterate. Notes you type go to Claude, which patches the project, and the reel re-renders.
 
 The project file `data/projects/<id>/project.json` is the single source of truth, an edit decision list the UI and the server both read. The full API is in [`CONTRACT.md`](CONTRACT.md).
 
@@ -126,7 +126,7 @@ The library holds references, not audio. Add the song in the Instagram app after
 
 ## Status
 
-Built around a daily posting workflow and improving with every reel. Next up is emphasis zooms, a quick zoom in on a punch word and back out.
+Built around a daily posting workflow. Next up is emphasis zooms, a quick zoom in on a punch word and back out.
 
 ## Contributing
 
