@@ -1664,8 +1664,14 @@ def undo(pid, redo=False):
         if not h[a]:
             raise LookupError(f"nothing to {a}")
         step = h[a].pop()
-        h[b].append({"label": step["label"], "edl": edl(p)})
+        before = edl(p)
+        h[b].append({"label": step["label"], "edl": before})
         set_edl(p, step["edl"])
         save_history(p, h)
-    update(pid, fn)
-    return request_render(pid)
+        live[0] = moved_only(before, edl(p))
+        if live[0]:  # a move/scale/tilt or caption step: the player shows it live, export renders it (same as edit())
+            p.setdefault("render", {}).setdefault("baked", [{k: g.get(k, render.XFORM[k]) for k in LIVE_KEYS} for g in before["segments"]])
+            p["render_stale"] = True
+    live = [False]
+    p = update(pid, fn)
+    return p if live[0] else request_render(pid)
