@@ -65,6 +65,10 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
   const frame = useRef<HTMLDivElement>(null)
   const resume = useRef(0)
   const [fit, setFit] = useState(1)
+  // middle mouse (wheel) drag pans the view like premiere's hand tool; view only, nothing in the edit changes
+  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const panDrag = useRef<{ x0: number; y0: number; px: number; py: number } | null>(null)
+  useEffect(() => { if (fit <= 1) setPan({ x: 0, y: 0 }) }, [fit])
   const [preview, setPreview] = useState<string | null>(null)  // a hook variant's file instead of the edit
   const busy = p.status === 'processing' || p.status === 'rendering'
   const firstRun = !p.render
@@ -136,8 +140,17 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
         <Menu size={13} strokeWidth={1.5} className="muted" />
       </div>
       <Hooks p={p} patch={patch} preview={preview} setPreview={(u) => { setPreview(u); if (u) setTimeout(() => { resume.current = 0; video.current?.play()?.catch(() => {}) }, 50) }} />
-      <div ref={stage} className={`stage ${fs ? 'fs' : ''} ${fit > 1 ? 'zoomed' : ''}`} onClick={(e) => e.target === e.currentTarget && sel && select(null)} onDoubleClick={(e) => e.currentTarget === document.fullscreenElement && document.exitFullscreen()}>
-        <div ref={frame} className={`frame ${busy || p.status === 'error' ? 'is-dim' : ''}`} style={{ ['--fit' as string]: fit, aspectRatio: `${ss.w} / ${ss.h}`, ...(ss.w > ss.h ? { height: 'auto', width: `calc((100% - 30px) * ${fit})` } : {}) }}
+      <div ref={stage} className={`stage ${fs ? 'fs' : ''} ${fit > 1 ? 'zoomed' : ''}`} onClick={(e) => e.target === e.currentTarget && sel && select(null)} onDoubleClick={(e) => e.currentTarget === document.fullscreenElement && document.exitFullscreen()}
+        onPointerDownCapture={(e) => {
+          if (e.button !== 1) return
+          e.preventDefault(); e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId)
+          panDrag.current = { x0: e.clientX, y0: e.clientY, px: pan.x, py: pan.y }
+        }}
+        onPointerMove={(e) => { const d = panDrag.current; if (d) setPan({ x: d.px + e.clientX - d.x0, y: d.py + e.clientY - d.y0 }) }}
+        onPointerUp={() => { panDrag.current = null }}
+        onAuxClick={(e) => e.preventDefault()}
+        onMouseDown={(e) => { if (e.button === 1) e.preventDefault() }}>
+        <div ref={frame} className={`frame ${busy || p.status === 'error' ? 'is-dim' : ''}`} style={{ ['--fit' as string]: fit, translate: `${pan.x}px ${pan.y}px`, aspectRatio: `${ss.w} / ${ss.h}`, ...(ss.w > ss.h ? { height: 'auto', width: `calc((100% - 30px) * ${fit})` } : {}) }}
           onClick={() => seg && !preview && select({ kind: 'segment', i: segs.indexOf(seg) })}>
           <div className="clipbox">
           {MOCK ? (
@@ -176,7 +189,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
       <div className="mon-bar">
         <span className="tc tc-now">{fmtTC(time)}</span>
         <label className="pop pop-select">
-          <select value={fit} onChange={(e) => setFit(+e.target.value)} aria-label="Monitor zoom">
+          <select value={fit} onChange={(e) => { setFit(+e.target.value); setPan({ x: 0, y: 0 }) }} aria-label="Monitor zoom">
             {!FITS.some((f) => f.v === fit) && <option value={fit}>{Math.round(fit * 100)}%</option>}
             {FITS.map((f) => <option key={f.v} value={f.v}>{f.label}</option>)}
           </select>
