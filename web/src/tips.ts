@@ -1,7 +1,7 @@
 /** fast tooltips: the native title tooltip waits about a second, this shows the same text after 250ms.
  * Every [title] element is covered: its title moves to data-tip on hover so the native one never doubles up. */
 const tip = document.createElement('div')
-tip.className = 'tip'
+tip.className = 'hover-tip'
 let timer = 0, cur: HTMLElement | null = null
 
 function hide() { clearTimeout(timer); tip.remove(); cur = null }
