@@ -1187,7 +1187,7 @@ def queue_exports(pid, body):
         raise ValueError(f"presets must be some of {', '.join(x[0] for x in render.PRESETS)}")
     fit = body.get("fit") if body.get("fit") in ("crop", "blur", "face") else None
     quality = body.get("quality") if body.get("quality") in render.QUALITIES else "balanced"
-    fps = body.get("fps") if body.get("fps") in (24, 25, 30) else None
+    fps = body.get("fps") if body.get("fps") in (24, 25, 30, 50, 60) else None
     stem = re.sub(r"[^\w.\- ]", "", Path(str(body.get("name") or "")).stem).strip(". ")[:80] or None
     rng = body.get("range")
     if rng is not None:
@@ -1298,7 +1298,7 @@ def run_export(pid, e):
     dur = (min(rng[1], p_dur(src)) - rng[0]) if rng else p_dur(src)
     try:
         render.run_ffmpeg(render.export_args(src, out, pr, st.get("fit"), st.get("quality", "balanced"),
-                                             st.get("fps") if st.get("fps") != 30 else None, rng, p["render"].get("faces"),
+                                             st.get("fps") if st.get("fps") != render.seq_settings(p)["fps"] else None, rng, p["render"].get("faces"),
                                              (render.seq_settings(p)["w"], render.seq_settings(p)["h"])),
                           dur, lambda f: set_export(pid, e["id"], progress=round(f, 3)), job)
     except render.Cancelled:

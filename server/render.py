@@ -629,7 +629,7 @@ def _render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path,
     fc.append(f"[{a}]loudnorm=I=-14:TP=-1.5:LRA=11,aresample={SR}[aout]")
     a = "aout"
     args += ["-filter_complex", ";".join(fc), "-map", f"[{v}]", "-map", f"[{a}]", "-t", f"{total:.3f}",
-             "-c:v", "h264_videotoolbox", "-b:v", "8M", "-pix_fmt", "yuv420p", "-r", str(FPS),
+             "-c:v", "h264_videotoolbox", "-b:v", "24M", "-pix_fmt", "yuv420p", "-r", str(FPS),  # master: well above any export, so exports lose nothing
              "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(out)]
     try:
         run_ffmpeg(args, total, progress, job)
@@ -787,7 +787,7 @@ PRESETS = [  # key, label, w, h, aspect, codec, fit default
     ("audio", "Audio only", None, None, None, "aac", None),
 ]
 QUALITIES = ("high", "balanced", "small")
-H264_MBPS = {"high": 14, "balanced": 8, "small": 4}      # at 1080x1920, scaled by pixel count^0.75, hevc x0.6
+H264_MBPS = {"high": 17, "balanced": 10, "small": 4}      # at 1080x1920, scaled by pixel count^0.75, hevc x0.6
 SMALL_MBPS = {"high": 1.6, "balanced": 0.9, "small": 0.6}  # small preset: ~8 MB a minute at balanced
 PRORES = {"high": ("hq", 176), "balanced": ("standard", 117), "small": ("lt", 82)}  # profile, ~mbps at 1080x1920 30p
 AUDIO_K = {"high": 256, "balanced": 192, "small": 128}

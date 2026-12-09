@@ -35,8 +35,8 @@ export default function ExportPage(props: Props) {
   const [mainKey, setMainKey] = useState('reels')
   const [extra, setExtra] = useState<string[]>([])
   const [fit, setFit] = useState<Fit>('blur')
-  const [quality, setQuality] = useState<Quality>('balanced')
-  const [fps, setFps] = useState(30)
+  const [quality, setQuality] = useState<Quality>('high')  // 17 Mbps h.264 at 1080x1920
+  const [fps, setFps] = useState(() => seqSettings(p).fps)  // default: the sequence's own rate (60 for daily-lc)
   const [range, setRange] = useState<'all' | 'inout'>(inOut.i != null || inOut.o != null ? 'inout' : 'all')
   const [dir, setDir] = useState(() => localStorage.getItem('cutroom.exportDir') || DEFAULT_DIR)
   const slug = (p.cover.title || p.name).replace(/[^\w ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase()
@@ -45,6 +45,8 @@ export default function ExportPage(props: Props) {
   const [vtt, setVtt] = useState(false)
   const vid = useRef<HTMLVideoElement>(null)
   useEffect(() => { api.presets().then(setPresets, (e) => { toast(e.message); setPresets([]) }) }, [])
+  // edits only previewed live in Edit (moves, tilts, caption): render them now so this preview and the export match
+  useEffect(() => { if (p.render_stale && p.status === 'ready') run(() => api.render(p.id)) }, [p.render_stale, p.status])
   useEffect(() => { if (!MOCK && vid.current) media.current = vid.current }, [media])
 
   const r = p.render
@@ -120,7 +122,7 @@ export default function ExportPage(props: Props) {
           </div>
           <Grp name="Video" right={<span className="meta-s">{mp?.w ? `${mp.w} x ${mp.h}` : 'none'}</span>}>
             <div className="frow"><span>Frame size</span><span className="pv-t">{mp?.w ? `${mp.w} x ${mp.h}, ${mp.aspect}` : 'Audio only'}</span></div>
-            <div className="frow"><span>Frame rate</span><Seg value={fps} options={[24, 25, 30]} format={String} label="Frame rate" onChange={setFps} /></div>
+            <div className="frow"><span>Frame rate</span><Seg value={fps} options={[...new Set([24, 25, 30, 60, seqSettings(p).fps])].sort((a, b) => a - b)} format={String} label="Frame rate" onChange={setFps} /></div>
             <div className="frow"><span>Quality</span><Seg value={quality} options={['high', 'balanced', 'small'] as Quality[]} format={cap} label="Quality" onChange={setQuality} /></div>
             {canFit && <div className="frow"><span>Fit</span><Seg value={fit} options={['blur', 'crop', 'face'] as Fit[]} format={(v) => ({ blur: 'Blur fill', crop: 'Crop', face: 'Face' })[v]} label="Fit" onChange={setFit} /></div>}
           </Grp>
