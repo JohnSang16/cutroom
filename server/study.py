@@ -19,7 +19,7 @@ import render
 
 STUDY = pl.DATA / "study"
 STUDY.mkdir(parents=True, exist_ok=True)
-VAULT = Path(os.environ.get("CUTROOM_VAULT_NOTES", "/Users/john.sang/Library/CloudStorage/GoogleDrive-johnsang1970@gmail.com/My Drive/vault/personal/personal-projects/content-studies"))
+VAULT = Path(os.environ.get("CUTROOM_VAULT_NOTES", str(Path.home() / "vault/personal/personal-projects/content-studies")))
 STEPS = [("download", "downloading"), ("transcribe", "transcribing"), ("frames", "reading frames"), ("note", "writing note")]
 EVERY, PER_SHEET, TILE_W, COLS = 3, 12, 360, 4
 PROMPT_TERMS = "Claude Code, Claude, Instagram, reels, TikTok, hook, rehook, CTA, carousel, YouTube Shorts, AI, ChatGPT, Cursor."
