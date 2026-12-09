@@ -36,7 +36,7 @@ class Api:  # window.pywebview.api in the page (panels.ts)
 
 
 win = webview.create_window("cutroom", f"http://127.0.0.1:{PORT}/", width=1440, height=900, js_api=Api(),
-                            min_size=(1100, 700), background_color="#0b0d14")
+                            min_size=(700, 500), background_color="#0b0d14")
 
 
 def prefs(wv):  # wkwebview blocks element fullscreen (player button) and pinch zoom unless asked
@@ -45,8 +45,23 @@ def prefs(wv):  # wkwebview blocks element fullscreen (player button) and pinch 
     wv.setAllowsMagnification_(False)  # pinch zooms the monitor (Player.tsx), not the whole page
 
 
+def tiling():
+    """green button Move & Resize / Fill & Arrange: macos offers them to resizable, full screen capable windows small enough
+    for half a screen (hence min_size 700x500). Window menu registered as the app's windows menu so the same tiles show there."""
+    from AppKit import NSApplication, NSWindowCollectionBehaviorFullScreenPrimary
+    app = NSApplication.sharedApplication()
+    for w in app.windows():
+        w.setCollectionBehavior_(w.collectionBehavior() | NSWindowCollectionBehaviorFullScreenPrimary)
+    main = app.mainMenu()
+    i = main.indexOfItemWithTitle_("Window") if main else -1
+    if i >= 0:
+        app.setWindowsMenu_(main.itemAtIndex_(i).submenu())
+
+
 def dock_icon():  # the process is python, so swap its icon for ours
     native(prefs)
+    from PyObjCTools import AppHelper
+    AppHelper.callAfter(tiling)
     icon = ROOT / "app" / "icon.png"
     if icon.exists():
         from AppKit import NSApplication, NSImage
