@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, Copy, Eye, EyeOff, Lock, LockOpen, MousePointer2, Pencil, Scissors, Trash2, ZoomIn, ZoomOut } from 'lucide-react'
 import { api, brollUrl, coverUrl, type Note, type NoteTrack, type Project } from './api'
 import { cap, fmtShort, fmtTC, seqName, splitAt, type Cue, type OutWord } from './edl'
@@ -45,6 +45,13 @@ export default function Timeline(props: Props) {
   const [width, setWidth] = useState(800)
   const [zoom, setZoom] = useState(() => Math.min(12, Math.max(1, Number(new URLSearchParams(location.search).get('z')) || 1)))
   const [locked, setLocked] = useState<Record<string, boolean>>({})
+  const [sl, setSl] = useState(0)  // timeline scrollLeft
+  const view = useRef({ a: 0, b: 1 })
+  const pend = useRef<number | null>(null)  // scrollLeft to apply after a zoom re-lays out the lanes
+  const maxZ = Math.max(12, duration / 4)  // zoom in to about 4 visible seconds, whatever the length
+  useLayoutEffect(() => {
+    if (pend.current != null && scroller.current) { scroller.current.scrollLeft = pend.current; setSl(scroller.current.scrollLeft); pend.current = null }
+  })
   const [tool, setTool] = useState<'select' | 'blade'>('select')
   const [marq, setMarq] = useState<{ a: number; b: number } | null>(null)  // shift-drag range, in seconds
   const lastVol = useRef(p.music.volume || 0.12)
@@ -113,13 +120,32 @@ export default function Timeline(props: Props) {
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return
       e.preventDefault()
-      setZoom((z) => Math.min(12, Math.max(1, z * (e.deltaY < 0 ? 1.12 : 1 / 1.12))))
+      const r = el.getBoundingClientRect()
+      zoomAt((e.clientX - r.left) / r.width, e.deltaY < 0 ? 1.12 : 1 / 1.12)
     }
+    const onScroll = () => setSl(el.scrollLeft)
     el.addEventListener('wheel', onWheel, { passive: false })
-    return () => { ro.disconnect(); el.removeEventListener('wheel', onWheel) }
+    el.addEventListener('scroll', onScroll)
+    return () => { ro.disconnect(); el.removeEventListener('wheel', onWheel); el.removeEventListener('scroll', onScroll) }
   }, [tab])
 
   const pps = duration ? (width / duration) * zoom : 10
+  // premiere's zoom scrollbar: the visible window is [a, b] of the whole sequence; zoom = 1 / (b - a)
+  const inner0 = Math.max(width, duration * pps)
+  const a = inner0 ? sl / inner0 : 0, b = inner0 ? Math.min(1, (sl + width) / inner0) : 1
+  view.current = { a, b }
+  const setRange = (na: number, nb: number) => {
+    const span = Math.min(1, Math.max(1 / maxZ, nb - na))
+    na = Math.max(0, Math.min(1 - span, na))
+    const z = 1 / span
+    setZoom(z)
+    pend.current = na * width * z
+  }
+  function zoomAt(f: number, k: number) {  // f: 0..1 across the visible window, kept under the cursor
+    const { a, b } = view.current, at = a + f * (b - a)
+    const span = Math.min(1, Math.max(1 / maxZ, (b - a) / k))
+    setRange(at - f * span, at - f * span + span)
+  }
   const inner = Math.max(width, duration * pps)
   const x = (t: number) => t * pps
 
@@ -128,7 +154,7 @@ export default function Timeline(props: Props) {
     if (!el || zoom === 1) return
     const px = x(time)
     if (px < el.scrollLeft || px > el.scrollLeft + el.clientWidth - 40) el.scrollLeft = px - 80
-  })
+  }, [time])
 
   const step = STEPS.find((s) => s * pps >= 90) ?? 60
   const labels: number[] = []
@@ -213,9 +239,9 @@ export default function Timeline(props: Props) {
           {tab === 'seq' && (
             <div className="zoombar">
               <button className="ib xs" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(1, z / 1.5))}><ZoomOut {...sm} /></button>
-              <input type="range" className="slider" min={1} max={12} step={0.1} value={zoom} aria-label="Timeline zoom"
-                style={{ width: 90, flex: 'none', ['--p' as string]: `${((zoom - 1) / 11) * 100}%` }} onChange={(e) => setZoom(+e.target.value)} />
-              <button className="ib xs" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(12, z * 1.5))}><ZoomIn {...sm} /></button>
+              <input type="range" className="slider" min={1} max={maxZ} step={0.1} value={zoom} aria-label="Timeline zoom"
+                style={{ width: 90, flex: 'none', ['--p' as string]: `${((zoom - 1) / (maxZ - 1)) * 100}%` }} onChange={(e) => setZoom(+e.target.value)} />
+              <button className="ib xs" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(maxZ, z * 1.5))}><ZoomIn {...sm} /></button>
             </div>
           )}
         </div>
@@ -341,6 +367,7 @@ export default function Timeline(props: Props) {
                 <div className="ph" style={{ left: x(time) }} />
               </div>
             </div>
+            <ZoomScroll a={a} b={b} setRange={setRange} zoomAt={zoomAt} />
           </div>
         )}
       </div>
@@ -416,5 +443,47 @@ function NoteComposer({ draft, note, left, onClose, onSave, onDelete }: {
         <button type="button" className="pill ghost" onClick={onClose}>Cancel</button>
       </div>
     </form>
+  )
+}
+
+/** premiere's timeline scrollbar: drag the middle to scroll, drag an end circle to zoom (the other end stays put);
+ * ctrl/cmd + wheel over it zooms, a plain wheel scrolls */
+function ZoomScroll({ a, b, setRange, zoomAt }: { a: number; b: number; setRange: (a: number, b: number) => void; zoomAt: (f: number, k: number) => void }) {
+  const bar = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ mode: 'l' | 'r' | 'm'; x0: number; a0: number; b0: number; w: number } | null>(null)
+  const down = (mode: 'l' | 'r' | 'm') => (e: React.PointerEvent) => {
+    e.stopPropagation()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    drag.current = { mode, x0: e.clientX, a0: a, b0: b, w: bar.current!.clientWidth }
+  }
+  const move = (e: React.PointerEvent) => {
+    const d = drag.current
+    if (!d || !e.buttons) return
+    const dx = (e.clientX - d.x0) / d.w
+    if (d.mode === 'l') setRange(Math.min(d.a0 + dx, d.b0), d.b0)
+    else if (d.mode === 'r') setRange(d.a0, Math.max(d.b0 + dx, d.a0))
+    else { const sh = Math.max(-d.a0, Math.min(1 - d.b0, dx)); setRange(d.a0 + sh, d.b0 + sh) }
+  }
+  useEffect(() => {
+    const el = bar.current
+    if (!el) return
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault()
+      if (e.ctrlKey || e.metaKey) return zoomAt(0.5, e.deltaY < 0 ? 1.12 : 1 / 1.12)
+      const { a, b } = { a: +el.dataset.a!, b: +el.dataset.b! }, sh = ((e.deltaX || e.deltaY) / el.clientWidth) * (b - a)
+      const c = Math.max(-a, Math.min(1 - b, sh))
+      setRange(a + c, b + c)
+    }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
+  })
+  const up = () => { drag.current = null }
+  return (
+    <div className="zs" ref={bar} data-a={a} data-b={b} aria-label="Timeline zoom and scroll">
+      <div className="zs-thumb" style={{ left: `${a * 100}%`, width: `${(b - a) * 100}%` }} onPointerDown={down('m')} onPointerMove={move} onPointerUp={up}>
+        <i className="zs-end l" onPointerDown={down('l')} onPointerMove={move} onPointerUp={up} />
+        <i className="zs-end r" onPointerDown={down('r')} onPointerMove={move} onPointerUp={up} />
+      </div>
+    </div>
   )
 }

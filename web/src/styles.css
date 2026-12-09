@@ -987,3 +987,13 @@ button.aclip { text-align: left; }
 .plain-title.live { color: #fff; background: #000; outline-color: #6ea8ff; }
 .plain-title textarea { font: inherit; line-height: inherit; color: #fff; background: #000; border: 0; outline: 0; resize: none; padding: 0; overflow: hidden; white-space: pre; }
 .plain-title.show { color: #fff; }  /* direct preview: the render isn't on screen, so draw the caption */
+
+/* timeline zoom scrollbar (Timeline.tsx ZoomScroll), premiere style */
+.zs { position: relative; height: 16px; margin: 2px 8px 4px; border-radius: 8px; background: rgba(255, 255, 255, .04); flex: none; }
+.zs-thumb { position: absolute; top: 2px; bottom: 2px; min-width: 24px; border-radius: 6px; background: #3a3a3a; cursor: grab; }
+.zs-thumb:active { cursor: grabbing; }
+.zs-end { position: absolute; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: #1b1b1b; border: 2px solid #9a9a9a; cursor: ew-resize; }
+.zs-end.l { left: -2px; } .zs-end.r { right: -2px; }
+.zs-end:hover { border-color: #fff; }
+.tl-body { grid-template-rows: minmax(0, 1fr) auto; }
+.tl-body > .zs { grid-column: 2; }
