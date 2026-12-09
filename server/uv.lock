@@ -1027,6 +1027,25 @@ wheels = [
 ]
 
 [[package]]
+name = "pyobjc-framework-coreml"
+version = "13.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pyobjc-core" },
+    { name = "pyobjc-framework-cocoa" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/95/fc/3a7365026b4551d322aa23ad8905445f92ea1bc0282ca8eae46a27d2a2e9/pyobjc_framework_coreml-13.1.tar.gz", hash = "sha256:b6112f771495eafc7dbbe1fd17fe5e89aa315be09c2eece22ea4a68e1bc244de", size = 49247, upload-time = "2026-11-24T20:25:17.29Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9e/95/2995ed614cb401f4ebb57094d1a67eef9adad2d4ee3326ee5bd2b1ad5902/pyobjc_framework_coreml-13.1-cp312-cp312-macosx_10_13_universal2.whl", hash = "sha256:12bab792715ff41fdedb45133322a7e2003d27fb1f016dd007813cae2ae59a26", size = 12037, upload-time = "2026-11-24T20:16:31.173Z" },
+    { url = "https://files.pythonhosted.org/packages/a9/cf/a4d7ee5c28d6d18a3778cf0304977688cbd5efa2854916b7028947a02a85/pyobjc_framework_coreml-13.1-cp313-cp313-macosx_10_13_universal2.whl", hash = "sha256:746af48c6e964d6773678e07015c149b5c5e4ad4fa3a3187223505260f40a113", size = 12058, upload-time = "2026-11-24T20:16:31.889Z" },
+    { url = "https://files.pythonhosted.org/packages/a0/61/4e59497f702eff245f8c0f65bc2db67b584f9020742168e69f8807139126/pyobjc_framework_coreml-13.1-cp313-cp313t-macosx_10_13_universal2.whl", hash = "sha256:5ca1481498af75ebf287ca46fbed265105b48056a8dcafb6bcf5b8bc22139af4", size = 12296, upload-time = "2026-11-24T20:16:32.638Z" },
+    { url = "https://files.pythonhosted.org/packages/12/da/69b6290d8da15bf3b81887da0b60c92a092e3a34525506318942570398b1/pyobjc_framework_coreml-13.1-cp314-cp314-macosx_10_15_universal2.whl", hash = "sha256:75fa60e465650c049f1135f7802998d67bb44661df347c6a66669d09dba23961", size = 12112, upload-time = "2026-11-24T20:16:33.354Z" },
+    { url = "https://files.pythonhosted.org/packages/b3/cd/49fbc212bbf54fea3b2cbef2bb4a0fcfdfcde1b34b5e3f2fc534e3d133ed/pyobjc_framework_coreml-13.1-cp314-cp314t-macosx_10_15_universal2.whl", hash = "sha256:7e2ed526e5612f040a6efe262620fc29d28300469d9ba2e58a9570516f9f96b3", size = 12287, upload-time = "2026-11-24T20:16:34.092Z" },
+    { url = "https://files.pythonhosted.org/packages/0d/cf/14d2cd03ad8486c684832aec363b92276dad2f7db52918de2f85e8c73fe8/pyobjc_framework_coreml-13.1-cp315-cp315-macosx_10_15_universal2.whl", hash = "sha256:3da65a8f1f25511e206254c97d530ee7e2a759e9169300027c21645d31636fbd", size = 12106, upload-time = "2026-11-24T20:16:34.781Z" },
+    { url = "https://files.pythonhosted.org/packages/99/9c/953c77353f9d67ca475d1c8bb1428ce4d7a18d74d31dfaecbfadfd139fca/pyobjc_framework_coreml-13.1-cp315-cp315t-macosx_10_15_universal2.whl", hash = "sha256:222bcecbcb56cbc65098d28a26309b2955fb8c42f2784fbd7c73cb3ea9e162ed", size = 12281, upload-time = "2026-11-24T20:16:35.576Z" },
+]
+
+[[package]]
 name = "pyobjc-framework-quartz"
 version = "13.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1075,6 +1094,27 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/c0/e7/bec848be91687c4beb3512b3b334448a164948db28b237719927ee63de1e/pyobjc_framework_uniformtypeidentifiers-13.1.tar.gz", hash = "sha256:a2d8c9e94528dda9e6b95b1a1fd407c8ce33092b5ed7df869a634cdb82889d1a", size = 21123, upload-time = "2026-11-24T20:26:44.562Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/87/cc/22067a1a750e94a361019a2bb8f2c09a7b4ecc6bf50a72bedced060042f7/pyobjc_framework_uniformtypeidentifiers-13.1-py2.py3-none-any.whl", hash = "sha256:ce86daab419e96faece6dc6a707f4173cc4823ccdd7649e17fc36d08b8e632c6", size = 5042, upload-time = "2026-11-24T20:24:02.923Z" },
+]
+
+[[package]]
+name = "pyobjc-framework-vision"
+version = "13.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pyobjc-core" },
+    { name = "pyobjc-framework-cocoa" },
+    { name = "pyobjc-framework-coreml" },
+    { name = "pyobjc-framework-quartz" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/b1/a3/48fcee23de19fd05b1ae3c2e2654ec509ce8bb3641d773c7fef28697819d/pyobjc_framework_vision-13.1.tar.gz", hash = "sha256:e3a6697324f004f57c32c6449e360e1d15daa98dbca45f85f2e07f9c17fef593", size = 71066, upload-time = "2026-11-24T20:26:48.742Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a7/d5/922c0085a27897fce9d85bf300cd2acf4b8411999d68114db4c13113e5f2/pyobjc_framework_vision-13.1-cp312-cp312-macosx_10_13_universal2.whl", hash = "sha256:f122e8fe9ae25b1b727c2deb0e89165d4736644936a9b35e2be106484c5fd8b4", size = 14750, upload-time = "2026-11-24T20:24:26.026Z" },
+    { url = "https://files.pythonhosted.org/packages/d6/e9/4c3eebecb677c41a1db73544320c391f98a9e15d839c9ce19186498c8c8a/pyobjc_framework_vision-13.1-cp313-cp313-macosx_10_13_universal2.whl", hash = "sha256:b849a406f24c1b2627eaa11af13749b7c9807c442331aa16a6beea9c8645ab85", size = 14760, upload-time = "2026-11-24T20:24:27.105Z" },
+    { url = "https://files.pythonhosted.org/packages/a0/bd/5a0d169666950423ff4ddbf59e3f7465c0ae9b844a1812b4f6153f68d7e6/pyobjc_framework_vision-13.1-cp313-cp313t-macosx_10_13_universal2.whl", hash = "sha256:ac29a490dedf362f44eeaea1ca777c23c698b7b22bd3f0fd6d4535bbe0e858e7", size = 14925, upload-time = "2026-11-24T20:24:28.817Z" },
+    { url = "https://files.pythonhosted.org/packages/a1/da/b45146e14b21bd1bac163e0ab681086101b8f5a146d8b5c078dbb7a6a85e/pyobjc_framework_vision-13.1-cp314-cp314-macosx_10_15_universal2.whl", hash = "sha256:010fcff659e2eefa2dea1711cb0b74f93cb680939d981ff6f4393de943fe3a9b", size = 14805, upload-time = "2026-11-24T20:24:29.579Z" },
+    { url = "https://files.pythonhosted.org/packages/a0/1a/e37ac241fa3ed4187ca3d94b66779799b8e406aa1d2715cd651b9de74a90/pyobjc_framework_vision-13.1-cp314-cp314t-macosx_10_15_universal2.whl", hash = "sha256:547bc4a10f00f4b739bfc2e3ccc2453f6b941eec93274232798ae1961935eea6", size = 14988, upload-time = "2026-11-24T20:24:30.386Z" },
+    { url = "https://files.pythonhosted.org/packages/71/78/960ccd6dfbddf192ddd7ba0957cf7c932c02cb5994ef52a6b2d89ff6c841/pyobjc_framework_vision-13.1-cp315-cp315-macosx_10_15_universal2.whl", hash = "sha256:8ad35e8cb84b66c31830d1ae3073ee5dad54795031420ae81d483d899e6a414b", size = 14797, upload-time = "2026-11-24T20:24:31.16Z" },
+    { url = "https://files.pythonhosted.org/packages/db/29/b746097f1708cea884e5c2c788bc82d97655e5d9d8450d0c565a64e7bebd/pyobjc_framework_vision-13.1-cp315-cp315t-macosx_10_15_universal2.whl", hash = "sha256:8519420d7040f4d90cae77fef385d8498434614a1bf4908544d6d5e7a7bcd0c3", size = 14986, upload-time = "2026-11-24T20:24:31.925Z" },
 ]
 
 [[package]]
@@ -1375,6 +1415,7 @@ dependencies = [
     { name = "mcp" },
     { name = "numpy" },
     { name = "pillow" },
+    { name = "pyobjc-framework-vision" },
     { name = "python-multipart" },
     { name = "pywebview" },
     { name = "uvicorn", extra = ["standard"] },
@@ -1387,6 +1428,7 @@ requires-dist = [
     { name = "mcp", specifier = ">=2.3.0" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "pillow", specifier = ">=13.0.0" },
+    { name = "pyobjc-framework-vision", specifier = ">=13.1" },
     { name = "python-multipart", specifier = ">=0.0.34" },
     { name = "pywebview", specifier = ">=6.2.1" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.55.0" },

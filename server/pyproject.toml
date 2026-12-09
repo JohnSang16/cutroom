@@ -8,6 +8,7 @@ dependencies = [
     "mcp>=2.3.0",
     "numpy>=2.5.5",
     "pillow>=13.0.0",
+    "pyobjc-framework-vision>=13.1",
     "python-multipart>=0.0.34",
     "pywebview>=6.2.1",
     "uvicorn[standard]>=0.55.0",
