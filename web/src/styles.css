@@ -380,7 +380,7 @@ body.resizing { user-select: none; }
 .home { height: 100%; position: relative; }
 .side { position: absolute; left: 6px; top: 6px; bottom: 6px; width: 232px; background: var(--panel); border-radius: 10px; box-shadow: inset 0 0 0 1px var(--hair); display: flex; flex-direction: column; padding: 14px 12px; }
 .brand { display: flex; align-items: center; gap: 9px; padding: 16px 6px 22px; }
-.mark { width: 28px; height: 23px; display: block; }
+.mark { width: 44px; height: 36px; display: block; }
 .brand b { font-size: 16px; font-weight: 500; letter-spacing: -.02em; }
 .side .pill { height: 32px; gap: 8px; }
 .side .pill.outline { margin-top: 8px; }
