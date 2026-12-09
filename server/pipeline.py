@@ -1588,7 +1588,23 @@ def edit(p, patch, label=None):
         h["undo"].append({"label": label or next(LABELS[k] for k in LABELS if before.get(k) != after.get(k)), "edl": before})
         h["redo"] = []
         save_history(p, h)
-    return need
+    return need and after != before  # a patch that changes nothing (a click on a clip, a field re-set) never re-renders
+
+
+def reset_stuck():
+    """Server start: no job survives a restart, so a project left processing/rendering would spin forever with an
+    uncancellable bar. Back to ready if a render exists, else an error with a retry. Also kills ffmpeg left orphaned by
+    the last server (ponytail: matched by the projects path in its args, a tracked pid file if that ever misfires)."""
+    subprocess.run(["pkill", "-9", "-f", f"ffmpeg.*{PROJECTS}/"], check=False)
+    for f in PROJECTS.glob("*/project.json"):
+        try:
+            if json.loads(f.read_text()).get("status") not in ("processing", "rendering"):
+                continue
+            ok = (f.parent / "out.mp4").exists()
+            update(f.parent.name, lambda p: p.update(status="ready" if ok else "error", render_progress=None,
+                                                     error=None if ok else "Stopped when cutroom closed, try again"))
+        except Exception:
+            traceback.print_exc()
 
 
 def set_edit_type(pid, t):

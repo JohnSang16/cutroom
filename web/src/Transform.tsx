@@ -30,6 +30,8 @@ export default function Transform({ g, i, frame, onCommit, size: [W, H] }: {
   const move = (e: React.PointerEvent) => {
     const d = drag.current
     if (!d || !e.buttons) return
+    if (!d.v.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 6) return  // a click with a wiggle is not a drag
+    d.v.moved = 1
     if (d.mode === 'move') {
       setLive(i, 'x', (g.x ?? 0), Math.round(d.v.x + (e.clientX - d.x0) * d.v.k))
       setLive(i, 'y', (g.y ?? 0), Math.round(d.v.y + (e.clientY - d.y0) * d.v.k))

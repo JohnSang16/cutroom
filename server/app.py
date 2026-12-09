@@ -27,6 +27,7 @@ if not pl.sfx_items():  # empty sfx folder: synthesize the license-free starter 
         sfx_seed.seed()
     except Exception as e:
         print("sfx seed failed:", e)
+pl.reset_stuck()
 pl.resume_exports()
 threading.Thread(target=face.warm, daemon=True).start()  # compile the face detector before the first render needs it
 

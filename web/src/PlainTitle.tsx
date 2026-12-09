@@ -36,7 +36,7 @@ export default function PlainTitle({ t, frame, size: [W, H], onCommit }: {
       }}
       onPointerMove={(e) => {
         const d = drag.current
-        if (d && e.buttons) setPos({ x: Math.round((e.clientX - d.x0) * d.k), y: Math.round((e.clientY - d.y0) * d.k) })
+        if (d && e.buttons && (pos || Math.hypot(e.clientX - d.x0 - (x / W) * fw, e.clientY - d.y0 - (y / W) * fw) >= 6)) setPos({ x: Math.round((e.clientX - d.x0) * d.k), y: Math.round((e.clientY - d.y0) * d.k) })
       }}
       onPointerUp={() => { drag.current = null; if (pos && (pos.x !== (t.x ?? 0) || pos.y !== (t.y ?? 0))) onCommit(pos) }}>
       {edit ? (
