@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, Copy, Eye, EyeOff, Lock, LockOpen, MousePointer2, Pencil, Scissors, Trash2, ZoomIn, ZoomOut } from 'lucide-react'
+import { Check, ChevronDown, Copy, Eye, EyeOff, Lock, LockOpen, Magnet, MousePointer2, Pencil, Scissors, Trash2, ZoomIn, ZoomOut } from 'lucide-react'
 import { api, brollUrl, coverUrl, type Note, type NoteTrack, type Project } from './api'
 import { cap, fmtShort, fmtTC, seqName, splitAt, type Cue, type OutWord } from './edl'
 import type { InOut, PanelProps, Selection } from './Editor'
@@ -11,6 +11,7 @@ interface Props extends PanelProps {
 }
 
 const STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60]
+const TRACK_OFF = ['v3', 'v2', 'v1', 'a1', 'a3'] as const  // server render.TRACK_OFF
 const TRACKS: { id: string; name: string; sw: string; on?: boolean }[] = [
   { id: 'c1', name: 'Captions', sw: '#4b5a82' },
   { id: 'v3', name: 'B-roll', sw: '#3f7479' },
@@ -46,9 +47,21 @@ export default function Timeline(props: Props) {
   const [zoom, setZoom] = useState(() => Math.min(12, Math.max(1, Number(new URLSearchParams(location.search).get('z')) || 1)))
   const [locked, setLocked] = useState<Record<string, boolean>>({})
   const [sl, setSl] = useState(0)  // timeline scrollLeft
+  const [snap, setSnap] = useState(localStorage.getItem('cutroom.snap') !== '0')
+  const [names, setNames] = useState<Record<string, string>>(() => JSON.parse(localStorage.getItem('cutroom.tracknames') || '{}'))
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [vk, setVk] = useState(1), [ak, setAk] = useState(1)  // video / audio track height multipliers (right side bars)
+  const hidden = new Set(p.hidden ?? [])
+  const toggleHidden = (id: string) => patch({ hidden: hidden.has(id) ? [...hidden].filter((t) => t !== id) : [...hidden, id] })
+  const rename = (id: string, v: string) => {
+    const n = { ...names, [id]: v.trim() }
+    if (!v.trim()) delete n[id]
+    setNames(n); localStorage.setItem('cutroom.tracknames', JSON.stringify(n)); setRenaming(null)
+  }
   const view = useRef({ a: 0, b: 1 })
   const pend = useRef<number | null>(null)  // scrollLeft to apply after a zoom re-lays out the lanes
   const maxZ = Math.max(12, duration / 4)  // zoom in to about 4 visible seconds, whatever the length
+  const MIN_Z = 0.5  // zoomed all the way out the sequence fills half the timeline, like premiere
   useLayoutEffect(() => {
     if (pend.current != null && scroller.current) { scroller.current.scrollLeft = pend.current; setSl(scroller.current.scrollLeft); pend.current = null }
   })
@@ -94,7 +107,7 @@ export default function Timeline(props: Props) {
   const blade = (i: number) => (e: React.MouseEvent) => {
     e.stopPropagation()
     if (locked.v1) return
-    const next = splitAt(p.segments, segs, i, (e.clientX - lanesRef.current!.getBoundingClientRect().left) / pps)
+    const next = splitAt(p.segments, segs, i, snapT((e.clientX - lanesRef.current!.getBoundingClientRect().left) / pps))
     if (next) patch({ segments: next })
   }
 
@@ -143,6 +156,7 @@ export default function Timeline(props: Props) {
   }
   function zoomAt(f: number, k: number) {  // f: 0..1 across the visible window, kept under the cursor
     const { a, b } = view.current, at = a + f * (b - a)
+    if (b - a >= 0.999 && k < 1) return setZoom((z) => Math.max(MIN_Z, z * k))  // already showing it all: zoom out past the end
     const span = Math.min(1, Math.max(1 / maxZ, (b - a) / k))
     setRange(at - f * span, at - f * span + span)
   }
@@ -158,7 +172,7 @@ export default function Timeline(props: Props) {
 
   const step = STEPS.find((s) => s * pps >= 90) ?? 60
   const labels: number[] = []
-  for (let t = 0; t <= duration + 0.001; t += step) labels.push(t)
+  for (let t = 0; t <= Math.max(duration, inner / pps) + 0.001; t += step) labels.push(t)
 
   const speaking = useMemo(() => (t: number) => ow.some((w) => t >= w.os && t <= w.oe), [ow])
   const voicePath = useMemo(() => wave(420, 34, (f) => (speaking(f * duration) ? 1 : 0.06)), [speaking, duration])
@@ -166,9 +180,17 @@ export default function Timeline(props: Props) {
     [speaking, duration, p.music.duck])
   const volY = 88 - Math.min(1, p.music.volume / 0.25) * 60
 
+  const edges = useMemo(() => [0, duration, ...segs.flatMap((g) => [g.os, g.oe]), ...(p.titles ?? []).flatMap((t) => [t.at, t.at + t.dur]),
+    ...(p.broll ?? []).flatMap((b) => [b.at, b.at + (b.dur ?? 2)]), ...(p.markers ?? []).map((m) => m.at), ...[inOut.i, inOut.o].filter((v): v is number => v != null)],
+  [segs, p.titles, p.broll, p.markers, inOut.i, inOut.o, duration])
+  const snapT = (t: number) => {  // magnet on: within 8px of an edge, land on it
+    if (!snap) return t
+    const e = edges.reduce((b, v) => (Math.abs(v - t) < Math.abs(b - t) ? v : b), Infinity)
+    return Math.abs(e - t) * pps <= 8 ? e : t
+  }
   const seekAt = (e: React.PointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
-    seek((e.clientX - r.left) / pps)
+    seek(snapT((e.clientX - r.left) / pps))
   }
   const drag = {
     onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
@@ -233,21 +255,23 @@ export default function Timeline(props: Props) {
             <div className="tl-tools" role="radiogroup" aria-label="Timeline tool">
               <button className={`ib ${tool === 'select' ? 'lit' : ''}`} role="radio" aria-checked={tool === 'select'} aria-label="Selection tool" title="Selection tool (V)" onClick={() => setTool('select')}><MousePointer2 {...sm} /></button>
               <button className={`ib ${tool === 'blade' ? 'lit' : ''}`} role="radio" aria-checked={tool === 'blade'} aria-label="Blade tool" title="Blade tool (B): click a video clip to split it" onClick={() => setTool('blade')}><Scissors {...sm} /></button>
+              <button className={`ib ${snap ? 'lit' : ''}`} aria-pressed={snap} aria-label="Snap" title="Snap: the playhead and cuts stick to clip edges, markers and in/out"
+                onClick={() => { localStorage.setItem('cutroom.snap', snap ? '0' : '1'); setSnap(!snap) }}><Magnet {...sm} /></button>
               <span className="meta-s">{segs.length} clips</span>
             </div>
           )}
           {tab === 'seq' && (
             <div className="zoombar">
-              <button className="ib xs" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(1, z / 1.5))}><ZoomOut {...sm} /></button>
-              <input type="range" className="slider" min={1} max={maxZ} step={0.1} value={zoom} aria-label="Timeline zoom"
-                style={{ width: 90, flex: 'none', ['--p' as string]: `${((zoom - 1) / (maxZ - 1)) * 100}%` }} onChange={(e) => setZoom(+e.target.value)} />
+              <button className="ib xs" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(MIN_Z, z / 1.5))}><ZoomOut {...sm} /></button>
+              <input type="range" className="slider" min={MIN_Z} max={maxZ} step={0.1} value={zoom} aria-label="Timeline zoom"
+                style={{ width: 90, flex: 'none', ['--p' as string]: `${((zoom - MIN_Z) / (maxZ - MIN_Z)) * 100}%` }} onChange={(e) => setZoom(+e.target.value)} />
               <button className="ib xs" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(maxZ, z * 1.5))}><ZoomIn {...sm} /></button>
             </div>
           )}
         </div>
 
         {tab === 'cover' ? <div className="tl-cover"><CoverPanel {...props} /></div> : (
-          <div className="tl-body">
+          <div className="tl-body" style={{ ['--vk' as string]: vk, ['--ak' as string]: ak }}>
             <div className="hdrs">
               <div className="hdr-top" />
               {TRACKS.map((t) => (
@@ -258,15 +282,28 @@ export default function Timeline(props: Props) {
                   </button>
                   <i className="sw" style={{ background: t.sw }} />
                   <span className={`tgt ${t.on ? 'on' : ''}`}>{t.id.toUpperCase()}</span>
-                  <span className="nm">{t.name}</span>
+                  {renaming === t.id ? (
+                    <input className="nm nm-edit" autoFocus defaultValue={names[t.id] ?? t.name} aria-label="Track name"
+                      onBlur={(e) => rename(t.id, e.currentTarget.value)}
+                      onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setRenaming(null) }} />
+                  ) : <span className="nm" title="Double click to rename" onDoubleClick={() => setRenaming(t.id)}>{names[t.id] ?? t.name}</span>}
+                  {(TRACK_OFF as readonly string[]).includes(t.id) && (t.id[0] === 'v' ? (
+                    <button className="ib xs" aria-label={hidden.has(t.id) ? `Show ${t.name}` : `Hide ${t.name}`} aria-pressed={hidden.has(t.id)}
+                      title={hidden.has(t.id) ? 'Show track' : 'Hide track'} onClick={() => toggleHidden(t.id)}>
+                      {hidden.has(t.id) ? <EyeOff {...sm} /> : <Eye {...sm} />}
+                    </button>
+                  ) : (
+                    <button className={`ms ${hidden.has(t.id) ? 'on' : ''}`} aria-pressed={hidden.has(t.id)} aria-label={`Mute ${t.name}`} title="Mute track"
+                      onClick={() => toggleHidden(t.id)}>M</button>
+                  ))}
                   {t.id === 'c1' && (
                     <button className="ib xs" aria-label={p.captions.enabled ? 'Hide captions' : 'Show captions'} aria-pressed={p.captions.enabled}
                       onClick={() => patch({ captions: { ...p.captions, enabled: !p.captions.enabled } })}>
                       {p.captions.enabled ? <Eye {...sm} /> : <EyeOff {...sm} />}
                     </button>
                   )}
-                  {t.id === 'a2' && p.music.track && (
-                    <button className={`ms ${p.music.volume ? '' : 'on'}`} aria-label={p.music.volume ? 'Mute music' : 'Unmute music'} aria-pressed={!p.music.volume} title="Mute"
+                  {t.id === 'a2' && (
+                    <button disabled={!p.music.track} className={`ms ${p.music.volume ? '' : 'on'}`} aria-label={p.music.volume ? 'Mute music' : 'Unmute music'} aria-pressed={!p.music.volume} title="Mute"
                       onClick={() => {
                         if (p.music.volume) lastVol.current = p.music.volume
                         patch({ music: { ...p.music, volume: p.music.volume ? 0 : lastVol.current } })
@@ -366,6 +403,11 @@ export default function Timeline(props: Props) {
                 {marq && <div className="tl-marq" style={{ left: x(Math.min(marq.a, marq.b)), width: Math.abs(x(marq.b) - x(marq.a)) }} />}
                 <div className="ph" style={{ left: x(time) }} />
               </div>
+            </div>
+            <div className="vbars">
+              <div className="hdr-top" />
+              <VBar k={vk} setK={setVk} cls="vb-v" label="Video track height" />
+              <VBar k={ak} setK={setAk} cls="vb-a" label="Audio track height" />
             </div>
             <ZoomScroll a={a} b={b} setRange={setRange} zoomAt={zoomAt} />
           </div>
@@ -483,6 +525,29 @@ function ZoomScroll({ a, b, setRange, zoomAt }: { a: number; b: number; setRange
       <div className="zs-thumb" style={{ left: `${a * 100}%`, width: `${(b - a) * 100}%` }} onPointerDown={down('m')} onPointerMove={move} onPointerUp={up}>
         <i className="zs-end l" onPointerDown={down('l')} onPointerMove={move} onPointerUp={up} />
         <i className="zs-end r" onPointerDown={down('r')} onPointerMove={move} onPointerUp={up} />
+      </div>
+    </div>
+  )
+}
+
+/** premiere's right side bars: drag the bottom circle (or ctrl/cmd + wheel on it) to make that group's tracks taller */
+function VBar({ k, setK, cls, label }: { k: number; setK: (k: number) => void; cls: string; label: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ y0: number; k0: number; h: number } | null>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const wheel = (e: WheelEvent) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); setK(Math.min(3, Math.max(0.6, k * (e.deltaY < 0 ? 1.08 : 1 / 1.08)))) }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
+  })
+  return (
+    <div className={`vb ${cls}`} ref={ref} aria-label={label} title={label}>
+      <div className="vb-thumb">
+        <i className="zs-end t" />
+        <i className="zs-end b" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { y0: e.clientY, k0: k, h: ref.current!.clientHeight } }}
+          onPointerMove={(e) => { const d = drag.current; if (d && e.buttons) setK(Math.min(3, Math.max(0.6, d.k0 * (1 + (e.clientY - d.y0) / d.h)))) }}
+          onPointerUp={() => { drag.current = null }} onDoubleClick={() => setK(1)} />
       </div>
     </div>
   )

@@ -103,7 +103,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
     const base = (g.fit === 'fit' ? Math.min : Math.max)(ss.w / sw, ss.h / sh) * (g.scale ?? 1) * (ss.punch_ins ? g.zoom ?? 1 : 1) * ss.scale
     return { position: 'absolute' as const, width: `${(sw * base / ss.w) * 100}%`, height: `${(sh * base / ss.h) * 100}%`, maxWidth: 'none',
       left: `calc(50% + ${(((g.x ?? 0) + ss.x) / ss.w) * 100}%)`, top: `calc(50% + ${(((g.y ?? 0) + ss.y) / ss.h) * 100}%)`,
-      transform: `translate(-50%, -50%) rotate(${g.rotation ?? 0}deg)`, objectFit: 'fill' as const, opacity: g.opacity ?? 1 }
+      transform: `translate(-50%, -50%) rotate(${g.rotation ?? 0}deg)`, objectFit: 'fill' as const, opacity: p.hidden?.includes('v1') ? 0 : g.opacity ?? 1 }
   })()
   const cue = cues.find((c) => time >= c.s && time < c.e)
   const title = (p.titles ?? []).find((t) => time >= t.at && time < t.at + t.dur)
@@ -143,14 +143,14 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
           {MOCK ? (
             <img className="mock-frame" src={MOCK_FRAME} alt="" style={look || undefined} />
           ) : !p.render?.url ? <div className="frame-empty" /> : (
-            <video ref={video} src={direct ? `/media/${p.id}/${p.source!.file}` : preview ?? p.render.url} playsInline preload="auto" style={directStyle ?? (liveOn && !preview ? liveStyle(liveOn, seg!, size) : undefined)}
+            <video ref={video} muted={direct && !!p.hidden?.includes('a1')} src={direct ? `/media/${p.id}/${p.source!.file}` : preview ?? p.render.url} playsInline preload="auto" style={directStyle ?? (liveOn && !preview ? liveStyle(liveOn, seg!, size) : undefined)}
               onLoadedMetadata={(e) => { e.currentTarget.currentTime = resume.current }}
               onEmptied={() => { resume.current = time }} />
           )}
           </div>
           {MOCK && title?.behind && <div className="mock-behind">{title.text}</div>}
           {MOCK && title && !title.behind && <div className="mock-title">{title.text}</div>}
-          {!preview && (p.titles ?? []).map((t, i) => t.style === 'plain' && time >= t.at && time < t.at + t.dur && (
+          {!preview && !(direct && p.hidden?.includes('v2')) && (p.titles ?? []).map((t, i) => t.style === 'plain' && time >= t.at && time < t.at + t.dur && (
             <PlainTitle key={i} t={t} frame={frame} size={size} show={direct} onCommit={(part) => patch({ titles: (p.titles ?? []).map((o, j) => (j === i ? { ...o, ...part } : o)) })} />
           ))}
           {safe && <SafeZones />}

@@ -76,6 +76,7 @@ export interface Project {
   sequences?: Sequence[]
   active_sequence?: string
   sequence_settings?: SeqSettings | null
+  hidden?: string[]
   can_undo?: boolean
   can_redo?: boolean
   undo_label?: string | null
