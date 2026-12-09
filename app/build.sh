@@ -32,4 +32,5 @@ echo "built $APP"
 # spotlight lists apps in /Applications: keep a copy there, updated in place (deleting it each build made spotlight
 # drop it). the bundle is only a launcher, it runs from this repo
 rsync -a --delete "$APP/" /Applications/cutroom.app/ && touch /Applications/cutroom.app
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/cutroom.app
 mdimport /Applications/cutroom.app 2>/dev/null || true
