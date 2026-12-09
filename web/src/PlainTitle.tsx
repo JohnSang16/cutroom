@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { Title } from './api'
 
-// matches render.PLAIN: Helvetica Neue regular 70px at 1080 wide, block centered at 80% height, lines left aligned
-const SIZE = 70, Y = 0.8
+// matches render.PLAIN: Lucida Grande regular 64px at 1080 wide, block centered at 80% height, lines left aligned
+const SIZE = 64, Y = 0.8
 
 /** the daily-lc caption on the monitor: drag to move, double click to edit. Invisible over the baked text until touched. */
 export default function PlainTitle({ t, frame, size: [W, H], onCommit, show }: {

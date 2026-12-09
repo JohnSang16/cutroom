@@ -130,17 +130,17 @@ def split_frame(cover: Path | None, out: Path):
     return out
 
 
-PLAIN = {"size": 70, "y": 0.80, "lh": 1.2}  # daily-lc caption: regular white text, left aligned lines, centered at 80% height
+PLAIN = {"size": 64, "y": 0.80, "lh": 1.2, "font": "/System/Library/Fonts/LucidaGrande.ttc"}  # daily-lc caption: Lucida Grande regular (premiere default), left aligned lines, centered at 80% height
 
 
 def plain_png(text, cache_dir: Path):
-    """White Helvetica Neue regular, one line per \\n, left aligned, no box (the daily-lc caption). Cached per text and size."""
+    """White Lucida Grande regular, one line per \\n, left aligned, no box (the daily-lc caption). Cached per text and size."""
     size = round(PLAIN["size"] * W / 1080)
     path = cache_dir / ("p" + hashlib.md5(f"{size}|{text}".encode()).hexdigest()[:16] + ".png")
     if path.exists():
         return path
     cache_dir.mkdir(parents=True, exist_ok=True)
-    f = ImageFont.truetype(FONT, size, index=0)
+    f = ImageFont.truetype(PLAIN["font"], size, index=0)
     lines_ = text.split("\n")
     lh = round(size * PLAIN["lh"])
     img = Image.new("RGBA", (max(2, round(max(f.getlength(ln) for ln in lines_)) + 4), lh * len(lines_)), (0, 0, 0, 0))

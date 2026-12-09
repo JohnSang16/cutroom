@@ -981,7 +981,7 @@ button.aclip { text-align: left; }
 .media-row.is-on { background: var(--raised2); }
 
 /* daily-lc caption handle (PlainTitle.tsx): transparent over the baked text, shown while dragging or editing */
-.plain-title { position: absolute; transform: translate(-50%, -50%); white-space: pre; font-family: 'Helvetica Neue', Helvetica, sans-serif;
+.plain-title { position: absolute; transform: translate(-50%, -50%); white-space: pre; font-family: 'Lucida Grande', sans-serif;
   font-weight: 400; line-height: 1.2; color: transparent; cursor: move; outline: 1px dashed transparent; z-index: 3; }
 .plain-title:hover { outline-color: rgba(255, 255, 255, .5); }
 .plain-title.live { color: #fff; background: #000; outline-color: #6ea8ff; }
