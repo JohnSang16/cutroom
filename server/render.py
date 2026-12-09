@@ -364,6 +364,30 @@ def clean_seq(d):
 
 
 _frame_gate = threading.Condition()
+TRACK_OFF = ("v3", "v2", "v1", "a1", "a3")  # timeline tracks with an eye (video) or mute (audio) in p.hidden
+
+
+def tracks_off(p):
+    """p with its hidden tracks left out of the render: v3 b-roll, v2 titles and headlines, v1 the video (black),
+    a1 the voice, a3 sound effects. (captions and music have their own switches: captions.enabled, music.volume)"""
+    hid = set(p.get("hidden") or [])
+    if not hid:
+        return p
+    p = {**p}
+    if "v3" in hid:
+        p["broll"] = []
+    if "v2" in hid:
+        p["titles"] = []
+        p["segments"] = [{k: v for k, v in g.items() if k != "title"} for g in p["segments"]]
+    if "v1" in hid:
+        p["segments"] = [{**g, "opacity": 0.0} for g in p["segments"]]
+    if "a1" in hid:
+        p["mute_voice"] = True
+    if "a3" in hid:
+        p["sfx"] = []
+    return p
+
+
 _frame_users = [None, 0]  # (settings key, renders using it)
 
 
@@ -388,6 +412,7 @@ def render(p: dict, *args, **kw):
             HEAD_Y, TEXT_Y = round(150 * ky), round(453 * ky)
         _frame_users[:] = [key, _frame_users[1] + 1]
     try:
+        p = tracks_off(p)
         if (ss["scale"], ss["x"], ss["y"], ss["punch_ins"]) != (1.0, 0.0, 0.0, True):  # sequence frame: on top of every clip
             p = {**p, "segments": [{**g, "scale": num(g.get("scale", 1.0), 1.0) * ss["scale"], "x": num(g.get("x")) + ss["x"],
                                     "y": num(g.get("y")) + ss["y"], **({} if ss["punch_ins"] else {"zoom": 1.0})} for g in p["segments"]]}
@@ -468,7 +493,7 @@ def _render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path,
                    f"[fg{k}][m{k}]alphamerge[fa{k}]", f"[bt{k}][fa{k}]overlay=0:0:enable='{en}',format=yuv420p[v{k}]"]
         if color_chain(g):
             fc.append(f"[v{k}]{color_chain(g)}[v{k}c]")
-        fc.append(f"[{k}:a]aresample={SR},aformat=channel_layouts=stereo{',' + cuts.atempo(sp) if sp != 1 else ''}[a{k}]")
+        fc.append(f"[{k}:a]aresample={SR},aformat=channel_layouts=stereo{',' + cuts.atempo(sp) if sp != 1 else ''}{',volume=0' if p.get('mute_voice') else ''}[a{k}]")
     args += frames
     fc.append("".join(f"[v{k}{'c' if color_chain(g) else ''}][a{k}]" for k, g in enumerate(segs)) + f"concat=n={n}:v=1:a=1[vc][ac]")
     v, idx = "vc", n + nf

@@ -594,6 +594,11 @@ def apply_patch(p, patch):
                 for g in p["segments"]:
                     g["zoom"] = 1.0
             render_needed = True
+    if isinstance(patch.get("hidden"), list):  # track eye/mute toggles (render.TRACK_OFF)
+        hid = sorted({t for t in patch["hidden"] if t in render.TRACK_OFF})
+        if hid != sorted(p.get("hidden") or []):
+            p["hidden"] = hid
+            render_needed = True
     if isinstance(patch.get("markers"), list):  # markers never re-render
         p["markers"] = clean_markers(patch["markers"])
     if isinstance(patch.get("notes"), list):  # notes alone never re-render
@@ -1390,7 +1395,7 @@ def caption_file(p, fmt):
 # ---------- sequences: alternate cuts of the same take. top-level EDL = the active one ----------
 
 EDL = ("words", "segments", "titles", "captions", "music", "sfx", "broll", "cover", "hook", "style_sheet", "structure",
-       "approved_variant", "audio", "edit_type", "sequence_settings")
+       "approved_variant", "audio", "edit_type", "sequence_settings", "hidden")
 
 
 def edl(p):
@@ -1567,7 +1572,7 @@ UNDO_CAP = 50
 LABELS = {"approved_variant": "hook pick", "words": "cut words", "segments": "layout", "titles": "titles",
           "captions": "captions", "style_sheet": "style", "music": "music", "sfx": "sound effects", "broll": "b-roll",
           "cover": "cover", "hook": "hook", "structure": "structure", "audio": "clean voice",
-          "edit_type": "edit type", "sequence_settings": "sequence settings"}
+          "edit_type": "edit type", "sequence_settings": "sequence settings", "hidden": "track visibility"}
 
 
 def history(p):
