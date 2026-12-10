@@ -519,7 +519,7 @@ def _render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path,
         if Path(b["file"]).suffix.lower() in IMAGE_EXT:
             args += ["-loop", "1", "-framerate", str(FPS), "-t", f"{dur:.3f}", "-i", str(f)]
         else:
-            args += ["-t", f"{dur:.3f}", "-i", str(f)]
+            args += ["-ss", f"{float(b.get('in') or 0):.3f}", "-t", f"{dur:.3f}", "-i", str(f)]
         cards = windows(at, at + dur, True)
         if not cards:
             fc.append(f"[{idx}:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps={FPS},format=yuva420p,setpts=PTS-STARTPTS+{at:.3f}/TB[b{k}]")

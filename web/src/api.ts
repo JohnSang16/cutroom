@@ -21,7 +21,7 @@ export interface Music { track: string | null; volume: number; duck: boolean; st
 export interface SfxCue { at: number; name: string; gain_db: number }
 export type SfxRole = 'whoosh' | 'impact' | 'riser' | 'ui' | 'reward' | 'meme'
 export interface SfxItem { name: string; category: string; file: string; url: string; role?: SfxRole; lufs?: number }
-export interface BrollClip { file: string; at: number; dur: number }
+export interface BrollClip { file: string; at: number; dur: number; in?: number }
 export interface Render { url: string; version: number; seconds: number; faces?: [number, number[] | null][]; baked?: Partial<Record<'x' | 'y' | 'scale' | 'rotation' | 'opacity', number>>[] }
 export interface ChatTurn { role: 'user' | 'assistant'; text: string }
 export type NoteTrack = 'video' | 'broll' | 'captions' | 'voice' | 'music' | 'sfx' | 'cover'
@@ -96,7 +96,8 @@ export interface ProjectSummary {
 }
 export interface StyleSheet { name: string; knobs: Pick<Captions, 'max_words' | 'style' | 'position'> }
 export interface Track { slug: string; title: string; mood: string; file?: string; url: string | null; artist?: string; ig_search?: string; source?: string; kind?: 'song' | 'stock' }
-export interface BrollItem { file: string; folder: string; kind: 'image' | 'video'; url: string }
+export interface BrollItem { file: string; folder: string; kind: 'image' | 'video'; url: string; desc?: string; beat?: string; best_in?: number | null; best_out?: number | null; licence?: string; frames?: string[]; full_screen_ok?: boolean }
+export interface CommonsHit { title: string; page: string; thumb: string; w: number; h: number; licence: string; author: string }
 /** import browser (v3), all paths inside the home dir */
 export interface Place { name: string; path: string; group: 'favorites' | 'local' | 'cloud' }
 export interface FsEntry { name: string; path: string; kind: 'dir' | 'video' | 'audio'; size?: number; mtime?: number; duration?: number | null }
@@ -192,6 +193,9 @@ export const api = {
     return req<SfxItem>('POST', '/api/sfx', f)
   },
   broll: () => req<BrollItem[]>('GET', '/api/broll'),
+  fetchBroll: (ref: string) => req<BrollItem>('POST', '/api/broll/fetch', { ref }),
+  searchBroll: (q: string) => req<CommonsHit[]>('GET', `/api/broll/search?q=${encodeURIComponent(q)}`),
+  noteBroll: (file: string, note: { desc?: string; best_in?: number; best_out?: number }) => req<BrollItem>('PATCH', '/api/broll/note', { file, ...note }),
   places: () => req<Place[] | Record<string, Omit<Place, 'group'>[]>>('GET', '/api/fs/places').then(normPlaces),
   ls: (path = '') => req<FsList | FsEntry[]>('GET', `/api/fs/list?path=${encodeURIComponent(path)}`).then((r) => normList(r, path)),
   importFile: (path: string, name: string, settings: ImportSettings) =>

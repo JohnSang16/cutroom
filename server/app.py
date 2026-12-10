@@ -8,9 +8,11 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
+import broll_fetch
 import chat
 import face
 import fsapi
@@ -478,6 +480,43 @@ def add_broll(file: UploadFile = File(...), folder: str = Form("")):
         shutil.copyfileobj(file.file, f)
     rel = dest.relative_to(pl.BROLL).as_posix()
     return next(b for b in pl.broll_items() if b["file"] == rel)
+
+
+def _broll_item(rel):
+    return next(b for b in pl.broll_items() if b["file"] == rel)
+
+
+def _fetching(fn, *a, **k):
+    try:
+        return fn(*a, **k)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except OSError as e:  # urllib errors are OSErrors: the site is down, blocked or rate limiting
+        raise HTTPException(502, f"could not reach the site: {e}")
+
+
+@app.get("/api/broll/search")
+def broll_search(q: str = ""):
+    """Wikimedia Commons pictures for a few words."""
+    return _fetching(broll_fetch.search_commons, q.strip(), 8) if q.strip() else []
+
+
+@app.post("/api/broll/fetch")
+async def broll_fetch_one(request: Request):
+    """{ref: Pexels or Mixkit URL, mixkit:<id>, or a Commons File: page, folder?}. Downloads it, returns the b-roll item."""
+    body = await request.json()
+    folder = "/".join(safe_name(x) for x in str(body.get("folder") or "stock").split("/") if x.strip(". ")) or "stock"
+    row = await run_in_threadpool(_fetching, broll_fetch.fetch, str(body.get("ref") or ""), pl.BROLL, folder)
+    return _broll_item(row["file"])
+
+
+@app.patch("/api/broll/note")
+async def broll_note(request: Request):
+    """{file, desc?, beat?, best_in?, best_out?}: what a clip shows and its usable window."""
+    body = await request.json()
+    keys = {k: body[k] for k in ("desc", "beat", "best_in", "best_out") if k in body}
+    _fetching(broll_fetch.note, pl.BROLL, str(body.get("file") or ""), **keys)
+    return _broll_item(body["file"])
 
 
 @app.get("/api/sfx")

@@ -158,7 +158,7 @@ Style sheets available: {json.dumps(sorted(sheets))}
 {sheet_block}
 
 Music library: {json.dumps([{k: t[k] for k in ("slug", "title", "mood")} for t in music])}
-B-roll files: {json.dumps([b["file"] for b in broll])}
+B-roll files: {json.dumps([{"file": b["file"], **({"shows": b["desc"]} if b.get("desc") else {})} for b in broll])}
 
 Recent chat:
 {history}

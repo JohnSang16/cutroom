@@ -14,6 +14,7 @@ from pathlib import Path
 
 import numpy
 
+import broll_fetch
 import chat
 import cuts
 import edit_types
@@ -34,6 +35,7 @@ STEPS = [("copy", "copying your video"), ("listen", "listening to your video"), 
          ("cover", "making your cover"), ("render", "putting it all together")]
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 BROLL_GAP, BROLL_DUR = 2.5, 2.0
+BROLL_PER_MIN = 3   # talking heads: more cutaways than this and the speaker is off screen too much
 SFX_CATS = ("transition", "suspense", "popup", "ui", "meme", "reward", "money", "wake")
 AUDIO_EXT = {".wav", ".mp3", ".m4a", ".aac", ".ogg"}
 CLEAN_VOICE_DEFAULT = "off"
@@ -1133,14 +1135,24 @@ def project_voice(p):
 
 
 def broll_items():
-    out = []
+    """Files in data/broll, plus what manifest.json knows about each (desc, usable window, licence, look frames)."""
+    out, man = [], broll_fetch.meta(BROLL)
     for f in sorted(BROLL.rglob("*")):
         ext = f.suffix.lower()
-        if f.is_file() and not f.name.startswith(".") and (ext in VIDEO_EXT or ext in render.IMAGE_EXT):
-            rel = f.relative_to(BROLL).as_posix()
+        rel = f.relative_to(BROLL).as_posix()
+        if f.is_file() and not any(x.startswith(".") for x in rel.split("/")) and (ext in VIDEO_EXT or ext in render.IMAGE_EXT):
+            m = man.get(rel, {})
             out.append({"file": rel, "folder": f.parent.relative_to(BROLL).as_posix().replace(".", ""),
-                        "kind": "image" if ext in render.IMAGE_EXT else "video", "url": f"/media/broll/{rel}"})
+                        "kind": "image" if ext in render.IMAGE_EXT else "video", "url": f"/media/broll/{rel}",
+                        "desc": m.get("desc") or "", "beat": m.get("beat") or "", "best_in": m.get("best_in"), "best_out": m.get("best_out"),
+                        "licence": m.get("licence") or "", "frames": [f"/media/broll/{x}" for x in m.get("frames") or []],
+                        "full_screen_ok": m.get("full_screen_ok", True)})
     return out
+
+
+def broll_tokens(b):
+    """What a keyword can match: the file name, the description, the beat."""
+    return tokens(f"{b['file']} {b.get('desc') or ''} {b.get('beat') or ''}")
 
 
 def tokens(s):
@@ -1149,7 +1161,8 @@ def tokens(s):
 
 def heuristic_keywords(words):
     """No claude: per line, the first kept word that names something in the b-roll library."""
-    lib = set().union(*(tokens(b["file"]) for b in broll_items())) if broll_items() else set()
+    items = broll_items()
+    lib = set().union(*(broll_tokens(b) for b in items)) if items else set()
     out = []
     for line in cuts.lines(words):
         hit = next((w for w in line if tokens(w["w"]) & lib), None)
@@ -1159,8 +1172,8 @@ def heuristic_keywords(words):
 
 
 def auto_broll(keywords, words, segs):
-    """Place matching b-roll at each keyword's output time, ~2s each, at most one per 2.5s."""
-    items = [(b, tokens(b["file"])) for b in broll_items()]
+    """Place matching b-roll at each keyword's output time, ~2s each, at most one per 2.5s and 3 a minute."""
+    items = [(b, broll_tokens(b)) for b in broll_items()]
     total = cuts.out_duration(segs)
     used, placed, recs, last = {}, [], [], -99.0
     for kw in keywords:
@@ -1173,10 +1186,16 @@ def auto_broll(keywords, words, segs):
         want = tokens(str(kw.get("word", "")))
         matches = [b for b, toks in items if want & toks]
         pick = None
-        if matches and at - last >= BROLL_GAP and at + 0.5 < total:
+        if matches and at - last >= BROLL_GAP and at + 0.5 < total and sum(1 for x in placed if at - 60 < x["at"]) < BROLL_PER_MIN:
             pick = min(matches, key=lambda b: used.get(b["file"], 0))
             used[pick["file"]] = used.get(pick["file"], 0) + 1
-            placed.append({"file": pick["file"], "at": at, "dur": round(min(BROLL_DUR, total - at), 2)})
+            dur = min(BROLL_DUR, total - at)
+            clip = {"file": pick["file"], "at": at}
+            if pick["kind"] == "video" and pick.get("best_in") is not None:  # play the window someone marked as the good part
+                clip["in"] = pick["best_in"]
+                if pick.get("best_out") is not None:
+                    dur = min(dur, pick["best_out"] - pick["best_in"])
+            placed.append({**clip, "dur": round(dur, 2)})
             last = at
         recs.append({"at": at, "word": kw.get("word"), "matched": pick["file"] if pick else None})
     return placed, recs
