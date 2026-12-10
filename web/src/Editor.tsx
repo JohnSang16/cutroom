@@ -75,11 +75,12 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
   }, [id])
   const busy = isBusy(p) || !!p?.exports?.some((e) => e.status === 'queued' || e.status === 'running')
   useEffect(() => {
-    if (!busy) return
+    // fast while busy; idle still checks every 3s so work started elsewhere (a drop, a restart) shows up
+    // ponytail: idle poll only swaps state in when the server went busy, an edit made elsewhere needs a reload
     const t = setInterval(() => {
       if (inflight.current) return
-      api.get(id).then((x) => !inflight.current && setP(x), () => {})
-    }, 1000)
+      api.get(id).then((x) => !inflight.current && (busy || isBusy(x)) && setP(x), () => {})
+    }, busy ? 1000 : 3000)
     return () => clearInterval(t)
   }, [busy, id])
 
