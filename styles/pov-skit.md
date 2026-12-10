@@ -1,4 +1,4 @@
-# pov: one take, top text
+# pov-skit: one take, top text
 
 source: "pov: your dad's reaction to you making 88k/mo" (instagram.com/p/DcCujZntfST) and "pov: she wants flowers but you study computer science" (instagram.com/reel/C7NEqOiI-19)
 type: one take, top text

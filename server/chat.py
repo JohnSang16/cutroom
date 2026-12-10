@@ -117,7 +117,7 @@ Answer with ONLY a JSON object, no prose, no code fences: {answer}
 
 The patch is a partial project.json. Allowed keys only:
 - "words": [{{"i": <index>, "kept": true|false}}]  (bring back or cut words by index)
-- "captions": {{"enabled": bool, "max_words": 1-4, "style": "bold"|"gus"|"pixel"|"regular", "position": 0.1-0.9 (fraction of height)}}
+- "captions": {{"enabled": bool, "max_words": 1-4, "style": "bold"|"punchy"|"pixel"|"regular", "position": 0.1-0.9 (fraction of height)}}
 - "style_sheet": "<name from style sheets>"  (switches the whole look: sets captions from the sheet; use when the user says "in X style")
 - "audio": {{"remove_music": bool}} strips music baked into the recording (demucs voice isolation, slow the first time). Use it when the user hears music that is not the added track.
 - NOTE on "music": it only sets the track cutroom ADDS. Music that was playing while recording is baked into the voice audio and no setting here changes it. If the user complains about that, say so plainly (clean_voice "strong" only trims noise and hiss, it cannot remove music), never claim you turned it down.

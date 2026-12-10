@@ -37,13 +37,14 @@ FONTS = Path(__file__).resolve().parent / "fonts"
 # caption looks, picked by captions.style. file None = Helvetica Neue Bold. styles/*.md say which one each sheet uses.
 CAPTION_STYLES = {
     "bold": {"file": None, "var": None, "size": 92, "stroke": 8, "shadow": False, "lower": False},
-    "gus": {"file": "Montserrat.ttf", "var": b"ExtraBold", "size": 96, "stroke": 0, "shadow": True, "lower": True},
+    "punchy": {"file": "Montserrat.ttf", "var": b"ExtraBold", "size": 96, "stroke": 0, "shadow": True, "lower": True},
     "pixel": {"file": "PixelifySans.ttf", "var": b"Medium", "size": 64, "stroke": 0, "shadow": False, "lower": True},
     "regular": {"file": None, "var": None, "size": 52, "stroke": 0, "shadow": True, "lower": True},
     "clean": {"file": None, "var": None, "size": 60, "stroke": 0, "shadow": True, "lower": False},
 }
 
-# split layout (styles/hourglass.md): media card on top, speaker card at the bottom, headline in a red box
+CAPTION_STYLES["gus"] = CAPTION_STYLES["punchy"]  # old name, saved projects still say gus
+# split layout (styles/teacher.md): media card on top, speaker card at the bottom, headline in a red box
 BG, DOT, RED, BORDER = (10, 10, 10), (30, 30, 30), (216, 31, 38), (255, 255, 255, 56)
 TOP_CARD = (40, 250, 1000, 790)    # x, y, w, h
 BOT_CARD = (40, 1160, 1000, 720)

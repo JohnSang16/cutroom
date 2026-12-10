@@ -5,13 +5,13 @@ from pathlib import Path
 import pipeline as pl
 import render
 
-for name, style in (("gus", "gus"), ("sarah", "pixel"), ("pov", "regular"), ("hourglass", "clean")):
+for name, style in (("fast-vlog", "punchy"), ("cozy-build", "pixel"), ("pov-skit", "regular"), ("teacher", "clean")):
     k = pl.style_knobs(name)
     assert k and k["style"] == style, (name, k)
 
 p = {"captions": {"enabled": True, "max_words": 3, "style": "bold", "position": 0.7}, "words": [], "segments": []}
-assert pl.apply_patch(p, {"style_sheet": "sarah"}) and p["captions"]["style"] == "pixel" and p["style_sheet"] == "sarah"
-assert not pl.apply_patch(p, {"style_sheet": "nope"}) and p["style_sheet"] == "sarah"
+assert pl.apply_patch(p, {"style_sheet": "cozy-build"}) and p["captions"]["style"] == "pixel" and p["style_sheet"] == "cozy-build"
+assert not pl.apply_patch(p, {"style_sheet": "nope"}) and p["style_sheet"] == "cozy-build"
 
 import caption_track
 
@@ -23,7 +23,7 @@ for st in render.CAPTION_STYLES:
     assert img.getbbox(), st  # something got drawn
     img.save(out / f"{st}.png")
     frames[st] = img.tobytes()
-assert frames["gus"] != frames["bold"]
+assert frames["punchy"] != frames["bold"]
 assert render.caption_style({"active_word": False}, 0)["hl"] is None
 assert render.caption_style({"active_word": True, "highlight": "red;drop"}, 0)["hl"] == render.HIGHLIGHT
 print("ok", out)

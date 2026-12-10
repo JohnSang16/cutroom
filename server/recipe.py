@@ -314,7 +314,7 @@ if __name__ == "__main__":  # pure parts only: no claude, no study on disk
     y[int(3 * SR): int(3.3 * SR)] += rng.normal(0, 0.05, int(0.3 * SR))
     v, hits, mus = sound(y, [{"s": 0.0, "e": 2.0}])
     assert len(hits) == 1 and abs(hits[0]["at"] - 3.0) < 0.05 and hits[0]["level_db"] < 0, hits
-    assert clean_captions({"max_words": 9, "style": "gus", "position": 2, "animation": "spin"}) == {"max_words": 6, "style": "gus", "position": 0.9}
+    assert clean_captions({"max_words": 9, "style": "punchy", "position": 2, "animation": "spin"}) == {"max_words": 6, "style": "punchy", "position": 0.9}
     # patch: one punch in per 2s on a 10s reference -> zoom flips about every 2s, sfx density clamps
     ws = cuts.mark_cuts([{"i": k, "w": f"w{k}", "s": k * 0.35, "e": k * 0.35 + 0.3} for k in range(60)])
     p = {"segments": cuts.build_segments(ws), "words": ws, "titles": [{"at": 1.0, "text": "x"}], "structure": None}

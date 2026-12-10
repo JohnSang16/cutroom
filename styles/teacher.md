@@ -1,4 +1,4 @@
-# hourglass: talking head, split cards, a rehook every 25s
+# teacher: talking head, split cards, a rehook every 25s
 
 source: reference reel on "the hourglass effect" (every viewer has about 25 seconds of attention, so rehook before it runs out). rubric lives in `server/retention.md`.
 type: talking head, split cards, rehook every 25s

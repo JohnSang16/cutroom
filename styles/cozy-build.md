@@ -1,4 +1,4 @@
-# sarah: clean, calm, pixel captions
+# cozy-build: clean, calm, pixel captions
 
 source: @sarahli.mp3 reels, bunny study timer (instagram.com/reel/DfzkPEShP0G) and last day at amazon (instagram.com/reel/DeAWAELSFdy)
 type: clean, calm, pixel captions
@@ -13,7 +13,7 @@ soft, cozy, honest. builds and day in my life. lets a shot breathe.
 - title on frame 1 in a clean medium weight sans, sentence case, two lines, top third, no stroke
 
 ## pacing
-- new shot every 2 to 4s, calmer than gus
+- new shot every 2 to 4s, calmer than fast-vlog
 - voiceover over process shots: overhead flat lays of hands, macro on the object, wide of the desk
 - feelings out loud ("i'm pretty scared, but i'm also excited")
 - still cut pauses over 0.3s, the calm comes from the shots, not dead air
