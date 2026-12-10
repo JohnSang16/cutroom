@@ -160,6 +160,10 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
             <div className={`cap cap-${p.captions.style}`} style={capStyle}>{p.captions.style === 'bold' ? cue.text.toUpperCase() : cue.text}</div>
           )}
           {busy && <Progress p={p} firstRun={firstRun} run={run} />}
+          {p.captions.enabled && !busy && (
+            <CapBox p={p} on={sel?.kind === 'cue'} frame={frame} onPick={() => select({ kind: 'cue', i: Math.max(0, cues.findIndex((c) => time >= c.s && time < c.e)) })}
+              onCommit={(position) => patch({ captions: { ...p.captions, position } })} />
+          )}
           {seg && !preview && sel?.kind === 'segment' && segs[sel.i] === seg && (
             <Transform size={size} src={p.source ? [p.source.width, p.source.height] : undefined} g={seg} i={sel.i} frame={frame} onCommit={(part) => patch({ segments: p.segments.map((s, j) => ((sel.many ?? [sel.i]).includes(j) ? { ...s, ...part } : s)) })} />
           )}
@@ -285,5 +289,24 @@ export function StepList({ steps, failed }: { steps: Project['steps']; failed: b
         )
       })}
     </ol>
+  )
+}
+
+/** the caption band on the video: click selects all captions, drag up or down moves them (captions.position) */
+function CapBox({ p, on, frame, onPick, onCommit }: { p: Project; on: boolean; frame: MutableRefObject<HTMLDivElement | null>; onPick: () => void; onCommit: (y: number) => void }) {
+  const [y, setY] = useState<number | null>(null)
+  const pos = y ?? p.captions.position
+  const h = 9 * (p.captions.scale ?? 1)  // band height in % of the frame, roughly one caption line
+  return (
+    <div className={`capbox ${on ? 'on' : ''}`} style={{ top: `${pos * 100}%`, height: `${h}%` }} title="Captions: click to edit all, drag to move"
+      onPointerDown={(e) => {
+        e.stopPropagation(); onPick()
+        const r = frame.current?.getBoundingClientRect()
+        if (!r) return
+        let last = pos
+        const move = (ev: PointerEvent) => { last = Math.min(0.9, Math.max(0.1, (ev.clientY - r.top) / r.height)); setY(last) }
+        const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); if (Math.abs(last - p.captions.position) > 0.005) onCommit(+last.toFixed(3)); setY(null) }
+        addEventListener('pointermove', move); addEventListener('pointerup', up)
+      }} />
   )
 }

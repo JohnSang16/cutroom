@@ -282,7 +282,7 @@ export default function Inspector(props: Props) {
 
         {cue && (
           <>
-            <Head icon={<span className="pico"><Type {...ic} /></span>} name={`“${cue.text}”`} meta={`C1, ${fmtTC(cue.s)} to ${fmtTC(cue.e)}`} />
+            <Head icon={<span className="pico"><Type {...ic} /></span>} name={`All captions (${cues.length})`} meta={`Changes apply to every caption. Picked: “${cue.text}” at ${fmtTC(cue.s)}. Drag the box on the video to move them.`} />
             <Group name="Animation">
               <Row k="Preset"><AnimSelect value={p.captions.animation ?? 'pop'} onChange={(animation) => patch({ captions: { ...p.captions, animation } })} /></Row>
             </Group>

@@ -12,7 +12,7 @@ export const EFFECTS = ['blur', 'vignette', 'sharpen', 'bw', 'warm', 'cool', 'fi
 export type Effect = typeof EFFECTS[number]
 export type CaptionAnim = 'none' | 'pop' | 'bounce' | 'fade' | 'karaoke' | 'typewriter' | 'squeeze' | 'stretch' | 'flicker' | 'rise' | 'blur'
 export interface Title { at: number; dur: number; text: string; behind?: boolean; style?: 'plain'; scale?: number; rotation?: number; x?: number; y?: number; animation?: CaptionAnim }
-export interface Captions { enabled: boolean; max_words: number; style: string; position: number; active_word?: boolean; highlight?: string; animation?: CaptionAnim; drop_fillers?: boolean }
+export interface Captions { enabled: boolean; max_words: number; scale?: number; style: string; position: number; active_word?: boolean; highlight?: string; animation?: CaptionAnim; drop_fillers?: boolean }
 export type CleanVoice = 'off' | 'light' | 'normal' | 'strong'
 export interface Audio { clean_voice: CleanVoice; remove_music?: boolean }
 /** a standalone clip found in a long take, times in SOURCE seconds */

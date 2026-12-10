@@ -74,7 +74,7 @@ def caption_style(cap, y, cx=None):
     hl = str(cap.get("highlight") or HIGHLIGHT)
     file = FONTS / st["file"] if st["file"] and (FONTS / st["file"]).exists() else None
     return {"font": file or FONT, "index": 0 if file or cap.get("style") == "regular" else 1, "var": st["var"] if file else None,
-            "size": st["size"], "stroke": st["stroke"], "stroke_color": "#000000", "shadow": st["shadow"], "color": "#ffffff",
+            "size": round(st["size"] * min(max(float(cap.get("scale") or 1), 0.5), 2.0)), "stroke": st["stroke"], "stroke_color": "#000000", "shadow": st["shadow"], "color": "#ffffff",
             "hl": (hl if re.fullmatch(r"#[0-9a-fA-F]{6}", hl) else HIGHLIGHT) if cap.get("active_word") else None,
             "upper": not st["lower"], "y": y, "cx": SAFE_CX if cx is None else cx, "max_w": SAFE_W / W,
             "anim": cap.get("animation") if cap.get("animation") in caption_track.ANIMATIONS else "pop"}
