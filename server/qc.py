@@ -58,7 +58,34 @@ def captions(cues):
     return out
 
 
+def opening(text, n=2):
+    return re.sub(r"[^a-z0-9' ]", "", text.lower()).split()[:n]
+
+
+def restarts(parts):
+    """Hidden restarts: whisper over a whole take can merge "the one who doesn't fe... the one who doesn't feel" into one clean
+    sentence. Split each kept piece at its silences, transcribe the parts on their own, and pass the texts here (one list of
+    part texts per piece, in order). A piece whose parts open with the same two words, or whose first part repeats the
+    previous piece's last opening, is flagged. Adapted from ghost-editor subcheck.py (MIT, kurbaitaev).
+    -> [{"piece", "code", "msg"}]"""
+    out, prev = [], None
+    for k, texts in enumerate(parts):
+        heads = [h for h in (opening(t) for t in texts) if len(h) == 2]
+        for a, b in zip(heads, heads[1:]):
+            if a == b:
+                out.append({"piece": k, "code": "repeat", "msg": f"piece {k + 1} says \"{' '.join(a)}\" twice, a restart whisper merged"})
+                break
+        if prev and heads and heads[0] == prev:
+            out.append({"piece": k, "code": "repeats_previous", "msg": f"piece {k + 1} opens like piece {k}, a restart across the cut"})
+        prev = heads[-1] if heads else None
+    return out
+
+
 if __name__ == "__main__":
+    assert restarts([["the one who doesnt fe", "the one who doesnt feel it"], ["next up"]]) == [
+        {"piece": 0, "code": "repeat", "msg": 'piece 1 says "the one" twice, a restart whisper merged'}]
+    assert [r["code"] for r in restarts([["we start here", "then more"], ["then more again"]])] == ["repeats_previous"]
+    assert restarts([["a clean line", "another one"], []]) == [] and restarts([]) == []
     import tempfile
     from pathlib import Path
     src = Path(__file__).parent / "test_media" / "voice.wav"

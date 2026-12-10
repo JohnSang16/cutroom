@@ -227,6 +227,9 @@ def script_prompt(p, llm_takes):
     take = """1. "cut": word indexes to cut because they are a retake, restart, stutter or false start the speaker
    abandoned (e.g. "wait let me do that again", a sentence started and restarted). Keep the LAST good take.
    Words already marked CUT are cut; you may add more, not remove. Each item: {"i": <index>, "reason": "retake"|"false_start"}.
+   Picking between takes of one sentence: the later take wins unless it stumbles (people warm up), and the take must still say what
+   was meant, the live wording is usually better than the plan. Sentences said in one breath stay one run: do not mix takes
+   sentence by sentence, that adds a cut for each. Join from another run only for a one liner (a joke, a call to action).
 """ if llm_takes else '1. "cut": always [] (take selection is disabled).\n'
     return f"""You are reading a raw talking-head take like a script, for a short 9:16 reel.
 Answer with ONLY a JSON object, no prose, no code fences:

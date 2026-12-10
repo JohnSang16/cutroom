@@ -1,4 +1,5 @@
 """Pure cut logic: words in, cut flags / segments / output-time mapping out. `python cuts.py` self-checks."""
+import difflib
 import re
 
 FILLERS = {"um", "umm", "uh", "uhh", "uhm", "er", "erm", "ah", "hmm", "hm", "mm"}
@@ -14,6 +15,17 @@ ZOOMS = (1.0, 1.0)  # no automatic alternating punch in: 100% = the take fills t
 
 def norm(w):
     return re.sub(r"[^a-z0-9']", "", w.lower())
+
+
+def same(a, b):
+    """Two normalized words that whisper may have spelled differently between takes: equal, or a shared 4 letter stem
+    ("feel"/"feeling"), or close enough ("doesnt"/"doesn't" is already equal after norm, "gonna"/"going to" is not).
+    Under 4 letters only equal counts, so "the"/"then" never match. Adapted from ghost-editor takes.py wsim (MIT, kurbaitaev)."""
+    if a == b:
+        return True
+    if len(a) < 4 or len(b) < 4:
+        return False
+    return a[:4] == b[:4] or difflib.SequenceMatcher(None, a, b).ratio() >= 0.8
 
 
 def mark_cuts(words):
@@ -34,7 +46,7 @@ def mark_cuts(words):
             if live[j]["s"] - live[i]["s"] > RETAKE_WINDOW:
                 break
             restart = live[j]["s"] - live[j - 1]["e"] > PAUSE
-            if restart and toks[i:i + 3] == toks[j:j + 3]:
+            if restart and all(same(toks[i + k], toks[j + k]) for k in range(3)):
                 for w in live[i:j]:
                     w["kept"], w["reason"] = False, "retake"
                 i = j - 1
@@ -252,6 +264,14 @@ if __name__ == "__main__":
     ws = mark_cuts(mk("this is my hook. this is my hook done", gaps={4: 0.8}))
     assert [w["kept"] for w in ws] == [False] * 4 + [True] * 5, [(w["w"], w["reason"]) for w in ws]
     assert ws[0]["reason"] == "retake"
+
+    # a retake whisper spelled differently the second time still counts
+    ws = mark_cuts(mk("the one who doesnt feel it. the one who doesn't feeling it done", gaps={6: 0.8}))
+    assert [w["kept"] for w in ws[:6]] == [False] * 6 and ws[6]["kept"], [(w["w"], w["kept"]) for w in ws]
+    assert same("feel", "feeling")
+    assert not same("the", "then") and not same("cat", "car") and same("hook", "hooks")
+    ws = mark_cuts(mk("we shipped it. so ship them now soon", gaps={3: 0.8}))
+    assert all(w["kept"] for w in ws), "words that only look alike are not a retake"
 
     # no retake when the repeat runs on without a pause (could be intentional)
     ws = mark_cuts(mk("i want to go and i want to stay"))
