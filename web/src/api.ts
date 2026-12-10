@@ -42,7 +42,7 @@ export interface ExportRecord {
 export interface ExportBody { presets: string[]; fit?: Fit; quality?: Quality; fps?: number; range?: { s: number; e: number }; dir?: string; name?: string }
 export interface Sequence { id: string; name: string; created: string; updated: string }
 export interface QcCheck { id: string; measured: number; want: string; pass: boolean }
-export interface Qc { version: number | null; loudness: { lufs: number; tp: number; lra: number; pass: boolean; checks: QcCheck[] } | null; captions: { at: number; code: string; msg: string }[]; file?: { pass: boolean; checks: { id: string; msg: string; pass: boolean }[]; silences: { at: number; dur: number }[] } | null }
+export interface Qc { version: number | null; loudness: { lufs: number; tp: number; lra: number; pass: boolean; checks: QcCheck[] } | null; captions: { at: number; code: string; msg: string }[]; file?: { pass: boolean; checks: { id: string; msg: string; pass: boolean }[]; silences: { at: number; dur: number }[] } | null; look_away?: [number, number, number][] | null }
 export interface Marker { at: number; text: string }
 export interface Keyword { at: number; word: string; matched: boolean | string | null }
 export interface Project {

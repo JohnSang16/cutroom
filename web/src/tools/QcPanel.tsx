@@ -46,6 +46,11 @@ export default function QcPanel({ p, seek }: PanelProps) {
                     <span className="row-icon">{ok(false)}</span><span className="meta tc">{fmtTC(s.at)}</span><span className="row-title">{s.dur.toFixed(1)}s of silence, a pause to cut?</span>
                   </button>
                 ))}
+                {(qc.look_away ?? []).map(([a, b, y], i) => (
+                  <button key={`l${i}`} className="row-item" onClick={() => seek(a)}>
+                    <span className="row-icon">{ok(false)}</span><span className="meta tc">{fmtTC(a)}</span><span className="row-title">Looking away for {(b - a).toFixed(0)}s ({Math.abs(y).toFixed(0)}° off the lens)</span>
+                  </button>
+                ))}
               </div>
             </>
           )}
