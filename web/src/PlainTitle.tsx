@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { Title } from './api'
 
 // matches render.PLAIN: Lucida Grande regular 64px at 1080 wide, block centered at 80% height, lines left aligned
 const SIZE = 64, Y = 0.8
 
 /** the daily-lc caption on the monitor: drag to move, double click to edit. Invisible over the baked text until touched. */
-export default function PlainTitle({ t, frame, size: [W, H], onCommit, show, onDelete }: {
-  show?: boolean; onDelete?: () => void; t: Title; frame: RefObject<HTMLDivElement>; size: [number, number]; onCommit: (part: Partial<Title>) => void
+export default function PlainTitle({ t, frame, size: [W, H], onCommit, show, onDelete, y0 = Y, base = SIZE, className = '', children, onSelect }: {
+  show?: boolean; onDelete?: () => void; t: Pick<Title, 'text' | 'x' | 'y' | 'scale' | 'rotation'>; frame: RefObject<HTMLDivElement>; size: [number, number]; onCommit: (part: Partial<Title>) => void
+  y0?: number; base?: number; className?: string; onSelect?: () => void
+  children?: ReactNode  // drawn instead of t.text (captions: the styled cue); also turns off double click text editing
 }) {
   const [fw, setFw] = useState(0)
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
@@ -55,18 +57,19 @@ export default function PlainTitle({ t, frame, size: [W, H], onCommit, show, onD
   const rs = useRef<{ cx: number; cy: number; d0: number; s0: number } | null>(null)
   const x = pos?.x ?? t.x ?? 0, y = pos?.y ?? t.y ?? 0
   const style = {
-    left: `${50 + (x / W) * 100}%`, top: `${Y * 100 + (y / H) * 100}%`, fontSize: (SIZE * W / 1080) * scale * fw / W, transform: `translate(-50%, -50%) rotate(${angle}deg)`,
+    left: `${50 + (x / W) * 100}%`, top: `${y0 * 100 + (y / H) * 100}%`, fontSize: (base * W / 1080) * scale * fw / W, transform: `translate(-50%, -50%) rotate(${angle}deg)`,
   }
   const done = (text: string) => { setEdit(false); if (text.trim() && text !== t.text) onCommit({ text }) }
   return (
     <>
     {guide && <div className="snap-guide v" />}
-    <div ref={box} className={`plain-title ${pos || edit || sc || rot != null ? 'live' : ''} ${show ? 'show' : ''} ${on ? 'on' : ''}`} style={style} title="Drag to move, drag a corner to resize, double click to edit"
-      onClick={(e) => { e.stopPropagation(); setOn(true) }}
-      onDoubleClick={(e) => { e.stopPropagation(); setEdit(true) }}
+    <div ref={box} className={`plain-title ${className} ${pos || edit || sc || rot != null ? 'live' : ''} ${show ? 'show' : ''} ${on ? 'on' : ''}`} style={style} title="Drag to move, drag a corner to resize, double click to edit"
+      onClick={(e) => { e.stopPropagation(); setOn(true); onSelect?.() }}
+      onDoubleClick={(e) => { e.stopPropagation(); if (!children) setEdit(true) }}
       onPointerDown={(e) => {
         if (edit || e.button) return
         e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId)
+        if (!on) { setOn(true); onSelect?.() }  // one press selects, no hold needed
         drag.current = { x0: e.clientX - (x / W) * fw, y0: e.clientY - (y / W) * fw, k: W / fw }
       }}
       onPointerMove={(e) => {
@@ -85,7 +88,7 @@ export default function PlainTitle({ t, frame, size: [W, H], onCommit, show, onD
           onFocus={(e) => { const i = e.currentTarget.value.indexOf('  '); if (i >= 0) e.currentTarget.setSelectionRange(i + 1, i + 1) }}
           onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') setEdit(false); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); done(e.currentTarget.value) } }}
           onBlur={(e) => done(e.currentTarget.value)} />
-      ) : t.text}
+      ) : children ?? t.text}
       {on && !edit && (
         <i className="pt-rot" title="Drag to rotate (shift: 15° steps)"
           onPointerDown={(e) => {

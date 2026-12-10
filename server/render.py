@@ -1,5 +1,6 @@
 """ffmpeg render + Pillow captions/cover. No libass/drawtext in this ffmpeg build, so all text is PNG overlays."""
 import hashlib
+import math
 import os
 import re
 import shutil
@@ -597,7 +598,13 @@ def _render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path,
         args += ["-i", str(mov)]
         starts = [cue[0][1] for cue in cues]
         dx, dy = num(cap.get("x")), num(cap.get("y"))  # captions.x/y: px nudge on top of the automatic placement
-        fc.append(f"[{v}][{idx}:v]overlay=x='{dx:g}+{offset_expr([(a, x) for a, (x, _) in zip(starts, pos)])}'"
+        rot, src = num(cap.get("rotation")), f"{idx}:v"
+        if abs(rot) > 0.05:  # captions.rotation (degrees): turn the band about its center, grown to a square so no ink is cut
+            bh = max(2, 2 * (round(y_c) - y_top))
+            side = math.ceil(math.hypot(W, bh))
+            fc.append(f"[{idx}:v]rotate=a={rot:g}*PI/180:c=none:ow={side}:oh={side}[caprot]")
+            src, dx, y_top = "caprot", dx - (side - W) / 2, y_top - (side - bh) / 2
+        fc.append(f"[{v}][{src}]overlay=x='{dx:g}+{offset_expr([(a, x) for a, (x, _) in zip(starts, pos)])}'"
                   f":y='{y_top + dy:g}+{offset_expr([(a, y) for a, (_, y) in zip(starts, pos)])}'"
                   f":eval=frame:eof_action=pass[vcap]")
         v, idx = "vcap", idx + 1

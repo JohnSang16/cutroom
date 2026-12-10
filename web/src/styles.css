@@ -1076,10 +1076,12 @@ button.aclip { text-align: left; }
 
 .ae-check { display: flex; align-items: center; gap: 6px; color: var(--t1); cursor: pointer; }
 
-.capbox { position: absolute; left: 6%; right: 6%; translate: 0 -50%; z-index: 4; border-radius: 6px; cursor: ns-resize; box-shadow: inset 0 0 0 1px transparent; transition: box-shadow .12s; }
-.capbox:hover { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .45); }
-.capbox.on { box-shadow: inset 0 0 0 1.5px var(--acc); background: rgba(110, 168, 255, .08); }
-.capbox { display: grid; place-items: center; }
-.cap-live { left: 8%; right: 8%; line-height: 1.15; z-index: 3; }
 .cap-premiere { font: 400 13px/1.2 "Lucida Grande", -apple-system, sans-serif; -webkit-text-stroke: 0; }
 .style-sample.cap-premiere { font: 400 12px/1 "Lucida Grande", sans-serif; }
+/* captions on the monitor use the daily-lc text box (PlainTitle): same click, outline, corners and rotate, any style */
+.plain-title.cap-host { position: absolute; left: auto; right: auto; white-space: nowrap; background: none !important; color: #fff; line-height: 1.15; text-align: center; translate: none; }
+.plain-title.cap-host.cap-bold { font-family: -apple-system, "Helvetica Neue", sans-serif; font-weight: 900; -webkit-text-stroke: .17em #000; paint-order: stroke fill; }
+.plain-title.cap-host.cap-gus, .plain-title.cap-host.cap-punchy { font-family: Montserrat, -apple-system, sans-serif; font-weight: 800; text-shadow: 0 2px 6px rgba(0, 0, 0, .6); }
+.plain-title.cap-host.cap-pixel { font-family: var(--mono); font-weight: 500; }
+.plain-title.cap-host.cap-regular, .plain-title.cap-host.cap-clean { font-family: "Helvetica Neue", -apple-system, sans-serif; font-weight: 500; text-shadow: 0 1px 4px rgba(0, 0, 0, .7); }
+.plain-title.cap-host.cap-premiere { font-family: "Lucida Grande", sans-serif; font-weight: 400; }
