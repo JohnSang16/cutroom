@@ -537,7 +537,9 @@ def run_render(pid, bake=False):
     try:
         mg = music_gain(d / p["source"]["file"], music_file, float((p.get("music") or {}).get("start") or 0),
                         cuts.out_duration(p["segments"]) if p["segments"] else None)
-        rp = p if bake else {**p, "captions": {**(p.get("captions") or {}), "enabled": False}}
+        # edit renders leave out what the editor draws live (captions, titles and their paired sounds); export bakes all
+        rp = p if bake else {**p, "captions": {**(p.get("captions") or {}), "enabled": False}, "titles": [],
+                             "sfx": [x for x in p.get("sfx") or [] if not x.get("pair")]}
         faces = render.render(rp, d, DATA, music_file, tmp, fx_files, lambda f: update(pid, lambda p: p.update(render_progress=round(f, 3))), job,
                               music_gain_db=mg)
     except BaseException:
@@ -1327,11 +1329,10 @@ def run_export(pid, e):
     if load(pid).get("render_stale"):  # clip moves were only previewed live: bake them in now
         run_render(pid)
     p = load(pid)
-    cap_on = (p.get("captions") or {}).get("enabled", True) and any(w.get("kept") for w in p.get("words") or [])
-    if cap_on and (p.get("final_key") != edl_key(edl(p)) or not (d / "final.mp4").exists()):
-        run_render(pid, bake=True)  # captions only get burned in for the export
+    if p.get("final_key") != edl_key(edl(p)) or not (d / "final.mp4").exists():
+        run_render(pid, bake=True)  # captions and titles only get burned in for the export
         p = load(pid)
-    master = d / "final.mp4" if cap_on else d / "out.mp4"
+    master = d / "final.mp4"
     pr = render.preset(e["preset"])
     slug = slugify(p.get("name") or "reel") or "reel"
     name = f"{st['name']}.{pr['ext']}" if st.get("name") else f"{slug}-{pr['key']}-v{p['render']['version']}.{pr['ext']}"
@@ -1657,8 +1658,10 @@ def edit(p, patch, label=None):
         h["undo"].append({"label": label or next(LABELS[k] for k in LABELS if before.get(k) != after.get(k)), "edl": before})
         h["redo"] = []
         save_history(p, h)
-    if need and after != before and {k for k in after if after.get(k) != before.get(k)} <= {"captions"}:
-        return False  # caption edits: the editor draws captions live, the export bakes them
+    plain_sfx = lambda e: [x for x in e.get("sfx") or [] if not x.get("pair")]
+    changed = {k for k in after if after.get(k) != before.get(k)}
+    if need and changed and changed <= {"captions", "titles", "sfx"} and plain_sfx(before) == plain_sfx(after):
+        return False  # captions and titles are drawn live in the editor and only burned in for export
     if need and after != before and moved_only(before, after):  # the player shows it live (css), export renders it
         r = p.setdefault("render", {})
         r.setdefault("baked", [{k: g.get(k, render.XFORM[k]) for k in LIVE_KEYS} for g in before["segments"]])

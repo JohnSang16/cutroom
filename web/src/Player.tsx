@@ -151,8 +151,8 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
           </div>
           {MOCK && title?.behind && <div className="mock-behind">{title.text}</div>}
           {MOCK && title && !title.behind && <div className="mock-title">{title.text}</div>}
-          {!preview && !(direct && p.hidden?.includes('v2')) && (p.titles ?? []).map((t, i) => t.style === 'plain' && time >= t.at && time < t.at + t.dur && (
-            <PlainTitle key={i} t={t} frame={frame} size={size} show={direct} onDelete={() => patch({ titles: (p.titles ?? []).filter((_, j) => j !== i) })} onCommit={(part) => patch({ titles: (p.titles ?? []).map((o, j) => (j === i ? { ...o, ...part } : o)) })} />
+          {!preview && !p.hidden?.includes('v2') && (p.titles ?? []).map((t, i) => time >= t.at && time < t.at + t.dur && (
+            <PlainTitle key={i} t={t} frame={frame} size={size} show {...(t.style === 'plain' ? {} : { y0: 150 / 1920, className: 'head-host', children: <span className="head-box">{t.text}</span> })} onDelete={() => patch({ titles: (p.titles ?? []).filter((_, j) => j !== i) })} onCommit={(part) => patch({ titles: (p.titles ?? []).map((o, j) => (j === i ? { ...o, ...part } : o)) })} />
           ))}
           {safe && <SafeZones />}
           {p.render && p.captions.enabled && cue && !busy && (

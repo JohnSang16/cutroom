@@ -1087,3 +1087,6 @@ button.aclip { text-align: left; }
 .plain-title.cap-host.cap-premiere { font-family: "Lucida Grande", sans-serif; font-weight: 400; }
 .pt-n { left: 50%; top: -5px; margin-left: -5px; cursor: ns-resize; } .pt-s { left: 50%; bottom: -5px; margin-left: -5px; cursor: ns-resize; }
 .pt-e { right: -5px; top: 50%; margin-top: -5px; cursor: ew-resize; } .pt-w { left: -5px; top: 50%; margin-top: -5px; cursor: ew-resize; }
+/* headline titles drawn live (render.headline_png): bold white on a red box, baked in on export */
+.plain-title.head-host { background: none !important; color: #fff; white-space: pre-wrap; text-align: center; max-width: 90%; }
+.head-box { background: #e0242b; padding: .25em .4em; font: 700 1em/1.25 -apple-system, "Helvetica Neue", sans-serif; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
