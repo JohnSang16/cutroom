@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, Cloud, Download, FileAudio, FileText, Film, Folder, FolderOpen, Home, Image, Info, LayoutGrid, List, Monitor, Search, Star } from 'lucide-react'
 import { api, thumbUrl, toast, type CleanVoice, type FsEntry, type FsList, type ImportSettings, type Place } from './api'
 import { cap, fmtBytes, fmtShort } from './edl'
@@ -19,6 +19,7 @@ export default function ImportPage({ onCancel }: { onCancel: () => void }) {
   const [path, setPath] = useState<string>(() => new URLSearchParams(location.search).get('dir') ?? localStorage.getItem('cutroom.importDir') ?? '')
   const [list, setList] = useState<FsList | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
+  const pending = useRef('')
   const [picked, setPicked] = useState<string[]>([])
   const [anchor, setAnchor] = useState<number | null>(null)
   const [view, setView] = useState<'grid' | 'list'>(() => (localStorage.getItem('cutroom.importView') === 'list' ? 'list' : 'grid'))
@@ -37,7 +38,7 @@ export default function ImportPage({ onCancel }: { onCancel: () => void }) {
       setList(r)
       if (!path) setPath(r.path)
     }, (e) => { setFailed((e as Error).message); setList(null) })
-    setPicked([]); setAnchor(null)
+    setPicked(pending.current ? [pending.current] : []); pending.current = ''; setAnchor(null)
     if (path) localStorage.setItem('cutroom.importDir', path)
   }, [path])
   useEffect(() => { localStorage.setItem('cutroom.importSettings', JSON.stringify(set)) }, [set])
@@ -83,8 +84,22 @@ export default function ImportPage({ onCancel }: { onCancel: () => void }) {
     parts.forEach((n, i) => crumbs.push({ name: n, path: `${base}/${parts.slice(0, i + 1).join('/')}` }))
   }
 
+  // a file dropped from Finder: the desktop shell hands over its real path, so jump to that folder and select it.
+  // In a plain browser there is no path, so the clip is uploaded instead (same as the library's drop box).
+  async function drop(e: React.DragEvent) {
+    e.preventDefault()
+    const f = e.dataTransfer.files[0] as (File & { pywebviewFullPath?: string }) | undefined
+    if (!f) return
+    if (f.pywebviewFullPath) {
+      const dir = f.pywebviewFullPath.replace(/\/[^/]+$/, '')
+      if (dir === path) setPicked([f.pywebviewFullPath])
+      else { pending.current = f.pywebviewFullPath; setPath(dir) }  // changing folder clears the pick, so it is applied after
+    } else if (/\.(mov|mp4|m4v|webm|mkv)$/i.test(f.name)) {
+      try { location.hash = `#/p/${(await api.upload(f, () => {})).id}` } catch (err) { toast((err as Error).message) }
+    } else toast('That isn’t a video file')
+  }
   return (
-    <div className="page imp">
+    <div className="page imp" onDragOver={(e) => e.preventDefault()} onDrop={drop}>
       <aside className="panel imp-side" aria-label="Places">
         <PlaceGroup name="Favorites">
           {favs.length ? favs.map((f) => <PlaceBtn key={f.path} icon={<Star {...ic} />} name={f.name} on={path === f.path} onClick={() => setPath(f.path)} />)
