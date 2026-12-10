@@ -139,7 +139,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
         onPointerUp={() => { panDrag.current = null }}
         onAuxClick={(e) => e.preventDefault()}
         onMouseDown={(e) => { if (e.button === 1) e.preventDefault() }}>
-        <div ref={frame} className={`frame ${busy || p.status === 'error' ? 'is-dim' : ''}`} style={{ ['--fit' as string]: fit, translate: `${pan.x}px ${pan.y}px`, aspectRatio: `${ss.w} / ${ss.h}`, ...(ss.w > ss.h ? { height: 'auto', width: `calc((100% - 30px) * ${fit})` } : {}) }}
+        <div ref={frame} className={`frame ${busy || p.status === 'error' ? 'is-dim' : ''}`} style={{ ['--fit' as string]: fit, translate: `${pan.x}px ${pan.y}px`, ['--ar' as string]: ss.w / ss.h }}
           onClick={() => seg && !preview && select({ kind: 'segment', i: segs.indexOf(seg) })}>
           <div className="clipbox">
           {MOCK ? (

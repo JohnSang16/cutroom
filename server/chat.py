@@ -118,6 +118,7 @@ The patch is a partial project.json. Allowed keys only:
 - "words": [{{"i": <index>, "kept": true|false}}]  (bring back or cut words by index)
 - "captions": {{"enabled": bool, "max_words": 1-4, "style": "bold"|"gus"|"pixel"|"regular", "position": 0.1-0.9 (fraction of height)}}
 - "style_sheet": "<name from style sheets>"  (switches the whole look: sets captions from the sheet; use when the user says "in X style")
+- NOTE on "music": it only sets the track cutroom ADDS. Music that was playing while recording is baked into the voice audio and no setting here changes it. If the user complains about that, say so plainly (clean_voice "strong" only trims noise and hiss, it cannot remove music), never claim you turned it down.
 - "music": {{"track": "<slug from library or null>", "volume": 0-1 (default 0.12), "duck": bool, "start": <seconds into the song, default 0>}}
   "start" picks the song section, e.g. "use the chorus, starting at 1:05" -> "start": 65
 - "broll": full replacement list [{{"file": "<path from broll list>", "at": <OUTPUT seconds>, "dur": <seconds>}}]

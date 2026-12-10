@@ -137,9 +137,10 @@ body.resizing { user-select: none; }
 /* monitor */
 .mon-head { height: 38px; display: flex; align-items: center; padding: 0 10px 0 16px; gap: 8px; border-bottom: 1px solid var(--hair); flex: none; }
 .mon-head .meta { color: var(--t3); font-size: 11.5px; }
-.stage { flex: 1; min-height: 0; margin: 8px 8px 0; border-radius: 10px; display: grid; place-items: center; background: #000; position: relative; overflow: hidden; }
+.stage { flex: 1; min-height: 0; margin: 8px 8px 0; border-radius: 10px; display: grid; place-items: center; background: #000; position: relative; overflow: hidden; container-type: size; }
 .stage.zoomed { overflow: auto; place-items: safe center; }
-.frame { flex: none; height: calc((100% - 30px) * var(--fit, 1)); aspect-ratio: 9 / 16; position: relative; border-radius: 8px; background: #050505; }
+/* contain-fit: the whole frame shrinks to stay inside the black borders, whichever of width or height runs out first */
+.frame { flex: none; --ar: .5625; width: min(calc((100cqw - 16px) * var(--fit, 1)), calc((100cqh - 30px) * var(--fit, 1) * var(--ar))); aspect-ratio: var(--ar); position: relative; border-radius: 8px; background: #050505; }
 .clipbox { position: absolute; inset: 0; overflow: hidden; border-radius: 8px; }
 .frame img, .frame video, .frame-empty { width: 100%; height: 100%; object-fit: cover; display: block; }
 .mock-frame { transition: transform 200ms var(--ease); }
@@ -676,7 +677,7 @@ kbd { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 5px; backgro
 .mon-head .ph-t { font-size: 12.5px; color: var(--t1); }
 .stage { margin: 0; border-radius: 0; background: #000; }
 .stage:fullscreen, .stage.fs { position: fixed; inset: 0; z-index: 100; margin: 0; border-radius: 0; background: #000; }
-.stage:fullscreen .frame, .stage.fs .frame { height: 100%; border-radius: 0; }
+.stage:fullscreen .frame, .stage.fs .frame { height: 100%; width: auto; border-radius: 0; }
 .stage:fullscreen .safe, .stage.fs .safe { display: none; }
 .ib.glyph { font: 400 15px/1 var(--mono); }
 .tsep { width: 1px; height: 16px; background: var(--hair); margin: 0 6px; }
