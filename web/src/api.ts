@@ -14,7 +14,7 @@ export type CaptionAnim = 'none' | 'pop' | 'bounce' | 'fade' | 'karaoke' | 'type
 export interface Title { at: number; dur: number; text: string; behind?: boolean; style?: 'plain'; scale?: number; rotation?: number; x?: number; y?: number; animation?: CaptionAnim }
 export interface Captions { enabled: boolean; max_words: number; style: string; position: number; active_word?: boolean; highlight?: string; animation?: CaptionAnim; drop_fillers?: boolean }
 export type CleanVoice = 'off' | 'light' | 'normal' | 'strong'
-export interface Audio { clean_voice: CleanVoice }
+export interface Audio { clean_voice: CleanVoice; remove_music?: boolean }
 /** a standalone clip found in a long take, times in SOURCE seconds */
 export interface Short { start: number; end: number; i0: number; i1: number; title: string; hook: string; why: string; score: number }
 export interface Music { track: string | null; volume: number; duck: boolean; start?: number; reference?: Track | null }
@@ -109,7 +109,7 @@ export interface Recipe {
   captions?: { max_words?: number; style?: string; case?: string; position?: number; animation?: CaptionAnim } | null
 }
 export interface Study { id: string; url: string; created: string; status: 'running' | 'ready' | 'partial' | 'error'; step?: string | null; title?: string; creator?: string; duration?: number | null; hook?: string | null; topic?: string | null; error?: string | null; recipe?: Recipe | null }
-export type AutoStep = 'cut' | 'broll' | 'captions' | 'music' | 'punch' | 'headlines' | 'sfx' | 'edit_type' | 'all'
+export type AutoStep = 'cut' | 'broll' | 'captions' | 'music' | 'punch' | 'headlines' | 'sfx' | 'edit_type' | 'voice' | 'all'
 export interface ImportSettings { mode?: 'raw' | 'auto'; cut: boolean; hooks: boolean; captions: boolean; clean_voice: CleanVoice; mood: string; language: string }
 
 export let MOCK = new URLSearchParams(location.search).has('mock')

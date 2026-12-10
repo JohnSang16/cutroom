@@ -13,7 +13,7 @@ const CHIPS: [string, string][] = [
 ]
 
 const AUTO: [AutoStep, string][] = [['cut', 'Cut retakes and fillers'], ['captions', 'Add captions'], ['music', 'Pick music'], ['sfx', 'Add sound effects'],
-  ['punch', 'Punch ins'], ['headlines', 'Headlines'], ['broll', 'B-roll']]
+  ['punch', 'Punch ins'], ['headlines', 'Headlines'], ['broll', 'B-roll'], ['voice', 'Remove background music']]
 
 /** one auto edit capability per button, each one undo step and a re-render (POST /auto) */
 function AutoEdit({ p, run }: { p: Project; run: RunFn }) {

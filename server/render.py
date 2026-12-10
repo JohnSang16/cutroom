@@ -434,6 +434,8 @@ def _render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path,
     sfx_files: {name: path} for p.sfx. progress/job: see run_ffmpeg. music_gain_db: the track's loudness match
     (pipeline.music_gain), applied with music.volume."""
     src = pdir / p["source"]["file"]
+    # remove background music: the same video with the demucs vocals as its audio (pipeline.run_render makes it)
+    voice_src = pdir / "voice_only.mov" if (p.get("audio") or {}).get("remove_music") and (pdir / "voice_only.mov").exists() else src
     segs = p["segments"]
     if not segs:
         raise ValueError("nothing kept to render")
@@ -453,7 +455,7 @@ def _render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path,
     behind = plan_behind(titles, spans, segs, src, data)  # seg k -> (matte, png, local from, local to)
 
     for k, g in enumerate(segs):
-        args += ["-ss", f"{g['s']:.3f}", "-t", f"{g['e'] - g['s']:.3f}", "-i", str(src)]
+        args += ["-ss", f"{g['s']:.3f}", "-t", f"{g['e'] - g['s']:.3f}", "-i", str(voice_src)]
         vk = f"pre{k}" if k in behind else f"v{k}"
         sp, od = cuts.speed(g), cuts.seg_dur(g)  # od: output seconds after speed
         iv = f"{k}:v"

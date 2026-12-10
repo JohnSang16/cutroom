@@ -19,6 +19,7 @@ import cuts
 import edit_types
 import render
 import shorts
+import stems
 import structure
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -355,16 +356,16 @@ def run_raw(pid, meta):
     update(pid, fn)
 
 
-AUTO_STEPS = ("cut", "broll", "captions", "music", "punch", "headlines", "sfx", "edit_type")
+AUTO_STEPS = ("cut", "broll", "captions", "music", "punch", "headlines", "sfx", "edit_type", "voice")
 AUTO_LABELS = {"cut": "cut retakes and fillers", "broll": "b-roll", "captions": "captions", "music": "music", "punch": "punch ins",
-               "headlines": "headlines", "sfx": "sound effects", "edit_type": "edit type"}
+               "headlines": "headlines", "sfx": "sound effects", "edit_type": "edit type", "voice": "remove background music"}
 
 
 def auto_steps(p, steps, st=None):
     """Run auto edit capabilities on p in place, in AUTO_STEPS order. st: a structure_pass result computed outside the
     project lock (needed by punch/headlines/sfx/edit_type when p has none). "all" = every step but edit_type (its
     recipe already drives captions, music, punch ins and sfx levels)."""
-    steps = [s for s in AUTO_STEPS if s in steps or ("all" in steps and s != "edit_type")]
+    steps = [s for s in AUTO_STEPS if s in steps or ("all" in steps and s not in ("edit_type", "voice"))]
     words, rec = p["words"], edit_types.recipe(p) or {}
     for s in steps:
         if s == "cut":
@@ -376,6 +377,8 @@ def auto_steps(p, steps, st=None):
             p["broll"], p["keywords"] = auto_broll(heuristic_keywords(words), words, p["segments"])
         elif s == "captions":
             p["captions"] = {**p["captions"], **rec.get("captions", {}), "enabled": True}
+        elif s == "voice":  # the render makes voice_only.mov (stems.py) the first time it needs it
+            p["audio"] = {**(p.get("audio") or {}), "remove_music": True}
         elif s == "music":
             pick = edit_types.pick_track(music_library(), rec.get("mood")) or next(iter(music_library()), None)
             p["music"] = {**p["music"], "track": pick["slug"] if pick else None, **({"volume": rec["volume"]} if rec else {})}
@@ -512,6 +515,8 @@ def run_render(pid):
     job = _render_jobs[pid] = {"procs": [], "cancel": False}
     p = set_step(pid, "captions", status="rendering", error=None, render_progress=0.0)
     d = pdir(pid)
+    if (p.get("audio") or {}).get("remove_music") and not (d / "voice_only.mov").exists():
+        stems.isolate_voice(d / p["source"]["file"], d / "voice_only.mov")  # ponytail: no progress bar, about 10s per minute of take on apple silicon
     track = next((t for t in music_library() if t["slug"] == (p.get("music") or {}).get("track")), None)
     music_file = MUSIC / track["file"] if track and track.get("file") and (MUSIC / track["file"]).exists() else None
     stand_in = None if music_file or not track else stand_in_track(track.get("mood"))

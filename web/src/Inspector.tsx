@@ -149,6 +149,9 @@ function CleanVoiceRow({ p, patch }: Pick<Props, 'p' | 'patch'>) {
       <Row k="Clean voice"><span className="meta-s">Whole reel</span></Row>
       <Seg value={p.audio?.clean_voice ?? 'off'} options={['off', 'light', 'normal', 'strong'] as CleanVoice[]} format={cap} label="Clean voice"
         onChange={(clean_voice) => patch({ audio: { ...p.audio, clean_voice } })} />
+      <Row k="Background music"><span className="meta-s">In the recording</span></Row>
+      <Seg value={p.audio?.remove_music ? 'removed' : 'kept'} options={['kept', 'removed']} format={cap} label="Background music in the recording"
+        onChange={(v) => patch({ audio: { ...p.audio, remove_music: v === 'removed' } as NonNullable<typeof p.audio> })} />
     </>
   )
 }
