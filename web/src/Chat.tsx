@@ -21,6 +21,9 @@ function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
   const busy = p.status === 'processing'  // a render in flight gets replaced by the new edit
   const go = (steps: AutoStep[]) => run(() => api.auto(p.id, steps))
   const [sheets, setSheets] = useState<StyleSheet[]>([])
+  const [pickLook, setPickLook] = useState('')
+  const [pickSteps, setPickSteps] = useState<AutoStep[]>([])
+  const toggle = (k: AutoStep) => setPickSteps((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]))
   useEffect(() => { api.styles().then(setSheets, () => setSheets([])) }, [])
   return (
     <div className="autoedit">
@@ -40,22 +43,36 @@ function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
               <div className="ae-label">Creator looks <span className="meta-s">pick one, captions and pacing follow it</span></div>
               <div className="ae-styles">
                 {sheets.map((s) => (
-                  <div key={s.name} className={`ae-style ${p.style_sheet === s.name ? 'on' : ''}`}>
-                    <button className="ae-pick" disabled={busy} onClick={() => run(() => api.patch(p.id, { style_sheet: s.name }))}>
+                  <div key={s.name} className={`ae-style ${pickLook === s.name ? 'sel' : ''} ${p.style_sheet === s.name ? 'on' : ''}`}>
+                    <button className="ae-pick" onClick={() => setPickLook(pickLook === s.name ? '' : s.name)}>
                       <b>{s.name}</b><span>{s.type}</span>
                     </button>
                     <span className="ae-by">{(s.creators ?? []).map((h) => <a key={h} href={`https://www.instagram.com/${h}/`} target="_blank" rel="noreferrer">@{h}</a>)}</span>
                   </div>
                 ))}
               </div>
+              {pickLook && pickLook !== p.style_sheet && (
+                <div className="ae-confirm">
+                  <span>Use <b>{pickLook}</b> on this reel? Captions and pacing change, undo brings it back.</span>
+                  <button className="pill primary sm" disabled={busy} onClick={() => { const n = pickLook; setPickLook(''); run(() => api.patch(p.id, { style_sheet: n })) }}>Apply</button>
+                  <button className="pill ghost sm" onClick={() => setPickLook('')}>Cancel</button>
+                </div>
+              )}
             </>
           )}
           <details className="ae-steps">
-            <summary>Run one step only</summary>
+            <summary>Pick steps to run</summary>
             <div className="ae-row">
-              {AUTO.map(([k, label]) => <button key={k} className="chip" disabled={busy} onClick={() => go([k])}>{label}</button>)}
-              {p.edit_type && <button className="chip" disabled={busy} onClick={() => go(['edit_type'])}>Apply {p.edit_type.type}</button>}
+              {AUTO.map(([k, label]) => <button key={k} className={`chip ${pickSteps.includes(k) ? 'sel' : ''}`} aria-pressed={pickSteps.includes(k)} onClick={() => toggle(k)}>{label}</button>)}
+              {p.edit_type && <button className={`chip ${pickSteps.includes('edit_type') ? 'sel' : ''}`} aria-pressed={pickSteps.includes('edit_type')} onClick={() => toggle('edit_type')}>Apply {p.edit_type.type}</button>}
             </div>
+            {pickSteps.length > 0 && (
+              <div className="ae-confirm">
+                <span>Run {pickSteps.length} step{pickSteps.length > 1 ? 's' : ''}, in the order listed above.</span>
+                <button className="pill primary sm" disabled={busy} onClick={() => { const s = AUTO.map(([k]) => k).concat(['edit_type']).filter((k) => pickSteps.includes(k as AutoStep)) as AutoStep[]; setPickSteps([]); go(s) }}>Run</button>
+                <button className="pill ghost sm" onClick={() => setPickSteps([])}>Clear</button>
+              </div>
+            )}
           </details>
         </div>
       )}

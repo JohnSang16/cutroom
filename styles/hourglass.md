@@ -2,6 +2,7 @@
 
 source: reference reel on "the hourglass effect" (every viewer has about 25 seconds of attention, so rehook before it runs out). rubric lives in `server/retention.md`.
 type: talking head, split cards, rehook every 25s
+creators: kallawaymarketing
 
 ## vibe
 teacher energy, straight to camera, one idea per section. the edit keeps the eye busy so the words can stay calm.

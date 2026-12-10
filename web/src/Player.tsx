@@ -251,7 +251,7 @@ function Progress({ p, firstRun, run }: { p: Project; firstRun: boolean; run: Ru
   const steps = firstRun ? p.steps : p.steps.filter((s) => s.key === 'render')
   const done = p.steps.filter((s) => s.state === 'done').length
   return (
-    <div className="frame-overlay" role="status" aria-live="polite">
+    <div className={`frame-overlay ${firstRun ? '' : 'top'}`} role="status" aria-live="polite">
       <div className="overlay-card">
         <div className="overlay-head">
           <span>{firstRun ? 'Editing your take' : `Rendering v${(p.render?.version ?? 0) + 1}`}</span>
