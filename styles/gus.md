@@ -1,6 +1,8 @@
 # gus: fast vlog, word pops
 
 source: @gus reels, "come with me to win a $10k hackathon" (instagram.com/p/DfCGMm6NJsx)
+type: fast vlog, word pops
+creators: fez.infocus
 
 ## vibe
 high energy, adventure, "come with me". the story is told over a montage, not to camera.

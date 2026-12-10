@@ -441,7 +441,7 @@ def send_notes(pid: str):
 
 @app.get("/api/styles")
 def styles():
-    return [{"name": n, "knobs": pl.style_knobs(n)} for n in sorted(pl.style_sheets())]
+    return [{"name": n, "knobs": pl.style_knobs(n), **pl.style_info(n)} for n in sorted(pl.style_sheets())]
 
 
 @app.post("/api/script")

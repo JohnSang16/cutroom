@@ -888,6 +888,13 @@ def style_sheets():
     return {f.stem: f.read_text() for f in sorted(STYLES.glob("*.md")) if f.stem.lower() != "readme"}
 
 
+def style_info(name):
+    """{type, creators} from a sheet's `type:` and `creators:` lines (instagram handles, comma separated)."""
+    t = style_sheets().get(name, "")
+    one = lambda k: (re.search(rf"^{k}:\s*(.+)$", t, re.M) or [None, ""])[1].strip()
+    return {"type": one("type"), "creators": [c.strip() for c in one("creators").split(",") if c.strip()]}
+
+
 def style_knobs(name):
     """Caption knobs from a sheet's `knobs:` line, or None if the sheet or the line is missing."""
     m = KNOBS.search(style_sheets().get(name, ""))

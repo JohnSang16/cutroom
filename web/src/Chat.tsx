@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, ChevronDown, Sparkles, Wand2 } from 'lucide-react'
-import { api, type AutoStep, type Project } from './api'
+import { api, type AutoStep, type Project, type StyleSheet } from './api'
 import type { RunFn } from './Editor'
 import { cap, fmtShort, seqName } from './edl'
 
@@ -20,6 +20,8 @@ function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
   const [open, setOpen] = useState(localStorage.getItem('cutroom.autoedit') !== '0')
   const busy = p.status === 'processing'  // a render in flight gets replaced by the new edit
   const go = (steps: AutoStep[]) => run(() => api.auto(p.id, steps))
+  const [sheets, setSheets] = useState<StyleSheet[]>([])
+  useEffect(() => { api.styles().then(setSheets, () => setSheets([])) }, [])
   return (
     <div className="autoedit">
       <button className="autoedit-h" aria-expanded={open} onClick={() => { localStorage.setItem('cutroom.autoedit', open ? '0' : '1'); setOpen(!open) }}>
@@ -27,13 +29,34 @@ function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
       </button>
       {open && (
         <div className="autoedit-b">
-          <span className="meta-s">Edit styles</span>
-          <button className="chip" disabled={busy} title="Cut, captions, music, punch ins, headlines and sound effects" onClick={() => run(() => api.style(p.id, 'auto-reel'))}>auto-reel</button>
-          <button className="chip" disabled={busy} title="1080x1920 60fps, sped up to under a minute, muted, day _ of solving caption" onClick={() => run(() => api.style(p.id, 'daily-lc'))}>daily-lc</button>
-          <span className="meta-s">Steps</span>
-          {AUTO.map(([k, label]) => <button key={k} className="chip" disabled={busy} onClick={() => go([k])}>{label}</button>)}
-          {p.edit_type && <button className="chip" disabled={busy} onClick={() => go(['edit_type'])}>Apply {p.edit_type.type}</button>}
-          <button className="pill primary sm" disabled={busy} onClick={() => go(['all'])}>Do everything</button>
+          <button className="pill primary sm ae-all" disabled={busy} title="Every step below, in order" onClick={() => go(['all'])}>Do everything</button>
+          <div className="ae-label">Presets</div>
+          <div className="ae-row">
+            <button className="chip" disabled={busy} title="Cut, captions, music, punch ins, headlines and sound effects" onClick={() => run(() => api.style(p.id, 'auto-reel'))}>auto-reel</button>
+            <button className="chip" disabled={busy} title="1080x1920 60fps, sped up to under a minute, muted, day _ of solving caption" onClick={() => run(() => api.style(p.id, 'daily-lc'))}>daily-lc</button>
+          </div>
+          {sheets.length > 0 && (
+            <>
+              <div className="ae-label">Creator looks <span className="meta-s">pick one, captions and pacing follow it</span></div>
+              <div className="ae-styles">
+                {sheets.map((s) => (
+                  <div key={s.name} className={`ae-style ${p.style_sheet === s.name ? 'on' : ''}`}>
+                    <button className="ae-pick" disabled={busy} onClick={() => run(() => api.patch(p.id, { style_sheet: s.name }))}>
+                      <b>{s.name}</b><span>{s.type}</span>
+                    </button>
+                    <span className="ae-by">{(s.creators ?? []).map((h) => <a key={h} href={`https://www.instagram.com/${h}/`} target="_blank" rel="noreferrer">@{h}</a>)}</span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+          <details className="ae-steps">
+            <summary>Run one step only</summary>
+            <div className="ae-row">
+              {AUTO.map(([k, label]) => <button key={k} className="chip" disabled={busy} onClick={() => go([k])}>{label}</button>)}
+              {p.edit_type && <button className="chip" disabled={busy} onClick={() => go(['edit_type'])}>Apply {p.edit_type.type}</button>}
+            </div>
+          </details>
         </div>
       )}
     </div>

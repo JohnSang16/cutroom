@@ -94,7 +94,7 @@ export interface ProjectSummary {
   render: Render | null; cover_url: string | null
   duration?: number // not in contract, shown when the backend sends it
 }
-export interface StyleSheet { name: string; knobs: Pick<Captions, 'max_words' | 'style' | 'position'> }
+export interface StyleSheet { name: string; knobs: Pick<Captions, 'max_words' | 'style' | 'position'>; type?: string; creators?: string[] }
 export interface Track { slug: string; title: string; mood: string; file?: string; url: string | null; artist?: string; ig_search?: string; source?: string; kind?: 'song' | 'stock' }
 export interface BrollItem { file: string; folder: string; kind: 'image' | 'video'; url: string; desc?: string; beat?: string; best_in?: number | null; best_out?: number | null; licence?: string; frames?: string[]; full_screen_ok?: boolean }
 export interface CommonsHit { title: string; page: string; thumb: string; w: number; h: number; licence: string; author: string }

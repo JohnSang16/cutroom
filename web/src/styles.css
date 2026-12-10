@@ -963,7 +963,19 @@ button.aclip { text-align: left; }
 .autoedit-h { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 16px; width: 100%; font-weight: 500; color: var(--t1); }
 .autoedit-h .chev { margin-left: auto; color: var(--t3); transition: transform 160ms var(--ease); }
 .autoedit-h[aria-expanded="false"] .chev { transform: rotate(-90deg); }
-.autoedit-b { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px; }
+.autoedit-b { display: flex; flex-direction: column; gap: 8px; padding: 0 16px 12px; }
+.ae-all { align-self: flex-start; }
+.ae-label { font-size: 11px; color: var(--t3); text-transform: uppercase; letter-spacing: .04em; margin-top: 4px; }
+.ae-label .meta-s { text-transform: none; letter-spacing: 0; margin-left: 6px; }
+.ae-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.ae-styles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ae-style { background: var(--raised); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; box-shadow: inset 0 0 0 1px transparent; }
+.ae-style.on { box-shadow: inset 0 0 0 1px var(--acc); }
+.ae-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; color: var(--t1); }
+.ae-pick span { font-size: 11px; color: var(--t3); }
+.ae-by { display: flex; flex-wrap: wrap; gap: 6px; font-size: 11px; }
+.ae-by a { color: var(--acc); }
+.ae-steps summary { cursor: pointer; font-size: 11.5px; color: var(--t2); margin-bottom: 6px; }
 .autoedit-b .chip { background: var(--raised); box-shadow: none; }
 .autoedit-b .pill { height: 24px; font-size: 11.5px; }
 
