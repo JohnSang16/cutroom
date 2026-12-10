@@ -1085,3 +1085,5 @@ button.aclip { text-align: left; }
 .plain-title.cap-host.cap-pixel { font-family: var(--mono); font-weight: 500; }
 .plain-title.cap-host.cap-regular, .plain-title.cap-host.cap-clean { font-family: "Helvetica Neue", -apple-system, sans-serif; font-weight: 500; text-shadow: 0 1px 4px rgba(0, 0, 0, .7); }
 .plain-title.cap-host.cap-premiere { font-family: "Lucida Grande", sans-serif; font-weight: 400; }
+.pt-n { left: 50%; top: -5px; margin-left: -5px; cursor: ns-resize; } .pt-s { left: 50%; bottom: -5px; margin-left: -5px; cursor: ns-resize; }
+.pt-e { right: -5px; top: 50%; margin-top: -5px; cursor: ew-resize; } .pt-w { left: -5px; top: 50%; margin-top: -5px; cursor: ew-resize; }

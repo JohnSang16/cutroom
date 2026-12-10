@@ -63,7 +63,7 @@ export default function PlainTitle({ t, frame, size: [W, H], onCommit, show, onD
   return (
     <>
     {guide && <div className="snap-guide v" />}
-    <div ref={box} className={`plain-title ${className} ${pos || edit || sc || rot != null ? 'live' : ''} ${show ? 'show' : ''} ${on ? 'on' : ''}`} style={style} title="Drag to move, drag a corner to resize, double click to edit"
+    <div ref={box} className={`plain-title ${className} ${pos || edit || sc || rot != null ? 'live' : ''} ${show ? 'show' : ''} ${on ? 'on' : ''}`} style={style} title={children ? "Drag to move, drag an edge or corner to resize, the top dot tilts" : "Drag to move, drag a corner to resize, double click to edit"}
       onClick={(e) => { e.stopPropagation(); setOn(true); onSelect?.() }}
       onDoubleClick={(e) => { e.stopPropagation(); if (!children) setEdit(true) }}
       onPointerDown={(e) => {
@@ -105,7 +105,7 @@ export default function PlainTitle({ t, frame, size: [W, H], onCommit, show, onD
           }}
           onPointerUp={(e) => { e.stopPropagation(); rd.current = null; if (rot != null && rot !== (t.rotation ?? 0)) onCommit({ rotation: rot }) }} />
       )}
-      {on && !edit && (['nw', 'ne', 'sw', 'se'] as const).map((c) => (
+      {on && !edit && (['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const).map((c) => (
         <i key={c} className={`pt-h pt-${c}`}
           onPointerDown={(e) => {
             e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId)

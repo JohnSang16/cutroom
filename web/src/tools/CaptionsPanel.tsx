@@ -20,8 +20,6 @@ export default function CaptionsPanel({ p, patch }: PanelProps) {
         <div className="label">Words per caption</div>
         <Seg value={c.max_words} options={[1, 2, 3, 4]} format={String} label="Words per caption" onChange={(max_words) => set({ max_words })} />
 
-        <div className="label">Size</div>
-        <Slider value={c.scale ?? 1} min={0.5} max={2} step={0.05} label="Caption size" format={(v) => `${Math.round(v * 100)}%`} onCommit={(scale) => set({ scale })} />
         <div className="label">Position</div>
         <Slider value={c.position} min={0.1} max={0.9} step={0.01} label="Caption position" format={(v) => `${Math.round(v * 100)}%`} onCommit={(position) => set({ position })} />
 
