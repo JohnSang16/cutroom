@@ -139,7 +139,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
         onPointerUp={() => { panDrag.current = null }}
         onAuxClick={(e) => e.preventDefault()}
         onMouseDown={(e) => { if (e.button === 1) e.preventDefault() }}>
-        <div ref={frame} className={`frame ${busy || p.status === 'error' ? 'is-dim' : ''}`} style={{ ['--fit' as string]: fit, translate: `${pan.x}px ${pan.y}px`, ['--ar' as string]: ss.w / ss.h }}
+        <div ref={frame} className={`frame ${(busy && firstRun) || p.status === 'error' ? 'is-dim' : ''}`} style={{ ['--fit' as string]: fit, translate: `${pan.x}px ${pan.y}px`, ['--ar' as string]: ss.w / ss.h }}
           onClick={() => seg && !preview && select({ kind: 'segment', i: segs.indexOf(seg) })}>
           <div className="clipbox">
           {MOCK ? (
@@ -250,9 +250,17 @@ function SafeZones() {
 function Progress({ p, firstRun, run }: { p: Project; firstRun: boolean; run: RunFn }) {
   const steps = firstRun ? p.steps : p.steps.filter((s) => s.key === 'render')
   const done = p.steps.filter((s) => s.state === 'done').length
+  const [off, setOff] = useState({ x: 0, y: 0 })  // drag the re-render card out of the way
+  const drag = (e: React.PointerEvent) => {
+    if (firstRun || (e.target as Element).closest('button')) return
+    const s = { x: e.clientX - off.x, y: e.clientY - off.y }
+    const move = (ev: PointerEvent) => setOff({ x: ev.clientX - s.x, y: ev.clientY - s.y })
+    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up) }
+    addEventListener('pointermove', move); addEventListener('pointerup', up)
+  }
   return (
     <div className={`frame-overlay ${firstRun ? '' : 'top'}`} role="status" aria-live="polite">
-      <div className="overlay-card">
+      <div className="overlay-card" onPointerDown={drag} style={firstRun ? undefined : { translate: `${off.x}px ${off.y}px`, cursor: 'grab' }}>
         <div className="overlay-head">
           <span>{firstRun ? 'Editing your take' : `Rendering v${(p.render?.version ?? 0) + 1}`}</span>
           {firstRun && <span className="meta">{done}/{p.steps.length}</span>}
