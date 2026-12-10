@@ -959,7 +959,7 @@ button.aclip { text-align: left; }
 .seq-set:hover { background: var(--raised); }
 .tl-marq { position: absolute; top: 28px; bottom: 0; background: rgba(110, 168, 255, .12); box-shadow: inset 0 0 0 1px var(--acc); pointer-events: none; z-index: 4; }
 
-.autoedit { border-bottom: 1px solid var(--hair); flex: none; }
+.autoedit { flex: none; }
 .autoedit-h { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 16px; width: 100%; font-weight: 500; color: var(--t1); }
 .autoedit-h .chev { margin-left: auto; color: var(--t3); transition: transform 160ms var(--ease); }
 .autoedit-h[aria-expanded="false"] .chev { transform: rotate(-90deg); }
@@ -969,7 +969,7 @@ button.aclip { text-align: left; }
 .ae-tabs button { height: 22px; padding: 0 9px; border-radius: 5px; font-size: 11.5px; color: var(--t3); }
 .ae-tabs button.on { background: var(--bg, #1a1a1a); color: var(--t1); }
 .autoedit-b { display: flex; flex-direction: column; gap: 10px; padding: 2px 12px 12px; }
-.ae-list { display: flex; flex-direction: column; gap: 2px; height: var(--ae-h, 240px); overflow: auto; }
+.ae-list { display: flex; flex-direction: column; gap: 2px; }
 .ae-item { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 7px; cursor: pointer; }
 .ae-item:hover { background: var(--raised); }
 .ae-item.sel { background: var(--raised); box-shadow: inset 0 0 0 1px var(--acc); }

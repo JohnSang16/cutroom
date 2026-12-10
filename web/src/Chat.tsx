@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, ChevronDown, Sparkles, Wand2 } from 'lucide-react'
+import { ArrowUp, Sparkles, Wand2 } from 'lucide-react'
 import { api, type AutoStep, type Project, type StyleSheet } from './api'
 import type { RunFn } from './Editor'
-import { Gutter } from './Resize'
 import { cap, fmtShort, seqName } from './edl'
 
 // assistant panel layout (empty state, suggestion chips, composer with context pills) adapted from openreel-video (MIT, Augani)
@@ -25,11 +24,9 @@ const ago = (t: number | null) => {
 }
 
 /** auto edit: whole looks, single steps and past versions, each change confirmed first, one undo step each */
-function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
-  const [open, setOpen] = useState(localStorage.getItem('cutroom.autoedit') !== '0')
+export function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
+  const open = true
   const [tab, setTab] = useState<Tab>('looks')
-  const [h, setH] = useState<number | undefined>(() => +(localStorage.getItem('cutroom.aeH') ?? '') || undefined)
-  const size = (v?: number) => { setH(v); v ? localStorage.setItem('cutroom.aeH', String(v)) : localStorage.removeItem('cutroom.aeH') }
   const [sheets, setSheets] = useState<StyleSheet[]>([])
   const [vers, setVers] = useState<Version[]>([])
   const [look, setLook] = useState('')       // a creator look or a preset, picked but not applied
@@ -56,9 +53,7 @@ function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
   return (
     <div className="autoedit">
       <div className="ae-head">
-        <button className="autoedit-h" aria-expanded={open} onClick={() => { localStorage.setItem('cutroom.autoedit', open ? '0' : '1'); setOpen(!open) }}>
-          <Wand2 size={13} strokeWidth={1.5} />Auto edit<ChevronDown size={13} strokeWidth={1.5} className="chev" />
-        </button>
+        <span className="autoedit-h"><Wand2 size={13} strokeWidth={1.5} />Auto edit</span>
         {open && <div className="ae-tabs" role="tablist">
           {(['looks', 'steps', 'versions'] as Tab[]).map((t) => (
             <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => { setTab(t); reset() }}>{cap(t)}</button>
@@ -66,7 +61,7 @@ function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
         </div>}
       </div>
       {open && (
-        <div className="autoedit-b" style={h ? { ['--ae-h' as string]: `${h}px` } : undefined}>
+        <div className="autoedit-b">
           {tab === 'looks' && (
             <div className="ae-list">
               {sheets.map((s) => (
@@ -111,12 +106,11 @@ function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
           )}
         </div>
       )}
-      {open && <Gutter axis="y" dir={1} target=".ae-list, .ae-row" min={80} max={() => window.innerHeight * 0.7} onChange={size} className="ae-gutter" label="Resize auto edit" />}
     </div>
   )
 }
 
-export default function Chat({ p, send, sendNotes, seek, run }: {
+export default function Chat({ p, send, sendNotes, seek }: {
   p: Project; send: (m: string) => Promise<void>; sendNotes: () => Promise<void>; seek: (t: number) => void; run: RunFn
 }) {
   const [text, setText] = useState('')
@@ -143,7 +137,6 @@ export default function Chat({ p, send, sendNotes, seek, run }: {
   return (
     <div className="assist">
       <div className="notes-h"><span>Assistant</span><span className="meta-s">{open > 0 && `${open} open ${open === 1 ? 'note' : 'notes'}`}</span></div>
-      <AutoEdit p={p} run={run} />
       <div className="notes" ref={list}>
         {empty && (
           <div className="assist-empty">
