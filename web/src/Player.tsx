@@ -161,7 +161,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
           )}
           {busy && <Progress p={p} firstRun={firstRun} run={run} />}
           {p.captions.enabled && !busy && (
-            <CapBox p={p} on={sel?.kind === 'cue'} frame={frame} onPick={() => select({ kind: 'cue', i: Math.max(0, cues.findIndex((c) => time >= c.s && time < c.e)) })}
+            <CapBox p={p} on={sel?.kind === 'cue'} frame={frame} text={cue?.text} onPick={() => select({ kind: 'cue', i: Math.max(0, cues.findIndex((c) => time >= c.s && time < c.e)) })}
               onCommit={(position) => patch({ captions: { ...p.captions, position } })} />
           )}
           {seg && !preview && sel?.kind === 'segment' && segs[sel.i] === seg && (
@@ -292,13 +292,30 @@ export function StepList({ steps, failed }: { steps: Project['steps']; failed: b
   )
 }
 
-/** the caption band on the video: click selects all captions, drag up or down moves them (captions.position) */
-function CapBox({ p, on, frame, onPick, onCommit }: { p: Project; on: boolean; frame: MutableRefObject<HTMLDivElement | null>; onPick: () => void; onCommit: (y: number) => void }) {
+// render.CAPTION_STYLES: font px at 1920 tall and stroke, so the box matches the baked caption
+const CAP_PX: Record<string, [number, number]> = { bold: [92, 8], punchy: [96, 0], gus: [96, 0], pixel: [64, 0], regular: [52, 0], clean: [60, 0] }
+
+/** the caption band on the video: click selects all captions, drag up or down moves them (captions.position).
+ * Moves and size changes are previewed here as live text and baked in on the next render or export, like daily-lc titles. */
+function CapBox({ p, on, frame, text, onPick, onCommit }: { p: Project; on: boolean; frame: MutableRefObject<HTMLDivElement | null>; text?: string; onPick: () => void; onCommit: (y: number) => void }) {
   const [y, setY] = useState<number | null>(null)
+  const [fh, setFh] = useState(0)
+  useEffect(() => {
+    const el = frame.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setFh(el.clientHeight))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [frame])
   const pos = y ?? p.captions.position
-  const h = 9 * (p.captions.scale ?? 1)  // band height in % of the frame, roughly one caption line
+  const sc = p.captions.scale ?? 1
+  const [px, stroke] = CAP_PX[p.captions.style] ?? CAP_PX.bold
+  const k = fh / 1920
+  const h = (px * sc * 1.3 + 2 * stroke) * k
+  const baked = (p.render as { cap_baked?: { position: number; scale: number } } | null)?.cap_baked
+  const moved = y != null || (!!p.render_stale && !!baked && (Math.abs(baked.position - p.captions.position) > 0.001 || Math.abs(baked.scale - sc) > 0.001))
   return (
-    <div className={`capbox ${on ? 'on' : ''}`} style={{ top: `${pos * 100}%`, height: `${h}%` }} title="Captions: click to edit all, drag to move"
+    <div className={`capbox ${on ? 'on' : ''} ${moved ? 'moved' : ''}`} style={{ top: `${pos * 100}%`, height: h || '9%' }} title="Captions: click to edit all, drag to move"
       onPointerDown={(e) => {
         e.stopPropagation(); onPick()
         const r = frame.current?.getBoundingClientRect()
@@ -307,6 +324,9 @@ function CapBox({ p, on, frame, onPick, onCommit }: { p: Project; on: boolean; f
         const move = (ev: PointerEvent) => { last = Math.min(0.9, Math.max(0.1, (ev.clientY - r.top) / r.height)); setY(last) }
         const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); if (Math.abs(last - p.captions.position) > 0.005) onCommit(+last.toFixed(3)); setY(null) }
         addEventListener('pointermove', move); addEventListener('pointerup', up)
-      }} />
+      }}>
+      {moved && text && <span className={`cap cap-${p.captions.style} capbox-t`} style={{ fontSize: px * sc * k }}>{p.captions.style === 'bold' ? text.toUpperCase() : text}</span>}
+      {moved && <span className="capbox-hint">preview, bakes in on render or export</span>}
+    </div>
   )
 }

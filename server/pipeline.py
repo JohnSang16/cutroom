@@ -1648,6 +1648,7 @@ def edit(p, patch, label=None):
     if need and after != before and moved_only(before, after):  # the player shows it live (css), export renders it
         r = p.setdefault("render", {})
         r.setdefault("baked", [{k: g.get(k, render.XFORM[k]) for k in LIVE_KEYS} for g in before["segments"]])
+        r.setdefault("cap_baked", {k: (before.get("captions") or {}).get(k, d) for k, d in (("position", 0.7), ("scale", 1.0))})
         p["render_stale"] = True
         return False
     return need and after != before  # a patch that changes nothing (a click on a clip, a field re-set) never re-renders
@@ -1660,7 +1661,8 @@ def moved_only(before, after):
     """True when the only change is clip position/scale/rotation/opacity on the same segments (no render needed to see it)."""
     plain = lambda e: all(t.get("style") == "plain" for t in e.get("titles") or [])  # drawn live by the player
     def strip(e):
-        e = {**e, "segments": [{k: v for k, v in g.items() if k not in LIVE_KEYS} for g in e.get("segments") or []]}
+        e = {**e, "segments": [{k: v for k, v in g.items() if k not in LIVE_KEYS} for g in e.get("segments") or []],
+             "captions": {k: v for k, v in (e.get("captions") or {}).items() if k not in ("position", "scale")}}  # caption move/size: shown live too
         return {k: v for k, v in e.items() if k != "titles"} if plain(before) and plain(after) else e
     return len(before.get("segments") or []) == len(after.get("segments") or []) and strip(before) == strip(after)
 
@@ -1778,6 +1780,7 @@ def undo(pid, redo=False):
         live[0] = moved_only(before, edl(p))
         if live[0]:  # a move/scale/tilt or caption step: the player shows it live, export renders it (same as edit())
             p.setdefault("render", {}).setdefault("baked", [{k: g.get(k, render.XFORM[k]) for k in LIVE_KEYS} for g in before["segments"]])
+            p["render"].setdefault("cap_baked", {k: (before.get("captions") or {}).get(k, d) for k, d in (("position", 0.7), ("scale", 1.0))})
             p["render_stale"] = True
     live = [False]
     p = update(pid, fn)
