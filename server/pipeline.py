@@ -514,7 +514,9 @@ def script_pass(p):
         return {}
 
 
-def run_render(pid):
+def run_render(pid, bake=False):
+    """Edit renders leave captions out (the editor draws them live, so moving them never re-renders).
+    bake=True: the export master final.mp4 with captions burned in; out.mp4 and p.render stay as they are."""
     job = _render_jobs[pid] = {"procs": [], "cancel": False}
     p = set_step(pid, "captions", status="rendering", error=None, render_progress=0.0)
     d = pdir(pid)
@@ -535,11 +537,16 @@ def run_render(pid):
     try:
         mg = music_gain(d / p["source"]["file"], music_file, float((p.get("music") or {}).get("start") or 0),
                         cuts.out_duration(p["segments"]) if p["segments"] else None)
-        faces = render.render(p, d, DATA, music_file, tmp, fx_files, lambda f: update(pid, lambda p: p.update(render_progress=round(f, 3))), job,
+        rp = p if bake else {**p, "captions": {**(p.get("captions") or {}), "enabled": False}}
+        faces = render.render(rp, d, DATA, music_file, tmp, fx_files, lambda f: update(pid, lambda p: p.update(render_progress=round(f, 3))), job,
                               music_gain_db=mg)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
+    if bake:
+        os.replace(tmp, d / "final.mp4")
+        update(pid, lambda q: q.update(status="ready", render_progress=None, final_key=edl_key(edl(p))))
+        return
     os.replace(tmp, d / "out.mp4")
     keep_render(d, edl(p))
     secs = round(time.time() - t0, 1)
@@ -1320,6 +1327,11 @@ def run_export(pid, e):
     if load(pid).get("render_stale"):  # clip moves were only previewed live: bake them in now
         run_render(pid)
     p = load(pid)
+    cap_on = (p.get("captions") or {}).get("enabled", True) and any(w.get("kept") for w in p.get("words") or [])
+    if cap_on and (p.get("final_key") != edl_key(edl(p)) or not (d / "final.mp4").exists()):
+        run_render(pid, bake=True)  # captions only get burned in for the export
+        p = load(pid)
+    master = d / "final.mp4" if cap_on else d / "out.mp4"
     pr = render.preset(e["preset"])
     slug = slugify(p.get("name") or "reel") or "reel"
     name = f"{st['name']}.{pr['ext']}" if st.get("name") else f"{slug}-{pr['key']}-v{p['render']['version']}.{pr['ext']}"
@@ -1331,7 +1343,7 @@ def run_export(pid, e):
     # snapshot the master so a render finishing mid-export can't swap it under us
     src = d / "exports" / f".master-{e['id']}.mp4"
     src.unlink(missing_ok=True)
-    os.link(d / "out.mp4", src)
+    os.link(master, src)
     job = _exp_jobs[e["id"]] = {"procs": [], "cancel": False}
     if not set_export(pid, e["id"], status="running", version=p["render"]["version"], file=name):
         src.unlink(missing_ok=True)
@@ -1645,6 +1657,8 @@ def edit(p, patch, label=None):
         h["undo"].append({"label": label or next(LABELS[k] for k in LABELS if before.get(k) != after.get(k)), "edl": before})
         h["redo"] = []
         save_history(p, h)
+    if need and after != before and {k for k in after if after.get(k) != before.get(k)} <= {"captions"}:
+        return False  # caption edits: the editor draws captions live, the export bakes them
     if need and after != before and moved_only(before, after):  # the player shows it live (css), export renders it
         r = p.setdefault("render", {})
         r.setdefault("baked", [{k: g.get(k, render.XFORM[k]) for k in LIVE_KEYS} for g in before["segments"]])
@@ -1662,7 +1676,7 @@ def moved_only(before, after):
     plain = lambda e: all(t.get("style") == "plain" for t in e.get("titles") or [])  # drawn live by the player
     def strip(e):
         e = {**e, "segments": [{k: v for k, v in g.items() if k not in LIVE_KEYS} for g in e.get("segments") or []],
-             "captions": {k: v for k, v in (e.get("captions") or {}).items() if k not in ("position", "scale")}}  # caption move/size: shown live too
+             "captions": None}  # captions are drawn live by the editor and only burned in for export (run_render bake)
         return {k: v for k, v in e.items() if k != "titles"} if plain(before) and plain(after) else e
     return len(before.get("segments") or []) == len(after.get("segments") or []) and strip(before) == strip(after)
 
