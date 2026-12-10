@@ -290,7 +290,7 @@ export function StepList({ steps, failed }: { steps: Project['steps']; failed: b
 }
 
 // render.CAPTION_STYLES: font px at 1920 tall and stroke, so the box matches the baked caption
-const CAP_PX: Record<string, [number, number]> = { bold: [92, 8], punchy: [96, 0], gus: [96, 0], pixel: [64, 0], regular: [52, 0], clean: [60, 0] }
+const CAP_PX: Record<string, [number, number]> = { bold: [92, 8], punchy: [96, 0], gus: [96, 0], pixel: [64, 0], regular: [52, 0], clean: [60, 0], premiere: [64, 0] }
 
 /** the caption itself, drawn live over the caption free preview render (export burns it in, render.caption_style).
  * Same font size, position and active word highlight; ponytail: the active word is timed evenly across the cue. */

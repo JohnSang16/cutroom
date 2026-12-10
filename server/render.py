@@ -40,6 +40,7 @@ CAPTION_STYLES = {
     "punchy": {"file": "Montserrat.ttf", "var": b"ExtraBold", "size": 96, "stroke": 0, "shadow": True, "lower": True},
     "pixel": {"file": "PixelifySans.ttf", "var": b"Medium", "size": 64, "stroke": 0, "shadow": False, "lower": True},
     "regular": {"file": None, "var": None, "size": 52, "stroke": 0, "shadow": True, "lower": True},
+    "premiere": {"file": "/System/Library/Fonts/LucidaGrande.ttc", "var": None, "size": 64, "stroke": 0, "shadow": False, "lower": True},  # same face as the daily-lc caption (PLAIN)
     "clean": {"file": None, "var": None, "size": 60, "stroke": 0, "shadow": True, "lower": False},
 }
 

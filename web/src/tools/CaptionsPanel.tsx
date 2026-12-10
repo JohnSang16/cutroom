@@ -3,7 +3,7 @@ import { coverUrl } from '../api'
 import { MOCK_FRAME } from '../mock'
 import type { PanelProps } from '../Editor'
 
-const STYLES = ['bold', 'punchy', 'pixel', 'regular']
+const STYLES = ['bold', 'punchy', 'pixel', 'regular', 'premiere']
 const HIGHLIGHTS = ['#ffd400', '#4cc38a', '#6ea8ff', '#e5484d', '#ffffff']
 
 export default function CaptionsPanel({ p, patch }: PanelProps) {
