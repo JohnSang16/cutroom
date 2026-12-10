@@ -181,7 +181,7 @@ def project_qc(pid: str):
     cues = caption_track.word_cues(p["words"], p["segments"], int(cap.get("max_words", 3)),
                                    drop_fillers=bool(cap.get("drop_fillers"))) if cap.get("enabled", True) and p["words"] else []
     return {"loudness": qc.loudness(out) if out.exists() else None, "captions": qc.captions(cues),
-            "version": (p.get("render") or {}).get("version")}
+            "file": qc.file_checks(out, size=(render.seq_settings(p)["w"], render.seq_settings(p)["h"])) if out.exists() else None, "version": (p.get("render") or {}).get("version")}
 
 
 @app.post("/api/projects/{pid}/reprocess")
