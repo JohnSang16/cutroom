@@ -1,5 +1,6 @@
 """ffmpeg render + Pillow captions/cover. No libass/drawtext in this ffmpeg build, so all text is PNG overlays."""
 import hashlib
+import os
 import re
 import shutil
 import subprocess
@@ -434,8 +435,8 @@ def _render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path,
     sfx_files: {name: path} for p.sfx. progress/job: see run_ffmpeg. music_gain_db: the track's loudness match
     (pipeline.music_gain), applied with music.volume."""
     src = pdir / p["source"]["file"]
-    # remove background music: the same video with the demucs vocals as its audio (pipeline.run_render makes it)
-    voice_src = pdir / "voice_only.mov" if (p.get("audio") or {}).get("remove_music") and (pdir / "voice_only.mov").exists() else src
+    vo = pdir / "voice_only.mov"  # remove background music: demucs vocals (pipeline.run_render makes it), cut below
+    vo = vo if (p.get("audio") or {}).get("remove_music") and vo.exists() else None
     segs = p["segments"]
     if not segs:
         raise ValueError("nothing kept to render")
@@ -455,7 +456,7 @@ def _render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path,
     behind = plan_behind(titles, spans, segs, src, data)  # seg k -> (matte, png, local from, local to)
 
     for k, g in enumerate(segs):
-        args += ["-ss", f"{g['s']:.3f}", "-t", f"{g['e'] - g['s']:.3f}", "-i", str(voice_src)]
+        args += ["-ss", f"{g['s']:.3f}", "-t", f"{g['e'] - g['s']:.3f}", "-i", str(src)]
         vk = f"pre{k}" if k in behind else f"v{k}"
         sp, od = cuts.speed(g), cuts.seg_dur(g)  # od: output seconds after speed
         iv = f"{k}:v"
@@ -475,8 +476,10 @@ def _render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path,
                 fc.append(f"[{iv}]crop={w}:{h}:{x}:{y},scale={cw}:{ch}:flags=lanczos,"
                           f"setsar=1,fps={FPS},pad={W}:{H}:{BOT_CARD[0]}:{BOT_CARD[1]}:black[sp{k}]")
             fc.append(f"[sp{k}][{fi}:v]overlay=0:0:shortest=1,setsar=1,format=yuv420p[v{k}]")
-        elif has_xform(g):
+        elif has_xform(g) and not plain_fit(g):
             fc += place(iv, g, sw, sh, W, H, g["zoom"], od, vk)
+        elif plain_fit(g):  # whole picture inside the frame, black bars: scale + pad, no overlay (233 overlays hung ffmpeg)
+            fc.append(f"[{iv}]scale={W}:{H}:force_original_aspect_ratio=decrease:flags=lanczos,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps={FPS},format=yuv420p[{vk}]")
         else:
             zw, zh = round(W * g["zoom"] / 2) * 2, round(H * g["zoom"] / 2) * 2
             fc.append(f"[{iv}]scale={zw}:{zh}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps={FPS},format=yuv420p[{vk}]")
@@ -597,10 +600,17 @@ def _render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path,
                   f":eval=frame:eof_action=pass[vcap]")
         v, idx = "vcap", idx + 1
 
-    a = "ac"
+    ac = "ac"
+    vcut = None
+    if vo:  # swap the recording's audio for the vocals, cut the same way (233 inputs of the voice file hung ffmpeg, so one audio only pass)
+        vcut = voice_cut(vo, segs, p)
+        args += ["-i", str(vcut)]
+        fc += ["[ac]anullsink", f"[{idx}:a]anull[acx]"]
+        ac, idx = "acx", idx + 1
+    a = ac
     cv = (p.get("audio") or {}).get("clean_voice", "off")
     if cv in voice._LEVELS:  # voice only, before music and sfx join it
-        fc.append(f"[ac]{voice.clean_voice_filter(cv)}[acv]")
+        fc.append(f"[{ac}]{voice.clean_voice_filter(cv)}[acv]")
         a = "acv"
     m = p.get("music") or {}
     if music_file:
@@ -638,6 +648,8 @@ def _render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path,
     finally:
         if work:
             shutil.rmtree(work, ignore_errors=True)
+        if vcut:
+            vcut.unlink(missing_ok=True)
     # where the face sits in the output, per segment: exports with fit face follow it (export_args)
     return [[round(a, 3), [round(x, 4) for x in b] if b else None] for (a, _, _), b in zip(spans, (frame_face(face, sw, sh, g) for g in segs))] if face else []
 
@@ -667,6 +679,27 @@ def xform(g):
     out["scale"] = min(max(out["scale"], 0.05), 8.0)
     out["opacity"] = min(max(out["opacity"], 0.0), 1.0)
     return out
+
+
+def voice_cut(vo, segs, p):
+    """The vocals file cut and joined like the video segments (speed, mute_voice), as a temp wav: one audio only ffmpeg pass."""
+    n = len(segs)
+    fc = [f"[0:a]asplit={n}" + "".join(f"[s{k}]" for k in range(n))]
+    for k, g in enumerate(segs):
+        sp = cuts.speed(g)
+        fc.append(f"[s{k}]atrim=start={g['s']:.3f}:end={g['e']:.3f},asetpts=PTS-STARTPTS,aresample={SR},aformat=channel_layouts=stereo"
+                  f"{',' + cuts.atempo(sp) if sp != 1 else ''}{',volume=0' if p.get('mute_voice') else ''}[c{k}]")
+    fc.append("".join(f"[c{k}]" for k in range(n)) + f"concat=n={n}:v=0:a=1[o]")
+    fd, name = tempfile.mkstemp(prefix="voicecut_", suffix=".wav")
+    os.close(fd)
+    subprocess.run([FFMPEG, "-y", "-v", "error", "-i", str(vo), "-filter_complex", ";".join(fc), "-map", "[o]", "-ar", str(SR), name], check=True)
+    return Path(name)
+
+
+def plain_fit(g):
+    """fit with nothing else moved: the fast scale+pad path in _render (matte titles still use place())"""
+    t = xform(g)
+    return t["fit"] == "fit" and {**t, "fit": "fill"} == XFORM and float(g.get("zoom", 1.0)) == 1.0
 
 
 def has_xform(g):

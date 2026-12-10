@@ -29,10 +29,15 @@ def isolate_voice(src, out, progress=None):
     with torch.no_grad():
         y = apply_model(_model, x, device=dev, split=True, overlap=0.25, progress=False)[0]
     voice = (y[_model.sources.index("vocals")] * (ref.std() + 1e-8) + ref.mean()).clamp(-1, 1).cpu().numpy()
+    import os, tempfile
+    import wave
     tmp = str(out) + ".tmp.mov"
-    subprocess.run([_ffmpeg(), "-y", "-v", "error", "-i", str(src), "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-",
-                    "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "256k", tmp],
-                   input=voice.T.astype(np.float32).tobytes(), check=True)
-    import os
+    with tempfile.TemporaryDirectory() as td:  # two real files so ffmpeg interleaves them (a pipe left the render hanging)
+        wf = os.path.join(td, "voice.wav")
+        pcm = (voice.T * 32767).astype("<i2")
+        with wave.open(wf, "wb") as w:
+            w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes(pcm.tobytes())
+        subprocess.run([_ffmpeg(), "-y", "-v", "error", "-i", str(src), "-i", wf, "-map", "0:v", "-map", "1:a",
+                        "-c:v", "copy", "-c:a", "aac", "-ar", "48000", "-b:a", "256k", "-movflags", "+faststart", "-f", "mov", tmp], check=True)
     os.replace(tmp, out)
     return out
