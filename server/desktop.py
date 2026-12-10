@@ -132,4 +132,5 @@ def merged_menus(self, main, user):
 
 
 BrowserView._add_custom_menu = merged_menus
-webview.start(dock_icon, menu=menus())
+# private_mode defaults to True: localStorage (export folder, layout, panels) was wiped on every quit
+webview.start(dock_icon, menu=menus(), private_mode=False, storage_path=str(Path(__file__).resolve().parent.parent / "data" / "webview"))
