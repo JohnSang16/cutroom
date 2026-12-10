@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, ChevronDown, Sparkles, Wand2 } from 'lucide-react'
 import { api, type AutoStep, type Project, type StyleSheet } from './api'
 import type { RunFn } from './Editor'
+import { Gutter } from './Resize'
 import { cap, fmtShort, seqName } from './edl'
 
 // assistant panel layout (empty state, suggestion chips, composer with context pills) adapted from openreel-video (MIT, Augani)
@@ -27,6 +28,8 @@ const ago = (t: number | null) => {
 function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
   const [open, setOpen] = useState(localStorage.getItem('cutroom.autoedit') !== '0')
   const [tab, setTab] = useState<Tab>('looks')
+  const [h, setH] = useState<number | undefined>(() => +(localStorage.getItem('cutroom.aeH') ?? '') || undefined)
+  const size = (v?: number) => { setH(v); v ? localStorage.setItem('cutroom.aeH', String(v)) : localStorage.removeItem('cutroom.aeH') }
   const [sheets, setSheets] = useState<StyleSheet[]>([])
   const [vers, setVers] = useState<Version[]>([])
   const [look, setLook] = useState('')       // a creator look or a preset, picked but not applied
@@ -63,7 +66,7 @@ function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
         </div>}
       </div>
       {open && (
-        <div className="autoedit-b">
+        <div className="autoedit-b" style={h ? { ['--ae-h' as string]: `${h}px` } : undefined}>
           {tab === 'looks' && (
             <div className="ae-list">
               {sheets.map((s) => (
@@ -108,6 +111,7 @@ function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
           )}
         </div>
       )}
+      {open && <Gutter axis="y" dir={1} target=".ae-list, .ae-row" min={80} max={() => window.innerHeight * 0.7} onChange={size} className="ae-gutter" label="Resize auto edit" />}
     </div>
   )
 }

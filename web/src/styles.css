@@ -969,7 +969,7 @@ button.aclip { text-align: left; }
 .ae-tabs button { height: 22px; padding: 0 9px; border-radius: 5px; font-size: 11.5px; color: var(--t3); }
 .ae-tabs button.on { background: var(--bg, #1a1a1a); color: var(--t1); }
 .autoedit-b { display: flex; flex-direction: column; gap: 10px; padding: 2px 12px 12px; }
-.ae-list { display: flex; flex-direction: column; gap: 2px; height: 240px; min-height: 80px; max-height: 70vh; overflow: auto; resize: vertical; }  /* drag the bottom right corner to resize */
+.ae-list { display: flex; flex-direction: column; gap: 2px; height: var(--ae-h, 240px); overflow: auto; }
 .ae-item { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 7px; cursor: pointer; }
 .ae-item:hover { background: var(--raised); }
 .ae-item.sel { background: var(--raised); box-shadow: inset 0 0 0 1px var(--acc); }
@@ -1067,3 +1067,6 @@ button.aclip { text-align: left; }
 /* a re-render after the first edit: a slim status line at the top of the frame, the picture stays visible and nothing is blocked */
 .frame-overlay.top { place-items: start center; padding: 8px; }
 .frame-overlay.top .overlay-card { padding: 6px 10px; gap: 4px; }
+
+.autoedit { position: relative; }
+.ae-gutter { position: absolute; left: 0; right: 0; bottom: -3px; height: 6px; cursor: row-resize; z-index: 3; }
