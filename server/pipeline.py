@@ -207,6 +207,17 @@ def cancel_render(pid):
 
 
 def request_render(pid):
+    """The editor plays every edit live from the source (web/src/liveplay.ts), so an edit never renders: it just marks
+    the project ready. Export is the only render (run_export bakes final.mp4)."""
+    if load(pid).get("source"):
+        if load(pid)["status"] == "rendering":
+            cancel_render(pid)
+
+        def done(p):
+            p.update(status="ready", error=None, render_progress=None, render_stale=True)
+            for s in p["steps"]:
+                s["state"] = "done"
+        return update(pid, done)
     if load(pid)["status"] == "rendering":
         cancel_render(pid)  # the render in flight is stale now: drop it, the queued one below renders the new edit
     def fn(p):
@@ -1326,8 +1337,6 @@ def set_export(pid, eid, **kw):
 
 def run_export(pid, e):
     d, st = pdir(pid), e["settings"]
-    if load(pid).get("render_stale"):  # clip moves were only previewed live: bake them in now
-        run_render(pid)
     p = load(pid)
     if p.get("final_key") != edl_key(edl(p)) or not (d / "final.mp4").exists():
         run_render(pid, bake=True)  # captions and titles only get burned in for the export
@@ -1335,7 +1344,7 @@ def run_export(pid, e):
     master = d / "final.mp4"
     pr = render.preset(e["preset"])
     slug = slugify(p.get("name") or "reel") or "reel"
-    name = f"{st['name']}.{pr['ext']}" if st.get("name") else f"{slug}-{pr['key']}-v{p['render']['version']}.{pr['ext']}"
+    name = f"{st['name']}.{pr['ext']}" if st.get("name") else f"{slug}-{pr['key']}-v{(p.get('render') or {}).get('version', 0)}.{pr['ext']}"
     (d / "exports").mkdir(exist_ok=True)
     clean = name  # what the user sees in their folder, the project copy below may need an id to stay unique
     if (d / "exports" / name).exists():

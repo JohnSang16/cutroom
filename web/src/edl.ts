@@ -168,11 +168,15 @@ export function isDirect(p: Project) {
     && !(p.sfx ?? []).length && !p.music?.track && (p.titles ?? []).every((t) => t.style === 'plain')
 }
 export function directStyle(p: Project, cur?: Partial<Segment>): React.CSSProperties | undefined {
-  if (!isDirect(p)) return undefined
-  const ss = seqSettings(p), g = { ...p.segments[0], ...(cur ?? {}) }, sw = p.source!.width, sh = p.source!.height
+  return isDirect(p) ? segStyle(p, p.segments[0], cur) : undefined
+}
+/** the source video placed in the frame like the render places clip g (live player). cur: in-progress transform values */
+export function segStyle(p: Project, seg: Segment, cur?: Partial<Segment>): React.CSSProperties {
+  const ss = seqSettings(p), g = { ...seg, ...(cur ?? {}) }, sw = p.source!.width, sh = p.source!.height
   const base = (g.fit === 'fit' ? Math.min : Math.max)(ss.w / sw, ss.h / sh) * (g.scale ?? 1) * (ss.punch_ins ? g.zoom ?? 1 : 1) * ss.scale
   return { position: 'absolute', width: `${(sw * base / ss.w) * 100}%`, height: `${(sh * base / ss.h) * 100}%`, maxWidth: 'none',
     left: `calc(50% + ${(((g.x ?? 0) + ss.x) / ss.w) * 100}%)`, top: `calc(50% + ${(((g.y ?? 0) + ss.y) / ss.h) * 100}%)`,
-    transform: `translate(-50%, -50%) rotate(${g.rotation ?? 0}deg)`, objectFit: 'fill', opacity: p.hidden?.includes('v1') ? 0 : g.opacity ?? 1 }
+    transform: `translate(-50%, -50%) rotate(${g.rotation ?? 0}deg)`, objectFit: 'fill', opacity: p.hidden?.includes('v1') ? 0 : g.opacity ?? 1,
+    filter: `saturate(${g.saturation ?? 1}) sepia(${Math.max(0, g.temperature ?? 0) / 300}) ${(g.effects ?? []).map((e) => FX_CSS[e]).join(' ')}` }
 }
 export const directSrc = (p: Project) => `/media/${p.id}/${p.source!.file}`
