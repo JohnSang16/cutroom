@@ -173,7 +173,7 @@ export const api = {
   seqRename: (id: string, sid: string, name: string) => req('PATCH', `/api/projects/${id}/sequences/${sid}`, { name }).then(() => get(id)),
   seqRemove: (id: string, sid: string) => req('DELETE', `/api/projects/${id}/sequences/${sid}`).then(() => get(id)),
   styles: () => req<StyleSheet[]>('GET', '/api/styles'),
-  versions: (id: string) => req<{ i: number; label: string; at: number | null; current: boolean }[]>('GET', `/api/projects/${id}/versions`),
+  versions: (id: string) => req<{ i: number; label: string; at: number | null; current: boolean; preview: string | null }[]>('GET', `/api/projects/${id}/versions`),
   restoreVersion: (id: string, k: number) => req<Project>('POST', `/api/projects/${id}/versions/${k}`),
   music: () => req<Track[]>('GET', '/api/music'),
   addMusic: (url: string) => req<Track>('POST', '/api/music', { url }),

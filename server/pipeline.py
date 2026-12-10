@@ -1,5 +1,6 @@
 """Project storage, background jobs and the edit pipeline."""
 import json
+import hashlib
 import os
 import re
 import shutil
@@ -540,6 +541,7 @@ def run_render(pid):
         tmp.unlink(missing_ok=True)
         raise
     os.replace(tmp, d / "out.mp4")
+    keep_render(d, edl(p))
     secs = round(time.time() - t0, 1)
 
     def fn(p):
@@ -1711,12 +1713,28 @@ def versions(p):
     out += [{"i": k, "label": x["label"] + (f": {edl_after(p, u, k).get('style_sheet')}" if x["label"] == "style" else ""), "at": x.get("at")}
             for k, x in enumerate(u) if big(x)]
     for v in out:
-        v["current"] = edl_after(p, u, v["i"]) == edl(p)
+        e = edl_after(p, u, v["i"])
+        v["current"] = e == edl(p)
+        f = pdir(p["id"]) / "renders" / f"{edl_key(e)}.mp4"
+        v["preview"] = f"/media/{p['id']}/renders/{f.name}" if f.exists() else None
     return out
 
 
 def edl_after(p, u, k):
     return u[k + 1]["edl"] if k + 1 < len(u) else edl(p) if k >= 0 else u[0]["edl"]
+
+
+def edl_key(e):
+    return hashlib.sha1(json.dumps(e, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def keep_render(d, e):
+    """A hard link of out.mp4 per EDL (no extra disk), so versions preview and switch back without re-rendering.
+    ponytail: never pruned, a re-render replaces out.mp4 so old links keep their own bytes; prune if disk matters."""
+    (d / "renders").mkdir(exist_ok=True)
+    f = d / "renders" / f"{edl_key(e)}.mp4"
+    f.unlink(missing_ok=True)
+    os.link(d / "out.mp4", f)
 
 
 def restore_version(pid, k):
@@ -1731,8 +1749,18 @@ def restore_version(pid, k):
         h["undo"].append({"label": "restore version", "edl": before})
         h["redo"] = []
         save_history(p, h)
-    update(pid, fn)
-    return request_render(pid)
+    p = update(pid, fn)
+    d = pdir(pid)
+    f = d / "renders" / f"{edl_key(edl(p))}.mp4"
+    if not f.exists():
+        return request_render(pid)
+    shutil.copyfile(f, d / "out.tmp.mp4")  # a copy, so the next render's os.replace never touches the kept link
+    os.replace(d / "out.tmp.mp4", d / "out.mp4")
+    def fn2(p):
+        v = max((p.get("render") or {}).get("version", 0), p.get("last_version", 0)) + 1
+        p["render"] = {**(p.get("render") or {}), "url": f"/media/{pid}/out.mp4?v={v}", "version": v}
+        p["last_version"], p["render_stale"] = v, False
+    return update(pid, fn2)
 
 
 def undo(pid, redo=False):

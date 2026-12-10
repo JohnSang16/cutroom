@@ -16,7 +16,8 @@ const AUTO: [AutoStep, string][] = [['cut', 'Cut retakes and fillers'], ['captio
   ['punch', 'Punch ins'], ['headlines', 'Headlines'], ['broll', 'B-roll'], ['voice', 'Remove background music']]
 
 type Tab = 'looks' | 'steps' | 'versions'
-interface Version { i: number; label: string; at: number | null; current: boolean }
+interface Version { i: number; label: string; at: number | null; current: boolean; preview: string | null }
+const clock = (t: number | null) => (t ? new Date(t * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '')
 const ago = (t: number | null) => {
   if (!t) return ''
   const m = Math.round((Date.now() / 1000 - t) / 60)
@@ -47,7 +48,7 @@ export function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
     ask = { text: `Run ${order.length} step${order.length > 1 ? 's' : ''}: ${order.map((k) => AUTO.find(([x]) => x === k)?.[1].toLowerCase() ?? `apply ${p.edit_type?.type}`).join(', ')}.`, go: () => api.auto(p.id, order) }
   } else if (ver != null) {
     const v = vers.find((x) => x.i === ver)
-    ask = { text: `Go back to "${v?.label}"? Your current edit stays in undo.`, go: () => api.restoreVersion(p.id, ver) }
+    ask = { text: v?.preview ? `Switch to "${v.label}"? It is saved, so it swaps in instantly. Your current edit stays in undo.` : `Switch to "${v?.label}"? No saved render for this one, so it re-renders. Your current edit stays in undo.`, go: () => api.restoreVersion(p.id, ver) }
   }
 
   return (
@@ -90,11 +91,15 @@ export function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
               {!vers.length && <div className="ae-sub">No big edits yet. Each look, preset or auto step you run shows up here.</div>}
               {[...vers].reverse().map((v) => (
                 <div key={v.i} role="button" tabIndex={0} className={`ae-item ${ver === v.i ? 'sel' : ''}`} onClick={() => { if (!v.current) { reset(); setVer(ver === v.i ? null : v.i) } }}>
-                  <div className="ae-main"><b>{cap(v.label)}</b>{v.current && <span className="ae-tag">now</span>}<span className="ae-sub">{ago(v.at)}</span></div>
+                  <div className="ae-main"><b>{cap(v.label)}</b>{v.current && <span className="ae-tag">now</span>}<span className="ae-sub">{clock(v.at)}{v.at ? ` · ${ago(v.at)}` : ''}</span></div>{v.preview && <span className="ae-tag ghost">saved</span>}
                 </div>
               ))}
             </div>
           )}
+          {tab === 'versions' && ver != null && (() => {
+            const v = vers.find((x) => x.i === ver)
+            return v?.preview ? <video key={v.preview} className="ae-preview" src={v.preview} controls autoPlay muted playsInline /> : null
+          })()}
           {ask && (
             <div className="ae-confirm">
               <span>{ask.text}</span>
