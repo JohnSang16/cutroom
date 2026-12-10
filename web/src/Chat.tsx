@@ -32,17 +32,19 @@ export function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
   const [vers, setVers] = useState<Version[]>([])
   const [look, setLook] = useState('')       // a creator look or a preset, picked but not applied
   const [steps, setSteps] = useState<AutoStep[]>([])
+  const [full, setFull] = useState(true)  // a look also runs every edit step (what auto-reel did)
   const [ver, setVer] = useState<number | null>(null)
   const busy = p.status === 'processing'
   useEffect(() => { api.styles().then(setSheets, () => setSheets([])) }, [])
   useEffect(() => { if (tab === 'versions') api.versions(p.id).then(setVers, () => setVers([])) }, [tab, p.id, p.can_undo, p.undo_label])
   const toggle = (k: AutoStep) => setSteps((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]))
   const reset = () => { setLook(''); setSteps([]); setVer(null) }
-  const PRESETS: Record<string, string> = { 'auto-reel': 'Every step: cut, captions, music, punch ins, headlines, sound effects', 'daily-lc': 'Sped up under a minute, muted, "day _ of solving" title' }
+  const PRESETS: Record<string, string> = { 'daily-lc': 'Sped up under a minute, muted, "day _ of solving" title' }
 
   let ask: { text: string; go: () => Promise<Project> } | null = null
   if (look && PRESETS[look]) ask = { text: `Run the ${look} preset? ${PRESETS[look]}.`, go: () => api.style(p.id, look as 'auto-reel' | 'daily-lc') }
-  else if (look) ask = { text: `Switch this reel to the ${look} look?`, go: () => api.patch(p.id, { style_sheet: look }) }
+  else if (look) ask = { text: full ? `Style this reel like ${look}, then cut, add captions, music, punch ins, headlines and sound effects.` : `Switch only the captions and style rules to ${look}.`,
+    go: async () => { const r = await api.patch(p.id, { style_sheet: look }); return full ? api.style(p.id, 'auto-reel') : r } }
   else if (steps.length) {
     const order = [...AUTO.map(([k]) => k), 'edit_type' as AutoStep].filter((k) => steps.includes(k))
     ask = { text: `Run ${order.length} step${order.length > 1 ? 's' : ''}: ${order.map((k) => AUTO.find(([x]) => x === k)?.[1].toLowerCase() ?? `apply ${p.edit_type?.type}`).join(', ')}.`, go: () => api.auto(p.id, order) }
@@ -71,7 +73,7 @@ export function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
                   <span className="ae-by">{(s.creators ?? []).map((h) => <a key={h} href={`https://www.instagram.com/${h}/`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>@{h}</a>)}</span>
                 </div>
               ))}
-              <div className="ae-sep">Presets</div>
+              <div className="ae-sep">Special</div>
               {Object.entries(PRESETS).map(([k, d]) => (
                 <div key={k} role="button" tabIndex={0} className={`ae-item ${look === k ? 'sel' : ''}`} onClick={() => { reset(); setLook(look === k ? '' : k) }}>
                   <div className="ae-main"><b>{k}</b><span className="ae-sub">{d}</span></div>
@@ -103,6 +105,7 @@ export function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
           {ask && (
             <div className="ae-confirm">
               <span>{ask.text}</span>
+              {look && !PRESETS[look] && <label className="ae-check"><input type="checkbox" checked={full} onChange={(e) => setFull(e.target.checked)} />Also do every edit (cut, music, effects)</label>}
               <div className="ae-btns">
                 <button className="pill ghost sm" onClick={reset}>Cancel</button>
                 <button className="pill primary sm" disabled={busy} onClick={() => { const g = ask!.go; reset(); run(g) }}>Apply</button>
