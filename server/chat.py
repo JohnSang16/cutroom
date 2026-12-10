@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 import cuts
+import taste
 
 TIMEOUT = 180
 HERE = Path(__file__).resolve().parent
@@ -111,7 +112,7 @@ def chat_prompt(p, message, music, broll, sheets=None, sfx=None, answer=REPLY):
     sheets = sheets or {}
     active = sheets.get(p.get("style_sheet") or "")
     sheet_block = ("Active style sheet, follow its rules for every edit (pacing, zooms, b-roll, cover title):\n" + active) if active else "No style sheet active."
-    return f"""You are the editor inside cutroom, a reel editor. The user is nitpicking their 9:16 reel.
+    return f"""{taste.block()}You are the editor inside cutroom, a reel editor. The user is nitpicking their 9:16 reel.
 Answer with ONLY a JSON object, no prose, no code fences: {answer}
 
 The patch is a partial project.json. Allowed keys only:
@@ -231,7 +232,7 @@ def script_prompt(p, llm_takes):
    was meant, the live wording is usually better than the plan. Sentences said in one breath stay one run: do not mix takes
    sentence by sentence, that adds a cut for each. Join from another run only for a one liner (a joke, a call to action).
 """ if llm_takes else '1. "cut": always [] (take selection is disabled).\n'
-    return f"""You are reading a raw talking-head take like a script, for a short 9:16 reel.
+    return f"""{taste.block()}You are reading a raw talking-head take like a script, for a short 9:16 reel.
 Answer with ONLY a JSON object, no prose, no code fences:
 {{"cut": [...], "keywords": [...], "mood": "<one word>", "type": "<one word>"}}
 

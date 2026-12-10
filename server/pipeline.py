@@ -1150,6 +1150,13 @@ def broll_items():
     return out
 
 
+def meme_find(q, n=5):
+    """Memes (b-roll files in the memes folder) ranked by how many words of q their file name, description or beat share."""
+    want = tokens(q)
+    hits = [(len(want & broll_tokens(b)), b) for b in broll_items() if b["folder"] == "memes"]
+    return [b for s, b in sorted(hits, key=lambda h: -h[0]) if s][:n]
+
+
 def broll_tokens(b):
     """What a keyword can match: the file name, the description, the beat."""
     return tokens(f"{b['file']} {b.get('desc') or ''} {b.get('beat') or ''}")

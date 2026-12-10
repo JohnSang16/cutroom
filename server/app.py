@@ -174,13 +174,36 @@ def patch_project(pid: str, patch: dict):
 def _look_away(out):
     import face
     try:
-        return face.look_away(out, 0, min(face_len(out), 180)) if out.exists() else None
+        return face.look_away(out, 0, min(face_len(out), 180)) if out.exists() and not out.is_symlink() else None
     except Exception:  # pyobjc missing or no ffmpeg frame: the check is advisory
         return None
 
 
 def face_len(out):
     return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(out)], capture_output=True, text=True).stdout or 0)
+
+
+@app.get("/api/memes")
+def memes(q: str = ""):
+    return pl.meme_find(q)
+
+
+@app.get("/api/taste")
+def taste_get():
+    import taste
+    return taste.load()
+
+
+@app.post("/api/taste")
+def taste_add(body: dict):
+    import taste
+    return taste.add(body.get("rule", ""))
+
+
+@app.delete("/api/taste/{i}")
+def taste_del(i: int):
+    import taste
+    return taste.remove(i)
 
 
 @app.get("/api/projects/{pid}/qc")
@@ -193,7 +216,7 @@ def project_qc(pid: str):
     cues = caption_track.word_cues(p["words"], p["segments"], int(cap.get("max_words", 3)),
                                    drop_fillers=bool(cap.get("drop_fillers"))) if cap.get("enabled", True) and p["words"] else []
     return {"loudness": qc.loudness(out) if out.exists() else None, "captions": qc.captions(cues),
-            "file": qc.file_checks(out, size=(render.seq_settings(p)["w"], render.seq_settings(p)["h"])) if out.exists() else None, "look_away": _look_away(out), "version": (p.get("render") or {}).get("version")}
+            "file": qc.file_checks(out, size=(render.seq_settings(p)["w"], render.seq_settings(p)["h"])) if out.exists() and not out.is_symlink() else None, "look_away": _look_away(out), "version": (p.get("render") or {}).get("version")}
 
 
 @app.post("/api/projects/{pid}/reprocess")
