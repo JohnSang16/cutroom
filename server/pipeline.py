@@ -1289,6 +1289,7 @@ def run_export(pid, e):
     slug = slugify(p.get("name") or "reel") or "reel"
     name = f"{st['name']}.{pr['ext']}" if st.get("name") else f"{slug}-{pr['key']}-v{p['render']['version']}.{pr['ext']}"
     (d / "exports").mkdir(exist_ok=True)
+    clean = name  # what the user sees in their folder, the project copy below may need an id to stay unique
     if (d / "exports" / name).exists():
         name = name.replace(f".{pr['ext']}", f"-{e['id']}.{pr['ext']}")
     out = d / "exports" / name
@@ -1318,22 +1319,22 @@ def run_export(pid, e):
     finally:
         src.unlink(missing_ok=True)
         _exp_jobs.pop(e["id"], None)
-    dest = deliver(out, st.get("dir"), e["id"])
+    dest = deliver(out, st.get("dir"), clean)
     if not set_export(pid, e["id"], status="done", progress=1.0, url=f"/media/{pid}/exports/{name}", path=dest and str(dest),
                       size_bytes=out.stat().st_size, seconds=round(time.time() - t0, 1)):
         out.unlink(missing_ok=True)  # deleted while it ran
 
 
-def deliver(out, d, eid):
-    """Put the finished export into settings.dir too (hard link, copy across volumes). None when there is no dir or it
-    can't be written; the copy in the project stays either way. ponytail: delete keeps this copy, it is the user's file."""
+def deliver(out, d, name):
+    """Put the finished export into settings.dir too under its clean name (hard link, copy across volumes); a file already
+    there with that name is replaced, so re-exporting day42 gives day42.mp4 again, not day42-2f570f.mp4. None when there is
+    no dir or it can't be written; the copy in the project stays either way. ponytail: delete keeps this copy, it is the user's file."""
     if not d:
         return None
     try:
-        dest = Path(d) / out.name
-        if dest.exists():
-            dest = dest.with_name(f"{out.stem}-{eid}{out.suffix}")
+        dest = Path(d) / name
         dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.unlink(missing_ok=True)
         try:
             os.link(out, dest)
         except OSError:
