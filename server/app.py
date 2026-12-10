@@ -198,7 +198,7 @@ def auto_edit(pid: str, body: dict):
     if not steps or not set(steps) <= {*pl.AUTO_STEPS, "all"}:
         raise HTTPException(400, f"steps: any of {', '.join(pl.AUTO_STEPS)} or all")
     p = get(pid)
-    if p.get("status") in ("processing", "rendering"):
+    if p.get("status") == "processing":
         raise HTTPException(409, "wait for the current edit to finish")
     if not p.get("transcribed") and not p.get("words"):  # raw drop: transcribe and run the full auto edit
         if p.get("original_file"):

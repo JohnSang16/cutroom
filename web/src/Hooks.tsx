@@ -6,7 +6,7 @@ import type { PatchFn } from './Editor'
 export default function Hooks({ p, patch, preview, setPreview }: { p: Project; patch: PatchFn; preview: string | null; setPreview: (url: string | null) => void }) {
   const vs = p.variants ?? []
   if (vs.length < 2) return null
-  const busy = p.status === 'processing' || p.status === 'rendering'
+  const busy = p.status === 'processing'
   return (
     <div className="hooks" role="group" aria-label="Hook variants">
       <div className="hooks-h">

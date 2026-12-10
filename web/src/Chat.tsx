@@ -18,7 +18,7 @@ const AUTO: [AutoStep, string][] = [['cut', 'Cut retakes and fillers'], ['captio
 /** one auto edit capability per button, each one undo step and a re-render (POST /auto) */
 function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
   const [open, setOpen] = useState(localStorage.getItem('cutroom.autoedit') !== '0')
-  const busy = p.status === 'processing' || p.status === 'rendering'
+  const busy = p.status === 'processing'  // a render in flight gets replaced by the new edit
   const go = (steps: AutoStep[]) => run(() => api.auto(p.id, steps))
   return (
     <div className="autoedit">

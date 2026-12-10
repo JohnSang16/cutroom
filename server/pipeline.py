@@ -203,6 +203,8 @@ def cancel_render(pid):
 
 
 def request_render(pid):
+    if load(pid)["status"] == "rendering":
+        cancel_render(pid)  # the render in flight is stale now: drop it, the queued one below renders the new edit
     def fn(p):
         if p["status"] != "processing":
             p["status"], p["error"] = "rendering", None
@@ -400,7 +402,7 @@ def auto_steps(p, steps, st=None):
 def run_auto(pid, steps):
     """POST /auto: the steps as one undo step, then a re-render. The structure pass (maybe claude) runs before the lock."""
     p = load(pid)
-    if p["status"] in ("processing", "rendering"):
+    if p["status"] == "processing":  # a render in flight is fine, request_render swaps it for a fresh one
         raise RuntimeError("busy")
     need_st = any(s in steps for s in ("all", "punch", "headlines", "sfx", "edit_type")) and (
         "cut" in steps or "all" in steps or not isinstance(p.get("structure"), dict))
