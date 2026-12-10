@@ -15,65 +15,97 @@ const CHIPS: [string, string][] = [
 const AUTO: [AutoStep, string][] = [['cut', 'Cut retakes and fillers'], ['captions', 'Add captions'], ['music', 'Pick music'], ['sfx', 'Add sound effects'],
   ['punch', 'Punch ins'], ['headlines', 'Headlines'], ['broll', 'B-roll'], ['voice', 'Remove background music']]
 
-/** one auto edit capability per button, each one undo step and a re-render (POST /auto) */
+type Tab = 'looks' | 'steps' | 'versions'
+interface Version { i: number; label: string; at: number | null; current: boolean }
+const ago = (t: number | null) => {
+  if (!t) return ''
+  const m = Math.round((Date.now() / 1000 - t) / 60)
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`
+}
+
+/** auto edit: whole looks, single steps and past versions, each change confirmed first, one undo step each */
 function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
   const [open, setOpen] = useState(localStorage.getItem('cutroom.autoedit') !== '0')
-  const busy = p.status === 'processing'  // a render in flight gets replaced by the new edit
-  const go = (steps: AutoStep[]) => run(() => api.auto(p.id, steps))
+  const [tab, setTab] = useState<Tab>('looks')
   const [sheets, setSheets] = useState<StyleSheet[]>([])
-  const [pickLook, setPickLook] = useState('')
-  const [pickSteps, setPickSteps] = useState<AutoStep[]>([])
-  const toggle = (k: AutoStep) => setPickSteps((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]))
+  const [vers, setVers] = useState<Version[]>([])
+  const [look, setLook] = useState('')       // a creator look or a preset, picked but not applied
+  const [steps, setSteps] = useState<AutoStep[]>([])
+  const [ver, setVer] = useState<number | null>(null)
+  const busy = p.status === 'processing'
   useEffect(() => { api.styles().then(setSheets, () => setSheets([])) }, [])
+  useEffect(() => { if (tab === 'versions') api.versions(p.id).then(setVers, () => setVers([])) }, [tab, p.id, p.can_undo, p.undo_label])
+  const toggle = (k: AutoStep) => setSteps((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]))
+  const reset = () => { setLook(''); setSteps([]); setVer(null) }
+  const PRESETS: Record<string, string> = { 'auto-reel': 'Every step: cut, captions, music, punch ins, headlines, sound effects', 'daily-lc': 'Sped up under a minute, muted, "day _ of solving" title' }
+
+  let ask: { text: string; go: () => Promise<Project> } | null = null
+  if (look && PRESETS[look]) ask = { text: `Run the ${look} preset? ${PRESETS[look]}.`, go: () => api.style(p.id, look as 'auto-reel' | 'daily-lc') }
+  else if (look) ask = { text: `Switch this reel to the ${look} look?`, go: () => api.patch(p.id, { style_sheet: look }) }
+  else if (steps.length) {
+    const order = [...AUTO.map(([k]) => k), 'edit_type' as AutoStep].filter((k) => steps.includes(k))
+    ask = { text: `Run ${order.length} step${order.length > 1 ? 's' : ''}: ${order.map((k) => AUTO.find(([x]) => x === k)?.[1].toLowerCase() ?? `apply ${p.edit_type?.type}`).join(', ')}.`, go: () => api.auto(p.id, order) }
+  } else if (ver != null) {
+    const v = vers.find((x) => x.i === ver)
+    ask = { text: `Go back to "${v?.label}"? Your current edit stays in undo.`, go: () => api.restoreVersion(p.id, ver) }
+  }
+
   return (
     <div className="autoedit">
-      <button className="autoedit-h" aria-expanded={open} onClick={() => { localStorage.setItem('cutroom.autoedit', open ? '0' : '1'); setOpen(!open) }}>
-        <Wand2 size={13} strokeWidth={1.5} />Auto edit<ChevronDown size={13} strokeWidth={1.5} className="chev" />
-      </button>
+      <div className="ae-head">
+        <button className="autoedit-h" aria-expanded={open} onClick={() => { localStorage.setItem('cutroom.autoedit', open ? '0' : '1'); setOpen(!open) }}>
+          <Wand2 size={13} strokeWidth={1.5} />Auto edit<ChevronDown size={13} strokeWidth={1.5} className="chev" />
+        </button>
+        {open && <div className="ae-tabs" role="tablist">
+          {(['looks', 'steps', 'versions'] as Tab[]).map((t) => (
+            <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => { setTab(t); reset() }}>{cap(t)}</button>
+          ))}
+        </div>}
+      </div>
       {open && (
         <div className="autoedit-b">
-          <button className="pill primary sm ae-all" disabled={busy} title="Every step below, in order" onClick={() => go(['all'])}>Do everything</button>
-          <div className="ae-label">Presets</div>
-          <div className="ae-row">
-            <button className="chip" disabled={busy} title="Cut, captions, music, punch ins, headlines and sound effects" onClick={() => run(() => api.style(p.id, 'auto-reel'))}>auto-reel</button>
-            <button className="chip" disabled={busy} title="1080x1920 60fps, sped up to under a minute, muted, day _ of solving caption" onClick={() => run(() => api.style(p.id, 'daily-lc'))}>daily-lc</button>
-          </div>
-          {sheets.length > 0 && (
-            <>
-              <div className="ae-label">Creator looks <span className="meta-s">pick one, captions and pacing follow it</span></div>
-              <div className="ae-styles">
-                {sheets.map((s) => (
-                  <div key={s.name} className={`ae-style ${pickLook === s.name ? 'sel' : ''} ${p.style_sheet === s.name ? 'on' : ''}`}>
-                    <button className="ae-pick" onClick={() => setPickLook(pickLook === s.name ? '' : s.name)}>
-                      <b>{s.name}</b><span>{s.type}</span>
-                    </button>
-                    <span className="ae-by">{(s.creators ?? []).map((h) => <a key={h} href={`https://www.instagram.com/${h}/`} target="_blank" rel="noreferrer">@{h}</a>)}</span>
-                  </div>
-                ))}
-              </div>
-              {pickLook && pickLook !== p.style_sheet && (
-                <div className="ae-confirm">
-                  <span>Use <b>{pickLook}</b> on this reel? Captions and pacing change, undo brings it back.</span>
-                  <button className="pill primary sm" disabled={busy} onClick={() => { const n = pickLook; setPickLook(''); run(() => api.patch(p.id, { style_sheet: n })) }}>Apply</button>
-                  <button className="pill ghost sm" onClick={() => setPickLook('')}>Cancel</button>
+          {tab === 'looks' && (
+            <div className="ae-list">
+              {sheets.map((s) => (
+                <div key={s.name} role="button" tabIndex={0} className={`ae-item ${look === s.name ? 'sel' : ''}`} onClick={() => { reset(); setLook(look === s.name ? '' : s.name) }}>
+                  <div className="ae-main"><b>{s.name}</b>{p.style_sheet === s.name && <span className="ae-tag">in use</span>}<span className="ae-sub">{s.type}</span></div>
+                  <span className="ae-by">{(s.creators ?? []).map((h) => <a key={h} href={`https://www.instagram.com/${h}/`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>@{h}</a>)}</span>
                 </div>
-              )}
-            </>
-          )}
-          <details className="ae-steps">
-            <summary>Pick steps to run</summary>
-            <div className="ae-row">
-              {AUTO.map(([k, label]) => <button key={k} className={`chip ${pickSteps.includes(k) ? 'sel' : ''}`} aria-pressed={pickSteps.includes(k)} onClick={() => toggle(k)}>{label}</button>)}
-              {p.edit_type && <button className={`chip ${pickSteps.includes('edit_type') ? 'sel' : ''}`} aria-pressed={pickSteps.includes('edit_type')} onClick={() => toggle('edit_type')}>Apply {p.edit_type.type}</button>}
+              ))}
+              <div className="ae-sep">Presets</div>
+              {Object.entries(PRESETS).map(([k, d]) => (
+                <div key={k} role="button" tabIndex={0} className={`ae-item ${look === k ? 'sel' : ''}`} onClick={() => { reset(); setLook(look === k ? '' : k) }}>
+                  <div className="ae-main"><b>{k}</b><span className="ae-sub">{d}</span></div>
+                </div>
+              ))}
             </div>
-            {pickSteps.length > 0 && (
-              <div className="ae-confirm">
-                <span>Run {pickSteps.length} step{pickSteps.length > 1 ? 's' : ''}, in the order listed above.</span>
-                <button className="pill primary sm" disabled={busy} onClick={() => { const s = AUTO.map(([k]) => k).concat(['edit_type']).filter((k) => pickSteps.includes(k as AutoStep)) as AutoStep[]; setPickSteps([]); go(s) }}>Run</button>
-                <button className="pill ghost sm" onClick={() => setPickSteps([])}>Clear</button>
+          )}
+          {tab === 'steps' && (
+            <div className="ae-row">
+              <button className={`chip ${steps.length === AUTO.length ? 'sel' : ''}`} onClick={() => setSteps(steps.length === AUTO.length ? [] : AUTO.map(([k]) => k))}>All</button>
+              {AUTO.map(([k, label]) => <button key={k} className={`chip ${steps.includes(k) ? 'sel' : ''}`} aria-pressed={steps.includes(k)} onClick={() => toggle(k)}>{label}</button>)}
+              {p.edit_type && <button className={`chip ${steps.includes('edit_type') ? 'sel' : ''}`} onClick={() => toggle('edit_type')}>Apply {p.edit_type.type}</button>}
+            </div>
+          )}
+          {tab === 'versions' && (
+            <div className="ae-list">
+              {!vers.length && <div className="ae-sub">No big edits yet. Each look, preset or auto step you run shows up here.</div>}
+              {[...vers].reverse().map((v) => (
+                <div key={v.i} role="button" tabIndex={0} className={`ae-item ${ver === v.i ? 'sel' : ''}`} onClick={() => { if (!v.current) { reset(); setVer(ver === v.i ? null : v.i) } }}>
+                  <div className="ae-main"><b>{cap(v.label)}</b>{v.current && <span className="ae-tag">now</span>}<span className="ae-sub">{ago(v.at)}</span></div>
+                </div>
+              ))}
+            </div>
+          )}
+          {ask && (
+            <div className="ae-confirm">
+              <span>{ask.text}</span>
+              <div className="ae-btns">
+                <button className="pill ghost sm" onClick={reset}>Cancel</button>
+                <button className="pill primary sm" disabled={busy} onClick={() => { const g = ask!.go; reset(); run(g) }}>Apply</button>
               </div>
-            )}
-          </details>
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -206,6 +206,19 @@ def taste_del(i: int):
     return taste.remove(i)
 
 
+@app.get("/api/projects/{pid}/versions")
+def versions(pid: str):
+    return pl.versions(pl.load(pid))
+
+
+@app.post("/api/projects/{pid}/versions/{k}")
+def restore_version(pid: str, k: int):
+    try:
+        return pl.restore_version(pid, k)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+
+
 @app.get("/api/projects/{pid}/qc")
 def project_qc(pid: str):
     """qc.py on the latest render: loudness of out.mp4 (null before the first render) and caption reading issues."""

@@ -963,21 +963,30 @@ button.aclip { text-align: left; }
 .autoedit-h { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 16px; width: 100%; font-weight: 500; color: var(--t1); }
 .autoedit-h .chev { margin-left: auto; color: var(--t3); transition: transform 160ms var(--ease); }
 .autoedit-h[aria-expanded="false"] .chev { transform: rotate(-90deg); }
-.autoedit-b { display: flex; flex-direction: column; gap: 8px; padding: 0 16px 12px; }
-.ae-all { align-self: flex-start; }
-.ae-label { font-size: 11px; color: var(--t3); text-transform: uppercase; letter-spacing: .04em; margin-top: 4px; }
-.ae-label .meta-s { text-transform: none; letter-spacing: 0; margin-left: 6px; }
+.ae-head { display: flex; align-items: center; padding-right: 12px; }
+.ae-head .autoedit-h { width: auto; flex: 1; }
+.ae-tabs { display: flex; gap: 2px; background: var(--raised); border-radius: 7px; padding: 2px; }
+.ae-tabs button { height: 22px; padding: 0 9px; border-radius: 5px; font-size: 11.5px; color: var(--t3); }
+.ae-tabs button.on { background: var(--bg, #1a1a1a); color: var(--t1); }
+.autoedit-b { display: flex; flex-direction: column; gap: 10px; padding: 2px 12px 12px; }
+.ae-list { display: flex; flex-direction: column; gap: 2px; max-height: 240px; overflow: auto; }
+.ae-item { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 7px; cursor: pointer; }
+.ae-item:hover { background: var(--raised); }
+.ae-item.sel { background: var(--raised); box-shadow: inset 0 0 0 1px var(--acc); }
+.ae-main { display: flex; align-items: baseline; gap: 8px; flex: 1; min-width: 0; color: var(--t1); font-size: 12.5px; }
+.ae-main b { font-weight: 500; }
+.ae-sub { font-size: 11.5px; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ae-tag { font-size: 10px; color: var(--acc); border-radius: 4px; padding: 0 5px; box-shadow: inset 0 0 0 1px var(--acc); }
+.ae-by { display: flex; gap: 6px; font-size: 11px; flex: none; }
+.ae-by a { color: var(--t3); }
+.ae-by a:hover { color: var(--acc); }
+.ae-sep { font-size: 10.5px; color: var(--t3); text-transform: uppercase; letter-spacing: .05em; padding: 8px 10px 2px; }
 .ae-row { display: flex; flex-wrap: wrap; gap: 6px; }
-.ae-styles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.ae-style { background: var(--raised); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; box-shadow: inset 0 0 0 1px transparent; }
-.ae-style.on { box-shadow: inset 0 0 0 1px var(--acc); }
-.ae-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; color: var(--t1); }
-.ae-pick span { font-size: 11px; color: var(--t3); }
-.ae-by { display: flex; flex-wrap: wrap; gap: 6px; font-size: 11px; }
-.ae-by a { color: var(--acc); }
-.ae-steps summary { cursor: pointer; font-size: 11.5px; color: var(--t2); margin-bottom: 6px; }
 .autoedit-b .chip { background: var(--raised); box-shadow: none; }
+.autoedit-b .chip.sel { box-shadow: inset 0 0 0 1px var(--acc); color: var(--t1); }
 .autoedit-b .pill { height: 24px; font-size: 11.5px; }
+.ae-confirm { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 8px; background: var(--raised); font-size: 12px; color: var(--t2); }
+.ae-btns { display: flex; justify-content: flex-end; gap: 6px; }
 
 /* in-page menu bar (browser only; the desktop app uses the native macos one) */
 .menubar { display: flex; align-items: center; gap: 0; margin-right: 8px; }
@@ -1055,9 +1064,6 @@ button.aclip { text-align: left; }
 .still { position: absolute; inset: 0; pointer-events: none; }  /* export preview caption: display only */
 .loc-row { display: flex; gap: 6px; flex: 1; min-width: 0; } .loc-row .input { flex: 1; min-width: 0; }
 
-.ae-style.sel, .autoedit-b .chip.sel { box-shadow: inset 0 0 0 1px var(--acc); color: var(--t1); }
-.ae-confirm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11.5px; color: var(--t2); margin-top: 6px; }
-.ae-confirm span { flex: 1 1 100%; }
 /* a re-render after the first edit: a slim status line at the top of the frame, the picture stays visible and nothing is blocked */
 .frame-overlay.top { place-items: start center; padding: 8px; }
 .frame-overlay.top .overlay-card { padding: 6px 10px; gap: 4px; }

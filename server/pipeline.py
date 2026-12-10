@@ -424,7 +424,7 @@ def run_auto(pid, steps):
         done[:] = auto_steps(p, steps, st)
         if edl(p) != before:
             h = history(p)
-            h["undo"].append({"label": "auto edit" if len(done) > 1 else AUTO_LABELS[done[0]], "edl": before})
+            h["undo"].append({"label": "auto edit" if len(done) > 1 else "auto " + AUTO_LABELS[done[0]], "edl": before})
             h["redo"] = []
             save_history(p, h)
     update(pid, fn)
@@ -1627,6 +1627,8 @@ def history(p):
 
 def save_history(p, h):
     h["undo"] = h["undo"][-UNDO_CAP:]
+    for x in h["undo"]:  # when the step happened, for the versions list
+        x.setdefault("at", time.time())
     (pdir(p["id"]) / "history.json").write_text(json.dumps(h))
     p.update(can_undo=bool(h["undo"]), can_redo=bool(h["redo"]), undo_label=h["undo"][-1]["label"] if h["undo"] else None)
 
@@ -1691,6 +1693,42 @@ def set_edit_type(pid, t):
         edit_types.apply(p, cat, project_voice(p), lib)
         h = history(p)
         h["undo"].append({"label": "edit type", "edl": before})
+        h["redo"] = []
+        save_history(p, h)
+    update(pid, fn)
+    return request_render(pid)
+
+
+BIG = {"auto edit", "style", "edit type", "short"}  # undo steps that change the whole reel, listed as versions
+
+
+def versions(p):
+    """The reel after each big edit, oldest first, plus where it started. Each: {i, label, at, current}.
+    i indexes the undo stack; the state after step i is the next step's snapshot (or now)."""
+    u = history(p)["undo"]
+    big = lambda x: x["label"] in BIG or x["label"].startswith("auto ")
+    out = [{"i": -1, "label": "start", "at": u[0].get("at")}] if u else []
+    out += [{"i": k, "label": x["label"] + (f": {edl_after(p, u, k).get('style_sheet')}" if x["label"] == "style" else ""), "at": x.get("at")}
+            for k, x in enumerate(u) if big(x)]
+    for v in out:
+        v["current"] = edl_after(p, u, v["i"]) == edl(p)
+    return out
+
+
+def edl_after(p, u, k):
+    return u[k + 1]["edl"] if k + 1 < len(u) else edl(p) if k >= 0 else u[0]["edl"]
+
+
+def restore_version(pid, k):
+    """Go back to the reel as it was after undo step k (-1 = start). Itself one undo step, so nothing is lost."""
+    def fn(p):
+        u = history(p)["undo"]
+        if not -1 <= k < len(u):
+            raise LookupError("no such version")
+        before = edl(p)
+        set_edl(p, edl_after(p, u, k))
+        h = history(p)
+        h["undo"].append({"label": "restore version", "edl": before})
         h["redo"] = []
         save_history(p, h)
     update(pid, fn)
