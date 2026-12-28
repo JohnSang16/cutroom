@@ -41,7 +41,10 @@ export default function ExportPage(props: Props) {
   const [range, setRange] = useState<'all' | 'inout'>(inOut.i != null || inOut.o != null ? 'inout' : 'all')
   const [dir, setDir] = useState(() => localStorage.getItem('cutroom.exportDir') || DEFAULT_DIR)
   const slug = (p.cover.title || p.name).replace(/[^\w ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase()
-  const [file, setFile] = useState(slug)
+  // file name follows the "day N" title on screen (day46), falls back to the slug
+  const dayTitle = (p.titles ?? []).map((t) => /day\s+(\d+)/i.exec(t.text)?.[1]).find(Boolean)
+  const [file, setFile] = useState(dayTitle ? `day${dayTitle}` : slug)
+  useEffect(() => { if (dayTitle) setFile(`day${dayTitle}`) }, [dayTitle])
   const [srt, setSrt] = useState(false)
   const [vtt, setVtt] = useState(false)
   const vid = useRef<HTMLVideoElement>(null)
@@ -68,7 +71,7 @@ export default function ExportPage(props: Props) {
   const toggleExtra = (k: string) => setExtra((xs) => (xs.includes(k) ? xs.filter((x) => x !== k) : [...xs, k]))
   // daily-lc: "day N of solving leetcode until i get a job", blank line, recording date, problem name (read off the video)
   const daily = p.edit_style === 'daily-lc'
-  const dayN = (p.titles ?? []).map((t) => /day\s+(\d+)/i.exec(t.text)?.[1]).find(Boolean)
+  const dayN = dayTitle
   useEffect(() => { if (daily && !p.lc && !MOCK) run(() => api.lcMeta(p.id)) }, [daily, p.id])
   const caption = daily
     ? [`day ${dayN ?? '_'} of solving leetcode until i get a job`, '', p.lc?.date ?? '', p.lc?.problem ?? ''].join('\n').trimEnd()
