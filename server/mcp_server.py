@@ -136,7 +136,33 @@ def short_to_sequence(id: str, index: int) -> dict:
     return summary(api("POST", f"/api/projects/{id}/shorts/{index}/sequence"))
 
 
-TOOLS = {"list_projects", "get_project", "patch_project", "chat_note", "render", "render_status", "list_export_presets",
+@mcp.tool()
+def list_references() -> list:
+    """Studied reels and photo posts you can edit like: id, @handle, topic, format, status."""
+    return [{k: s.get(k) for k in ("id", "handle", "topic", "format", "status", "error", "url")} for s in api("GET", "/api/studies")]
+
+
+@mcp.tool()
+def study_reel(url: str) -> dict:
+    """Study an Instagram, TikTok or Shorts link (video or photos) into a reference. Runs in the background (about a minute):
+    poll list_references until its status is ready. A step of "login" means a login window is open on the Mac."""
+    return api("POST", "/api/study", {"url": url})
+
+
+@mcp.tool()
+def create_reel(paths: list[str], prompt: str = "", references: list[str] | None = None, name: str | None = None) -> dict:
+    """Make one reel from clips and photos (absolute paths, in the home folder), edited like the references (ids from
+    list_references). Runs in the background: poll render_status. Then chat_note with "@handle" or a link to keep prompting."""
+    return summary(api("POST", "/api/projects", {"paths": paths, "prompt": prompt, "refs": references or [], "name": name}))
+
+
+@mcp.tool()
+def add_clips(id: str, paths: list[str], prompt: str = "") -> dict:
+    """Add clips or photos to a project and work them into the edit."""
+    return summary(api("POST", f"/api/projects/{id}/clips", {"paths": paths, "prompt": prompt}))
+
+
+TOOLS = {"list_references", "study_reel", "create_reel", "add_clips", "list_projects", "get_project", "patch_project", "chat_note", "render", "render_status", "list_export_presets",
          "export", "list_sequences", "create_sequence", "activate_sequence", "undo", "redo", "find_shorts", "short_to_sequence"}
 
 if __name__ == "__main__":
