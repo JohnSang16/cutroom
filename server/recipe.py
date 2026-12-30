@@ -213,8 +213,8 @@ def clean_captions(c):
     return out or None
 
 
-def measure(sid):
-    """Measure the study's video into recipe.json. Raises FileNotFoundError (unknown/no video) or RuntimeError."""
+def measure(sid, name=True):
+    """Measure the study's video into recipe.json (name=False: numbers only, remix.blueprint names them). Raises FileNotFoundError (unknown/no video) or RuntimeError."""
     s, d = study.load(sid), study.sdir(sid)
     video = d / "video.mp4"
     if s.get("kind") != "video" or not video.exists():
@@ -230,7 +230,7 @@ def measure(sid):
     rec = {"sid": sid, "created": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "duration": meta["duration"],
            "fps": meta["fps"], "cuts": cuts_, "shot_median": round(float(numpy.median(shots)), 2), "punch_ins": punch,
            "sfx": hits, "music": music | {"mood": None}, "captions": None, "voice_db": voice_db, "source": "measured"}
-    if chat.enabled():
+    if name and chat.enabled():
         try:
             rec = name_with_claude(rec, s)
         except Exception as e:

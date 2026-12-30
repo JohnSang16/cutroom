@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy
 from PIL import Image, ImageDraw
 
+import browser
 import chat
 import pipeline as pl
 import render
@@ -20,7 +21,7 @@ import render
 STUDY = pl.DATA / "study"
 STUDY.mkdir(parents=True, exist_ok=True)
 VAULT = Path(os.environ.get("CUTROOM_VAULT_NOTES", str(Path.home() / "vault/personal/personal-projects/content-studies")))
-STEPS = [("download", "downloading"), ("transcribe", "transcribing"), ("frames", "reading frames"), ("note", "writing note")]
+STEPS = [("download", "downloading"), ("transcribe", "transcribing"), ("frames", "reading frames"), ("blueprint", "measuring the edit"), ("note", "writing note")]
 EVERY, PER_SHEET, TILE_W, COLS = 3, 12, 360, 4
 PROMPT_TERMS = "Claude Code, Claude, Instagram, reels, TikTok, hook, rehook, CTA, carousel, YouTube Shorts, AI, ChatGPT, Cursor."
 _lock = threading.Lock()
@@ -46,6 +47,28 @@ def update(sid, **kw):
         return s
 
 
+def find(url):
+    """The newest usable study of the same post, so sending a link twice never pays twice."""
+    pid = browser.post_id(url)
+    return next((s for s in list_studies() if s["status"] != "error" and (s["url"] == url or pid and browser.site(url) == browser.site(s["url"])
+                                                                         and browser.post_id(s["url"]) == pid)), None)
+
+
+def handle_of(s, taken=()):
+    """The @name you type to reference a study: the creator, numbered when they have more than one."""
+    base = (re.sub(r"[^a-z0-9_]+", "", str(s.get("creator") or "").lower()) or "ref")[:24]
+    return next(h for h in (base if n == 1 else f"{base}{n}" for n in range(1, 999)) if h not in taken)
+
+
+def set_handle(sid, name):
+    name = re.sub(r"[^a-z0-9_]+", "", str(name or "").lower())[:24]
+    if not name:
+        raise ValueError("use letters, numbers or _")
+    if any(x["handle"] == name and x["id"] != sid for x in list_studies()):
+        raise ValueError(f"@{name} is taken")
+    return update(sid, handle=name)
+
+
 def start(url):
     sid = uuid.uuid4().hex[:8]
     d = STUDY / sid
@@ -66,17 +89,32 @@ def list_studies():
         except Exception:
             continue
         hook = (s.get("result") or {}).get("hook") or {}
-        out.append({k: s.get(k) for k in ("id", "url", "created", "status", "step", "title", "creator", "duration", "kind", "note_path", "error")}
-                   | {"hook": hook.get("words"), "topic": (s.get("result") or {}).get("topic")})
-    return sorted(out, key=lambda x: x["created"], reverse=True)
+        bp = _json(d / "blueprint.json") or {}
+        thumb = next(iter(sorted((d / "frames").glob("slide_*.jpg")) or sorted((d / "frames").glob("f_*.jpg"))), None)
+        out.append({k: s.get(k) for k in ("id", "url", "created", "status", "step", "title", "creator", "duration", "kind", "note_path", "error", "handle")}
+                   | {"hook": hook.get("words"), "topic": (s.get("result") or {}).get("topic"), "format": bp.get("format"),
+                      "thumb": f"/media/study/{d.name}/frames/{thumb.name}" if thumb else None})
+    out.sort(key=lambda x: x["created"])
+    taken = {x["handle"] for x in out if x["handle"]}
+    for x in out:  # studies from before handles, and ones whose creator isn't known yet
+        if not x["handle"] and x["creator"]:
+            x["handle"] = handle_of(x, taken)
+            taken.add(x["handle"])
+            update(x["id"], handle=x["handle"])
+    return out[::-1]
+
+
+def _json(f):
+    return json.loads(f.read_text()) if f.exists() else None
 
 
 def get(sid):
     s = load(sid)
     t = sdir(sid) / "transcript.json"
     s["transcript"] = json.loads(t.read_text()) if t.exists() else []
-    r = sdir(sid) / "recipe.json"
-    s["recipe"] = json.loads(r.read_text()) if r.exists() else None
+    s["recipe"] = _json(sdir(sid) / "recipe.json")
+    s["blueprint"] = _json(sdir(sid) / "blueprint.json")
+    s["slides"] = [f"/media/study/{sid}/frames/{f.name}" for f in sorted((sdir(sid) / "frames").glob("slide_*.jpg"))]
     s["sheets"] = [f"/media/study/{sid}/frames/{f.name}" for f in sorted((sdir(sid) / "frames").glob("sheet_*.jpg"))]
     return s
 
@@ -93,25 +131,78 @@ def _worker(sid):
 
 # ---------- steps ----------
 
-def download(url, d):
-    """yt-dlp into d/dl/. Returns (meta, files). A carousel comes back as several files (images and/or clips)."""
-    dl = d / "dl"
-    dl.mkdir(exist_ok=True)
+def ytdlp(url, dl, cookies=None):
+    """yt-dlp into dl/ -> (meta, files, error)."""
     r = subprocess.run([render.bin_("yt-dlp"), "--no-playlist", "--no-update", "--ffmpeg-location", str(Path(render.FFMPEG).parent),
+                        *(["--cookies", cookies] if cookies else []),
                         "-f", "mp4/bestvideo*+bestaudio/best", "--merge-output-format", "mp4",
                         "-o", str(dl / "%(autonumber)03d.%(ext)s"),
-                        "--print", "after_move:%(title)j|%(uploader)j|%(channel)j|%(uploader_id)j", url],
+                        "--print", "after_move:%(title)j|%(uploader)j|%(channel)j|%(uploader_id)j", "--", url],
                        capture_output=True, text=True, timeout=900)
     files = sorted(f for f in dl.iterdir() if f.is_file() and not f.name.endswith((".part", ".ytdl")))
-    if not files:
-        raise RuntimeError("yt-dlp failed: " + (r.stderr or r.stdout).strip()[-500:])
     meta = {"title": "", "creator": ""}
     lines = [x for x in r.stdout.splitlines() if x.count("|") >= 3]
     if lines:
         vals = [json.loads(v) if v not in ("NA", "") else None for v in lines[0].split("|", 3)]
         title, uploader, channel, uid = vals
         meta = {"title": title or "", "creator": channel or uid or uploader or ""}
+    return meta, files, (r.stderr or r.stdout).strip()[-500:]
+
+
+def slides(url, dl, cookies=None):
+    """A photo post through yt-dlp's metadata: no video formats, but every slide's full size image is its thumbnail."""
+    r = subprocess.run([render.bin_("yt-dlp"), "--no-update", "--ignore-no-formats-error", *(["--cookies", cookies] if cookies else []), "-J", "--", url],
+                       capture_output=True, text=True, timeout=120)
+    try:
+        d = json.loads(r.stdout)
+    except json.JSONDecodeError:
+        return {}, []
+    items = d.get("entries") or [d]
+    if any(e.get("formats") for e in items if e) and len(items) == 1:
+        return {}, []  # a video that failed to download is not a photo post
+    urls = [(e.get("thumbnails") or [{}])[-1].get("url") or e.get("thumbnail") for e in items if e]
+    return ({"title": d.get("description") or d.get("title") or "", "creator": d.get("channel") or d.get("uploader_id") or d.get("uploader") or ""},
+            save_images([u for u in urls if u], dl))
+
+
+def save_images(urls, dl):
+    """curl, not urllib: it trusts the system's certificates (a work proxy's CA fails python's stricter check)."""
+    out = []
+    for k, u in enumerate(urls[:20], 1):
+        f = dl / f"{k:03d}.jpg"
+        r = subprocess.run(["curl", "-sfL", "--proto", "=https", "--proto-redir", "=https", "--max-time", "60", "--max-filesize", "40000000", "-o", str(f), "--", u], capture_output=True)
+        if r.returncode == 0 and f.exists():
+            try:
+                Image.open(f).verify()
+                out.append(f)
+            except Exception:
+                f.unlink()
+    return out
+
+
+def download(url, d, on_login=lambda name: None):
+    """Into d/dl/ -> (meta, files). A photo post or carousel comes back as images. Cheapest way first:
+    yt-dlp, the slide images in yt-dlp's metadata, then the saved browser session (which asks for a login at most once)."""
+    dl = d / "dl"
+    shutil.rmtree(dl, ignore_errors=True)
+    dl.mkdir()
+    meta, files, err = ytdlp(url, dl)
+    if not files:
+        meta, files = slides(url, dl)
+    if not files and browser.site(url):
+        m = browser.post(url, on_login)
+        meta = {"title": m["title"], "creator": m["creator"]}
+        if m["video"]:  # a private or age gated reel: yt-dlp again, as you
+            with browser.cookies(url) as c:
+                _, files, err = ytdlp(url, dl, c)
+        else:
+            files = save_images(m["images"], dl)
+    if not files:
+        raise RuntimeError("Couldn't download that post: " + err)
     return meta, files
+
+
+# ponytail: a video slide inside a mixed carousel is kept as its still
 
 
 def transcribe(path):
@@ -145,7 +236,7 @@ def slide_frames(images, fdir):
     return out
 
 
-def contact_sheets(frames, fdir):
+def contact_sheets(frames, fdir, name="sheet"):
     """Tile frames into sheets of at most 12 (4 across), each labeled with its time or slide number."""
     sheets = []
     for n in range(0, len(frames), PER_SHEET):
@@ -162,7 +253,7 @@ def contact_sheets(frames, fdir):
         sheet = Image.new("RGB", (COLS * TILE_W, rows * th), (10, 10, 10))
         for k, t in enumerate(tiles):
             sheet.paste(t, ((k % COLS) * TILE_W, (k // COLS) * th))
-        out = fdir / f"sheet_{len(sheets) + 1:02d}.jpg"
+        out = fdir / f"{name}_{len(sheets) + 1:02d}.jpg"
         sheet.save(out, quality=85)
         sheets.append(out)
     return sheets
@@ -228,7 +319,7 @@ def ask_with_frames(prompt, fdir, timeout=600):
 
 def run(sid):
     s, d = load(sid), sdir(sid)
-    meta, files = download(s["url"], d)
+    meta, files = download(s["url"], d, lambda name: update(sid, step="login"))
     videos = [f for f in files if f.suffix.lower() in pl.VIDEO_EXT]
     images = [f for f in files if f.suffix.lower() in render.IMAGE_EXT]
     kind = "carousel" if images and (len(files) > 1 or not videos) else "video"
@@ -238,6 +329,7 @@ def run(sid):
     else:
         meta["duration"] = None
     update(sid, step="transcribe", kind=kind, **meta)
+    list_studies()  # names it: the creator is known now
 
     transcript = transcribe(d / "video.mp4") if kind == "video" else []
     (d / "transcript.json").write_text(json.dumps(transcript, indent=1, ensure_ascii=False))
@@ -248,6 +340,10 @@ def run(sid):
     sheets = contact_sheets(frames, fdir)
     shutil.rmtree(d / "dl", ignore_errors=True)
 
+    # the edit is measured while claude reads the content: two independent passes over the same reel
+    bp = {}
+    measuring = threading.Thread(target=lambda: bp.update(_blueprint(sid)), daemon=True)
+    measuring.start()
     result, err = None, None
     if chat.enabled():
         try:
@@ -257,9 +353,21 @@ def run(sid):
             print("study claude call failed:", e)
     else:
         err = "claude is off, transcript and frames saved"
-    update(sid, step="note", result=result)
-    note = write_note(load(sid), transcript)
+    update(sid, step="blueprint", result=result)
+    measuring.join()
+    update(sid, step="note")
+    err = err or bp.get("error")
+    note = write_note(get(sid), transcript)
     update(sid, step=None, status="ready" if result else "partial", error=err, note_path=str(note))
+
+
+def _blueprint(sid):
+    import remix
+    try:
+        return remix.blueprint(sid)
+    except Exception as e:  # the study still stands without it, remix retries it when the reference is used
+        traceback.print_exc()
+        return {"error": f"couldn't measure the edit yet, it retries when you use it: {e}"}
 
 
 # ---------- vault note ----------
@@ -309,6 +417,11 @@ def render_note(s, transcript):
         pats = [x for x in r.get("new_patterns") or [] if isinstance(x, dict)]
         if pats:
             L += ["## New patterns", ""] + [f"- {prose(x.get('name'))}: `{x.get('template', '')}`. Example: \"{prose(x.get('example'))}\"" for x in pats] + [""]
+    bp = s.get("blueprint") or {}
+    if bp.get("shots"):
+        L += ["## Blueprint", "", f"Reference it in cutroom as @{s.get('handle')}. {prose(bp.get('format')).capitalize()}. {prose(bp.get('intent'))}", ""]
+        L += [f"- {prose(x)}" for x in bp.get("rules") or []] + ["", "| Shot | At | Length | Job | What | Text |", "|---|---|---|---|---|---|"]
+        L += ["| " + " | ".join([str(x["i"]), fmt(x["s"]), f"{x['e'] - x['s']:.1f}s", *(prose(x.get(k)).replace("|", "/").replace("\n", " ") for k in ("role", "what", "text"))]) + " |" for x in bp["shots"]] + [""]
     L += ["## Full transcript", ""] + [f"[{fmt(x['s'])}] {prose(x['text'])}" + "  " for x in transcript] + [""]
     return "\n".join(L)
 
