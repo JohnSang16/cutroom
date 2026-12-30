@@ -50,7 +50,7 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
   const q = new URLSearchParams(location.search)
   const [p, setP] = useState<Project | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [left, setLeft] = useState<LeftTab>(LEFT_TABS.find((t) => t === q.get('tab')) ?? 'transcript')
+  const [left, setLeft] = useState<LeftTab>(LEFT_TABS.find((t) => t === (q.get('tab') ?? location.hash.split('tab=')[1])) ?? 'transcript')
   const [audioTab, setAudioTab] = useState<AudioTab>('music')
   const [textTab, setTextTab] = useState<TextTab>('text')
   const [sel, setSel] = useState<Selection>(null)
@@ -87,7 +87,7 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
   const patch: PatchFn = useCallback(async (body) => {
     const prev = pRef.current
     if (!prev) return
-    const onlyName = Object.keys(body).every((k) => k === 'name' || k === 'notes' || k === 'markers')  // none re-render
+    const onlyName = Object.keys(body).every((k) => k === 'name' || k === 'notes' || k === 'markers' || k === 'refs')  // none re-render
     setP({ ...prev, ...body, status: onlyName ? prev.status : 'rendering' })
     inflight.current++
     try {
@@ -318,7 +318,7 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
         </>
       )} right={right} />
 
-      {page === 'import' && <ImportPage onCancel={() => go('edit')} />}
+      {page === 'import' && <ImportPage into={p} onCancel={() => go('edit')} onAdded={(x) => { setP(x); go('edit') }} />}
       {page === 'export' && <ExportPage {...panelProps} media={media} playing={playing} toggle={toggle} duration={duration} inOut={inOut} setInOut={setInOut} />}
 
       {page === 'edit' && (
@@ -335,7 +335,7 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
               })}
             </nav>
             <div className="panel-body" key={left}>
-              {left === 'assistant' && <Chat p={p} send={sendChat} sendNotes={sendNotes} seek={seek} run={run} />}
+              {left === 'assistant' && <Chat p={p} send={sendChat} setRefs={(refs) => patch({ refs })} sendNotes={sendNotes} seek={seek} run={run} />}
               {left === 'transcript' && transcript}
               {left === 'text' && (
                 <div className={textTab === 'transcript' ? 'col' : 'scroll'}>
@@ -498,7 +498,7 @@ function gridStyle(lay: Layout): CSSProperties {
 
 function statusLine(p: Project) {
   const done = p.steps.filter((s) => s.state === 'done').length
-  if (p.status === 'processing') return `Editing your take, step ${Math.min(done + 1, p.steps.length)} of ${p.steps.length}`
+  if (p.status === 'processing') return `${p.clips ? 'Building your reel' : 'Editing your take'}, step ${Math.min(done + 1, p.steps.length)} of ${p.steps.length}`
   if (p.status === 'rendering') return `Rendering v${(p.render?.version ?? 0) + 1}`
   if (p.status === 'error') return 'This edit stopped'
   if (p.render?.version) return `Edited, v${p.render.version} rendered${p.render.seconds ? ` in ${p.render.seconds.toFixed(1)}s` : ''}`

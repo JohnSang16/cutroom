@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertCircle, ChevronDown, ChevronUp, Hourglass, Home, LayoutGrid, List, NotebookPen, Plus, ScanSearch, Search, Trash2, Upload, X } from 'lucide-react'
+import { AlertCircle, ChevronDown, Clapperboard, ChevronUp, Hourglass, Home, LayoutGrid, List, NotebookPen, Plus, ScanSearch, Search, Trash2, Upload, X } from 'lucide-react'
 import { api, MOCK, savedPlan, setSavedPlan, toast, type Project, type ProjectSummary } from './api'
 import { fmtShort, outSegments } from './edl'
 import { MOCK_FRAME } from './mock'
@@ -31,6 +31,7 @@ export function Side({ on, onNew, onOpen }: { on: 'home' | 'plan' | 'study'; onN
         <a className={on === 'home' ? 'on' : ''} href="#/"><Home {...ic} />Home</a>
         <a className={on === 'plan' ? 'on' : ''} href="#/plan"><NotebookPen {...ic} />Plan a video</a>
         <a className={on === 'study' ? 'on' : ''} href="#/study"><ScanSearch {...ic} />Study a reel</a>
+        <a href="#/import/remix"><Clapperboard {...ic} />Remix clips</a>
       </nav>
       {MOCK && <div className="side-foot">Mock data. The server on port 8787 isn’t connected.</div>}
     </aside>

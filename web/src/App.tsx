@@ -27,7 +27,7 @@ export default function App() {
   return (
     <>
       {id ? <Editor key={id} id={id} page={(page as 'import' | 'export') ?? 'edit'} />
-        : hash.startsWith('#/import') ? <div className="editor"><TopBar page="import" go={() => {}} canEdit={false} center={<b className="name-field">New project</b>} /><ImportPage onCancel={() => (location.hash = '#/')} /></div>
+        : hash.startsWith('#/import') ? <div className="editor"><TopBar page="import" go={() => {}} canEdit={false} center={<b className="name-field">New project</b>} /><ImportPage key={hash} remix={hash.startsWith('#/import/remix')} refId={hash.split('/')[3]} onCancel={() => (location.hash = '#/')} /></div>
         : hash.startsWith('#/plan') ? <Plan /> : hash.startsWith('#/study') ? <Study /> : <Library />}
       {msg && <div className="toast" role="status">{msg}</div>}
     </>

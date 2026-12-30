@@ -109,7 +109,10 @@ export default function Timeline(props: Props) {
 
   /** drag a clip's left or right edge to trim it (capcut / premiere ripple trim): the later clips follow */
   const [trim, setTrim] = useState<{ i: number; side: 'l' | 'r'; s: number; e: number; x0: number } | null>(null)
-  const srcDur = p.source?.duration ?? Infinity
+  const room = (t: number): [number, number] => {  // how far a clip's edges can go: its own file inside a joined source
+    const c = p.clips?.find((c) => t >= c.s && t < c.e)
+    return c ? [c.s, c.e] : [0, p.source?.duration ?? Infinity]
+  }
   const trimDown = (i: number, side: 'l' | 'r') => (e: React.PointerEvent) => {
     if (locked.v1 || e.button) return
     e.stopPropagation(); e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId)
@@ -117,9 +120,9 @@ export default function Timeline(props: Props) {
   }
   const trimMove = (e: React.PointerEvent) => {
     if (!trim || !e.buttons) return
-    const g = p.segments[trim.i], sp = Math.min(4, Math.max(0.25, g.speed || 1)), d = ((e.clientX - trim.x0) / pps) * sp
-    if (trim.side === 'l') setTrim({ ...trim, s: +Math.min(g.e - 0.1, Math.max(0, g.s + d)).toFixed(3) })
-    else setTrim({ ...trim, e: +Math.max(g.s + 0.1, Math.min(srcDur, g.e + d)).toFixed(3) })
+    const g = p.segments[trim.i], [lo, hi] = room((g.s + g.e) / 2), sp = Math.min(4, Math.max(0.25, g.speed || 1)), d = ((e.clientX - trim.x0) / pps) * sp
+    if (trim.side === 'l') setTrim({ ...trim, s: +Math.min(g.e - 0.1, Math.max(lo, g.s + d)).toFixed(3) })
+    else setTrim({ ...trim, e: +Math.max(g.s + 0.1, Math.min(hi, g.e + d)).toFixed(3) })
   }
   const trimUp = (e: React.PointerEvent) => {
     e.stopPropagation()

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { AlertCircle, ArrowLeftToLine, ArrowRightToLine, Camera, Check, ChevronDown, Frame, Menu, Pause, Play, RotateCw, StepBack, StepForward } from 'lucide-react'
 import { api, MOCK, toast, type Project, type Segment } from './api'
-import { cap, directSrc, directStyle, FX_CSS, fmtTC, isDirect, outToSrc, seqName, seqSettings, type Cue, type OutSeg } from './edl'
+import { cap, directSrc, directStyle, FX_CSS, fmtTC, isDirect, outToSrc, seqName, seqSettings, type Cue, type OutSeg, pictureSize } from './edl'
 import { clearLive, liveStyle, useLive, type Live } from './live'
 import { RenderBar, type InOut, type PatchFn, type RunFn } from './Editor'
 import { MOCK_FRAME } from './mock'
@@ -161,7 +161,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
           )}
           {busy && <Progress p={p} firstRun={firstRun} run={run} />}
           {seg && !preview && sel?.kind === 'segment' && segs[sel.i] === seg && (
-            <Transform size={size} src={p.source ? [p.source.width, p.source.height] : undefined} g={seg} i={sel.i} frame={frame} onCommit={(part) => patch({ segments: p.segments.map((s, j) => ((sel.many ?? [sel.i]).includes(j) ? { ...s, ...part } : s)) })} />
+            <Transform size={size} src={p.source ? pictureSize(p, seg.s) : undefined} g={seg} i={sel.i} frame={frame} onCommit={(part) => patch({ segments: p.segments.map((s, j) => ((sel.many ?? [sel.i]).includes(j) ? { ...s, ...part } : s)) })} />
           )}
           {p.status === 'error' && (
             <div className="frame-overlay" role="alert">
@@ -169,7 +169,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
                 <AlertCircle size={16} strokeWidth={1.5} className="neg" />
                 <b>This edit stopped</b>
                 <span>{p.error || 'Something went wrong'}</span>
-                <button className="pill outline" onClick={() => api.render(p.id).catch((e) => toast(e.message))}><RotateCw size={13} strokeWidth={1.5} />Try again</button>
+                <button className="pill outline" onClick={() => (p.remix_job ? api.retry : api.render)(p.id).catch((e) => toast(e.message))}><RotateCw size={13} strokeWidth={1.5} />Try again</button>
               </div>
             </div>
           )}
@@ -254,7 +254,7 @@ function Progress({ p, firstRun, run }: { p: Project; firstRun: boolean; run: Ru
     <div className="frame-overlay" role="status" aria-live="polite">
       <div className="overlay-card">
         <div className="overlay-head">
-          <span>{firstRun ? 'Editing your take' : `Rendering v${(p.render?.version ?? 0) + 1}`}</span>
+          <span>{p.clips && p.status === 'processing' ? 'Building your reel' : firstRun ? 'Editing your take' : `Rendering v${(p.render?.version ?? 0) + 1}`}</span>
           {firstRun && <span className="meta">{done}/{p.steps.length}</span>}
         </div>
         {firstRun || p.status !== 'rendering' ? <StepList steps={steps} failed={false} /> : <RenderBar p={p} run={run} />}

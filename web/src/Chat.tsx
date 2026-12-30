@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, ChevronDown, Sparkles, Wand2 } from 'lucide-react'
-import { api, type AutoStep, type Project } from './api'
+import { ArrowUp, AtSign, ChevronDown, Sparkles, Wand2, X } from 'lucide-react'
+import { api, type AutoStep, type Project, type Study } from './api'
 import type { RunFn } from './Editor'
 import { cap, fmtShort, seqName } from './edl'
+import { MAX_REFS, stepName, useStudies } from './Refs'
 
 // assistant panel layout (empty state, suggestion chips, composer with context pills) adapted from openreel-video (MIT, Augani)
 const CHIPS: [string, string][] = [
@@ -10,6 +11,14 @@ const CHIPS: [string, string][] = [
   ['Tighten pacing', 'Tighten the pacing: cut dead air and slow parts'],
   ['Balance audio', 'Balance the audio: voice clear, music under it'],
   ['Make a hook variant', 'Make a new hook variant for the first 3 seconds'],
+]
+
+// a remix is prompted in terms of shots and the reference, so its starters are too
+const REMIX_CHIPS: [string, string][] = [
+  ['Closer to the reference', 'Recut it closer to the reference: same opening, same shot lengths, same text placement'],
+  ['Make it faster', 'Make it faster: shorter shots, keep the best moments'],
+  ['Another version', 'Make a different version with a new opening shot and a new order'],
+  ['New on screen text', 'Write new on screen text, same placement and style'],
 ]
 
 const AUTO: [AutoStep, string][] = [['cut', 'Cut retakes and fillers'], ['captions', 'Add captions'], ['music', 'Pick music'], ['sfx', 'Add sound effects'],
@@ -40,8 +49,8 @@ function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
   )
 }
 
-export default function Chat({ p, send, sendNotes, seek, run }: {
-  p: Project; send: (m: string) => Promise<void>; sendNotes: () => Promise<void>; seek: (t: number) => void; run: RunFn
+export default function Chat({ p, send, sendNotes, seek, run, setRefs }: {
+  setRefs: (ids: string[]) => void; p: Project; send: (m: string) => Promise<void>; sendNotes: () => Promise<void>; seek: (t: number) => void; run: RunFn
 }) {
   const [text, setText] = useState('')
   const [waiting, setWaiting] = useState(false)
@@ -50,6 +59,33 @@ export default function Chat({ p, send, sendNotes, seek, run }: {
   const pins = [...(p.notes ?? [])].sort((a, b) => a.at - b.at)
   const open = pins.filter((n) => n.status === 'open').length
   const field = useRef<HTMLTextAreaElement>(null)
+  const working = p.status === 'processing'
+
+  // @ references: the word under the caret opens the list, picking one completes it
+  const { list: studies, load } = useStudies()
+  const [at, setAt] = useState<{ from: number; q: string } | null>(null)
+  const [hi, setHi] = useState(0)
+  const refs = (p.refs ?? []).map((id) => studies?.find((s) => s.id === id)).filter((s): s is Study => !!s)
+  const hits = at ? (studies ?? []).filter((s) => s.handle && s.status !== 'error' && `${s.handle} ${s.topic ?? ''}`.toLowerCase().includes(at.q)).slice(0, 6) : []
+  const refKey = (p.refs ?? []).join()
+  useEffect(() => { load() }, [refKey, load])  // a pasted link just made a new one
+  const track = () => {
+    const el = field.current
+    const m = el && el.value.slice(0, el.selectionStart).match(/(?:^|\s)@([\w]*)$/)
+    setAt(m ? { from: el!.selectionStart - m[1].length, q: m[1].toLowerCase() } : null)
+    setHi(0)
+  }
+  const complete = (s: Study) => {
+    const el = field.current!, end = at!.from + at!.q.length, head = text.slice(0, at!.from) + s.handle + ' '
+    setText(head + text.slice(end).replace(/^ /, ''))
+    setAt(null)
+    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(head.length, head.length) })
+  }
+  const openRefs = () => {
+    const el = field.current!, pad = text && !/\s$/.test(text) ? `${text} @` : `${text}@`
+    setText(pad)
+    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(pad.length, pad.length); track() })
+  }
 
   useEffect(() => {
     if (p.chat.length || waiting) list.current?.scrollTo({ top: list.current.scrollHeight, behavior: 'smooth' })
@@ -57,8 +93,9 @@ export default function Chat({ p, send, sendNotes, seek, run }: {
 
   async function submit(msg = text) {
     const m = msg.trim()
-    if (!m || waiting) return
+    if (!m || waiting || working) return
     setText('')
+    setAt(null)
     setWaiting(true)
     try { await send(m) } catch { setText(m) } finally { setWaiting(false); field.current?.focus() }
   }
@@ -81,7 +118,8 @@ export default function Chat({ p, send, sendNotes, seek, run }: {
         ) : (
           <div key={i} className="msg-wrap ed"><div className="msg ed">{m.text}</div><div className="meta-s"><Sparkles size={13} strokeWidth={1.5} />Editor</div></div>
         ))}
-        {waiting && <div className="msg-wrap ed"><div className="msg ed wait">Working on it</div></div>}
+        {(waiting || working) && <div className="msg-wrap ed"><div className="msg ed wait" role="status">{working ? cap(p.steps.find((s) => s.state === 'active')?.label ?? 'Working on it') : 'Working on it'}</div></div>}
+        {!working && !!p.remix?.gaps.length && <div className="gaps"><b>Film next time</b>{p.remix.gaps.map((g) => <span key={g}>{g}</span>)}</div>}
         {pins.length > 0 && (
           <div className="pins">
             {pins.map((n) => (
@@ -100,15 +138,36 @@ export default function Chat({ p, send, sendNotes, seek, run }: {
         </button>
       )}
       <div className="suggest assist-chips">
-        {CHIPS.map(([label, msg]) => <button key={label} className="chip" disabled={waiting} title={msg} onClick={() => submit(msg)}>{label}</button>)}
+        {(p.clips ? REMIX_CHIPS : CHIPS).map(([label, msg]) => <button key={label} className="chip" disabled={waiting || working} title={msg} onClick={() => submit(msg)}>{label}</button>)}
       </div>
       <form className="assist-box" onSubmit={(e) => { e.preventDefault(); submit() }}>
-        <textarea ref={field} value={text} rows={2} placeholder="Describe an edit, like “music is too loud at the start”" aria-label="Describe an edit"
-          onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() } }} />
+        {hits.length > 0 && (
+          <div className="at-list" role="listbox" id="at-list" aria-label="References">
+            {hits.map((s, i) => (
+              <button key={s.id} id={`at-${s.id}`} type="button" role="option" aria-selected={i === hi} className={i === hi ? 'on' : ''} onMouseEnter={() => setHi(i)} onMouseDown={(e) => { e.preventDefault(); complete(s) }}>
+                <span className="ref-th">{s.thumb && <img src={s.thumb} alt="" />}</span><b>@{s.handle}</b><span>{s.status === 'running' ? stepName(s) : s.topic || s.format}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        <textarea ref={field} value={text} rows={2} placeholder="Describe an edit. @ a reference or paste a link." aria-label="Describe an edit"
+          aria-autocomplete="list" aria-controls={hits.length ? 'at-list' : undefined} aria-activedescendant={hits.length ? `at-${hits[hi]?.id}` : undefined}
+          onChange={(e) => { setText(e.target.value); requestAnimationFrame(track) }} onClick={track} onBlur={() => setAt(null)}
+          onKeyDown={(e) => {
+            if (hits.length) {
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); return setHi((hi + (e.key === 'ArrowDown' ? 1 : hits.length - 1)) % hits.length) }
+              if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); return complete(hits[hi]) }
+              if (e.key === 'Escape') { e.stopPropagation(); return setAt(null) }
+            }
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() } }} />
         <div className="assist-row">
           <span className="ctx acc">@{seqName(p)}</span>
-          <span className="ctx">Project context</span>
-          <button type="submit" className="send" aria-label="Send" disabled={!text.trim() || waiting}><ArrowUp size={13} strokeWidth={1.75} /></button>
+          {refs.map((s) => (
+            <span key={s.id} className="ctx ref-pill" title={s.topic ?? s.url}>@{s.handle}
+              <button type="button" aria-label={`Stop using @${s.handle}`} disabled={working} onClick={() => setRefs((p.refs ?? []).filter((x) => x !== s.id))}><X size={10} strokeWidth={2} /></button></span>
+          ))}
+          {refs.length < MAX_REFS && <button type="button" className="ctx ctx-add" onClick={openRefs} aria-label="Add a reference" title="Add a reference"><AtSign size={11} strokeWidth={1.75} />{!refs.length && 'Reference'}</button>}
+          <button type="submit" className="send" aria-label="Send" disabled={!text.trim() || waiting || working}><ArrowUp size={13} strokeWidth={1.75} /></button>
         </div>
       </form>
     </div>

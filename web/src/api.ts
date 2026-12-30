@@ -1,17 +1,17 @@
 import { mockBrollUrl, mockCaptions, mockCover, mockHandle, mockThumb, mockUpload } from './mock'
 
 export type Status = 'idle' | 'processing' | 'rendering' | 'ready' | 'error'
-export type Reason = 'filler' | 'retake' | 'false_start' | 'silence' | 'user' | 'outside short'
+export type Reason = 'unused' | 'filler' | 'retake' | 'false_start' | 'silence' | 'user' | 'outside short'
 export interface Step { key: string; label: string; state?: 'done' | 'active' | 'todo' }
 export interface Word { i: number; w: string; s: number; e: number; kept: boolean; reason: Reason | null }
 export type ClipFit = 'fill' | 'fit'
 /** clip transform (v3): x/y px offset from center, scale 1 = fill, rotation deg, opacity 0..1 */
 export interface SeqSettings { w: number; h: number; fps: number; sample_rate: number; scale?: number; x?: number; y?: number; punch_ins?: boolean }
-export interface Segment { s: number; e: number; zoom: number; layout?: 'full' | 'split'; title?: string; x?: number; y?: number; scale?: number; rotation?: number; opacity?: number; fit?: ClipFit; speed?: number; saturation?: number; temperature?: number; effects?: Effect[] }
+export interface Segment { s: number; e: number; zoom: number; layout?: 'full' | 'split'; title?: string; x?: number; y?: number; scale?: number; rotation?: number; opacity?: number; fit?: ClipFit; speed?: number; mute?: boolean; why?: string; saturation?: number; temperature?: number; effects?: Effect[] }
 export const EFFECTS = ['blur', 'vignette', 'sharpen', 'bw', 'warm', 'cool', 'film'] as const
 export type Effect = typeof EFFECTS[number]
 export type CaptionAnim = 'none' | 'pop' | 'bounce' | 'fade' | 'karaoke' | 'typewriter' | 'squeeze' | 'stretch' | 'flicker' | 'rise' | 'blur'
-export interface Title { at: number; dur: number; text: string; behind?: boolean; style?: 'plain'; scale?: number; rotation?: number; x?: number; y?: number; animation?: CaptionAnim }
+export interface Title { at: number; dur: number; text: string; behind?: boolean; style?: 'plain' | 'outline' | 'label'; scale?: number; rotation?: number; x?: number; y?: number; animation?: CaptionAnim }
 export interface Captions { enabled: boolean; max_words: number; style: string; position: number; active_word?: boolean; highlight?: string; animation?: CaptionAnim; drop_fillers?: boolean }
 export type CleanVoice = 'off' | 'light' | 'normal' | 'strong'
 export interface Audio { clean_voice: CleanVoice; remove_music?: boolean }
@@ -79,6 +79,10 @@ export interface Project {
   hidden?: string[]
   render_stale?: boolean
   edit_style?: 'daily-lc'
+  clips?: Clip[]
+  refs?: string[]
+  remix?: { intent: string; gaps: string[] } | null
+  remix_job?: { message: string } | null
   lc?: { date: string; problem: string | null }
   can_undo?: boolean
   can_redo?: boolean
@@ -99,7 +103,7 @@ export interface Track { slug: string; title: string; mood: string; file?: strin
 export interface BrollItem { file: string; folder: string; kind: 'image' | 'video'; url: string }
 /** import browser (v3), all paths inside the home dir */
 export interface Place { name: string; path: string; group: 'favorites' | 'local' | 'cloud' }
-export interface FsEntry { name: string; path: string; kind: 'dir' | 'video' | 'audio'; size?: number; mtime?: number; duration?: number | null }
+export interface FsEntry { name: string; path: string; kind: 'dir' | 'video' | 'audio' | 'image'; size?: number; mtime?: number; duration?: number | null }
 export interface FsList { path: string; entries: FsEntry[] }
 /** what a reference reel measures (study v2), saved as data/study/<sid>/recipe.json */
 export interface Recipe {
@@ -108,9 +112,12 @@ export interface Recipe {
   music?: { bpm?: number | null; level_db?: number | null } | null
   captions?: { max_words?: number; style?: string; case?: string; position?: number; animation?: CaptionAnim } | null
 }
-export interface Study { id: string; url: string; created: string; status: 'running' | 'ready' | 'partial' | 'error'; step?: string | null; title?: string; creator?: string; duration?: number | null; hook?: string | null; topic?: string | null; error?: string | null; recipe?: Recipe | null }
+/** one file inside a joined source (server/remix.py), s and e in SOURCE seconds */
+export interface Clip { n: number; name: string; kind: 'video' | 'image'; s: number; e: number; w: number; h: number; log?: { what: string } }
+export type Accounts = Record<string, { since: string | null; state: string | null }>
+export interface Study { handle?: string | null; thumb?: string | null; format?: string | null; id: string; url: string; created: string; status: 'running' | 'ready' | 'partial' | 'error'; step?: string | null; title?: string; creator?: string; duration?: number | null; hook?: string | null; topic?: string | null; error?: string | null; recipe?: Recipe | null }
 export type AutoStep = 'cut' | 'broll' | 'captions' | 'music' | 'punch' | 'headlines' | 'sfx' | 'edit_type' | 'voice' | 'all'
-export interface ImportSettings { mode?: 'raw' | 'auto'; cut: boolean; hooks: boolean; captions: boolean; clean_voice: CleanVoice; mood: string; language: string }
+export interface ImportSettings { mode?: 'raw' | 'auto' | 'remix'; cut: boolean; hooks: boolean; captions: boolean; clean_voice: CleanVoice; mood: string; language: string }
 
 export let MOCK = new URLSearchParams(location.search).has('mock')
 
@@ -198,6 +205,11 @@ export const api = {
     req<Project>('POST', '/api/projects', { path, name, settings, ...(savedPlan() ? { script_slug: savedPlan()!.slug } : {}) }),
   studies: () => req<Study[]>('GET', '/api/studies'),
   study: (url: string) => req<{ id: string; status: string }>('POST', '/api/study', { url }),
+  remix: (body: { paths: string[]; refs: string[]; prompt: string; name: string }) => req<Project>('POST', '/api/projects', body),
+  addClips: (id: string, paths: string[], prompt: string) => req<Project>('POST', `/api/projects/${id}/clips`, { paths, prompt }),
+  retry: (id: string) => req<Project>('POST', `/api/projects/${id}/reprocess`),
+  accounts: () => req<Accounts>('GET', '/api/accounts'),
+  connect: (site: string) => req<Accounts>('POST', `/api/accounts/${site}`),
   recipe: (sid: string) => req<{ recipe: Recipe } & Partial<Study>>('POST', `/api/study/${sid}/recipe`),
   applyRecipe: (id: string, study: string) => req<Project>('POST', `/api/projects/${id}/apply-recipe`, { study }),
   addBroll: (file: File, folder: string) => {
@@ -271,13 +283,16 @@ export interface StudyResult {
   new_patterns?: { name: string; template: string; example: string }[]
 }
 export interface StudySummary {
+  handle?: string | null
   id: string; url: string; created: string; status: 'running' | 'ready' | 'partial' | 'error'; step: string | null
   title: string; creator: string; duration: number | null; kind: 'video' | 'carousel' | null; note_path: string | null; error: string | null
   hook?: string | null; topic?: string | null
 }
-export interface StudyDoc extends StudySummary { result: StudyResult | null; transcript: { s: number; e: number; text: string }[]; sheets: string[] }
+export interface Blueprint { format: string; intent: string; rules: string[]; shots: { i: number; s: number; e: number; role: string; what: string; text: string }[] }
+export interface StudyDoc extends StudySummary { blueprint?: Blueprint | null; slides?: string[]; result: StudyResult | null; transcript: { s: number; e: number; text: string }[]; sheets: string[] }
 export const studyApi = {
   start: (url: string) => req<{ id: string; status: string }>('POST', '/api/study', { url }),
   list: () => req<StudySummary[]>('GET', '/api/studies'),
   get: (id: string) => req<StudyDoc>('GET', `/api/studies/${id}`),
+  rename: (id: string, handle: string) => req<StudySummary>('PATCH', `/api/studies/${id}`, { handle }),
 }

@@ -37,7 +37,7 @@ export function outWords(words: Word[], segs: OutSeg[]): OutWord[] {
     const g = segs.find((x) => w.s >= x.s && w.s <= x.e)!
     out.push({ ...w, os, oe: os + (w.e - w.s) / speedOf(g) })
   }
-  return out
+  return out.sort((a, b) => a.os - b.os)  // a remix plays shots in another order than they were filmed
 }
 
 export function buildCues(ow: OutWord[], maxWords: number): Cue[] {
@@ -102,6 +102,7 @@ export const seqName = (p: Project) => p.sequences?.find((s) => s.id === p.activ
 export const isBusy = (p: Project | null) => p?.status === 'processing' || p?.status === 'rendering'
 
 export const REASONS: Record<string, string> = {
+  unused: 'Not in this edit',
   filler: 'Filler',
   retake: 'Retake',
   false_start: 'False start',
@@ -176,3 +177,9 @@ export function directStyle(p: Project, cur?: Partial<Segment>): React.CSSProper
     transform: `translate(-50%, -50%) rotate(${g.rotation ?? 0}deg)`, objectFit: 'fill', opacity: p.hidden?.includes('v1') ? 0 : g.opacity ?? 1 }
 }
 export const directSrc = (p: Project) => `/media/${p.id}/${p.source!.file}`
+
+/** the size of the picture at source second t: the clip's own when several share one joined source */
+export const pictureSize = (p: Project, t: number): [number, number] => {
+  const c = p.clips?.find((c) => t >= c.s && t < c.e)
+  return c ? [c.w, c.h] : [p.source!.width, p.source!.height]
+}

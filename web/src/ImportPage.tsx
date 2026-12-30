@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, Cloud, Download, FileAudio, FileText, Film, Folder, FolderOpen, Home, Image, Info, LayoutGrid, List, Monitor, Search, Star } from 'lucide-react'
-import { api, thumbUrl, toast, type CleanVoice, type FsEntry, type FsList, type ImportSettings, type Place } from './api'
+import RefPicker from './Refs'
+import { api, thumbUrl, toast, type CleanVoice, type Project, type FsEntry, type FsList, type ImportSettings, type Place } from './api'
 import { cap, fmtBytes, fmtShort } from './edl'
 import { Seg, Switch } from './tools/CaptionsPanel'
 
@@ -13,7 +14,10 @@ const load = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.
 const stem = (path: string) => path.split('/').pop()!.replace(/\.[^.]+$/, '')
 
 /** Premiere's Import page: places, a media grid of the folder, import settings, Cancel / Import */
-export default function ImportPage({ onCancel }: { onCancel: () => void }) {
+/** remix: open on "one reel from these clips", refId: with that reference picked. into: the open project, clips can join it */
+export default function ImportPage({ onCancel, remix = false, refId, into, onAdded }: {
+  onCancel: () => void; remix?: boolean; refId?: string; into?: Project; onAdded?: (p: Project) => void
+}) {
   const [places, setPlaces] = useState<Place[]>([])
   const [favs, setFavs] = useState<Fav[]>(() => load('cutroom.importFavs', []))
   const [path, setPath] = useState<string>(() => new URLSearchParams(location.search).get('dir') ?? localStorage.getItem('cutroom.importDir') ?? '')
@@ -27,7 +31,13 @@ export default function ImportPage({ onCancel }: { onCancel: () => void }) {
   const [busy, setBusy] = useState(false)
   const [name, setName] = useState('')
   const [seqName, setSeqName] = useState('Sequence 01')
-  const [set, setSet] = useState<ImportSettings>(() => load('cutroom.importSettings', { cut: true, hooks: true, captions: true, clean_voice: 'off', mood: 'auto', language: 'English' }))
+  const [refs, setRefs] = useState<string[]>(refId ? [refId] : [])
+  const [ask, setAsk] = useState('')
+  const [saved, setSet] = useState<ImportSettings>(() => load('cutroom.importSettings', { cut: true, hooks: true, captions: true, clean_voice: 'off', mood: 'auto', language: 'English' }))
+
+  // the hash (a Remix link) or an open remix wins over the remembered mode, without overwriting it
+  const [forced, setForced] = useState<ImportSettings['mode'] | null>(remix || into?.clips ? 'remix' : null)
+  const mode = forced ?? saved.mode ?? 'raw', set = { ...saved, mode }, one = mode === 'remix', adding = one && !!into?.clips
 
   useEffect(() => { api.places().then(setPlaces, () => setPlaces([])) }, [])
   const home = places.find((x) => x.name === 'Home')?.path ?? places.find((x) => x.group === 'local')?.path.replace(/\/[^/]+$/, '') ?? ''
@@ -40,15 +50,17 @@ export default function ImportPage({ onCancel }: { onCancel: () => void }) {
     setPicked([]); setAnchor(null)
     if (path) localStorage.setItem('cutroom.importDir', path)
   }, [path])
-  useEffect(() => { localStorage.setItem('cutroom.importSettings', JSON.stringify(set)) }, [set])
+  useEffect(() => { localStorage.setItem('cutroom.importSettings', JSON.stringify(saved)) }, [saved])
   useEffect(() => { localStorage.setItem('cutroom.importFavs', JSON.stringify(favs)) }, [favs])
 
   const shown = useMemo(() => (list?.entries ?? [])
+    .filter((e) => one || e.kind !== 'image')  // photos only make sense as clips of a reel
+    .filter((e) => !one || e.kind !== 'audio')
     .filter((e) => {  // every word must match the name or the type, so "video", "mov" or "videos 10-05" all work
       const hay = `${e.name} ${e.kind} ${e.kind}s`.toLowerCase()
       return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w))
     })
-    .sort((a, b) => Number(b.kind === 'dir') - Number(a.kind === 'dir') || a.name.localeCompare(b.name)), [list, q])
+    .sort((a, b) => Number(b.kind === 'dir') - Number(a.kind === 'dir') || a.name.localeCompare(b.name)), [list, q, one])
   const files = shown.filter((e) => e.kind !== 'dir')
   const fav = favs.some((f) => f.path === path)
   useEffect(() => { setName(picked.length ? stem(picked[0]).toLowerCase() : '') }, [picked])
@@ -59,7 +71,7 @@ export default function ImportPage({ onCancel }: { onCancel: () => void }) {
     if (e.shiftKey && anchor != null) {
       const [a, b] = [Math.min(anchor, i), Math.max(anchor, i)]
       setPicked(files.slice(a, b + 1).map((f) => f.path))
-    } else if (e.metaKey || e.ctrlKey) {
+    } else if (e.metaKey || e.ctrlKey || one) {  // building one reel: every click adds a clip
       setPicked((ps) => (ps.includes(x.path) ? ps.filter((p) => p !== x.path) : [...ps, x.path]))
       setAnchor(i)
     } else { setPicked([x.path]); setAnchor(i) }
@@ -68,6 +80,11 @@ export default function ImportPage({ onCancel }: { onCancel: () => void }) {
     if (!paths.length || busy) return
     setBusy(true)
     try {
+      if (adding) return onAdded?.(await api.addClips(into!.id, paths, ask.trim()))
+      if (one) {
+        location.hash = `#/p/${(await api.remix({ paths, refs, prompt: ask.trim(), name: name.trim() })).id}?tab=assistant`
+        return
+      }
       let last = ''
       for (const p of paths) last = (await api.importFile(p, paths.length > 1 ? stem(p).toLowerCase() : name.trim() || stem(p).toLowerCase(), set)).id
       location.hash = `#/p/${last}`
@@ -137,10 +154,11 @@ export default function ImportPage({ onCancel }: { onCancel: () => void }) {
             <div className="imp-grid" style={{ ['--tile' as string]: `${size}px` }} onClick={(e) => e.target === e.currentTarget && setPicked([])}>
               {shown.map((x) => (
                 <button key={x.path} className={`tile ${picked.includes(x.path) ? 'is-on' : ''}`} aria-pressed={picked.includes(x.path)}
-                  onClick={(e) => click(e, x)} onDoubleClick={() => (x.kind === 'dir' ? setPath(x.path) : start([x.path]))}>
+                  onClick={(e) => click(e, x)} onDoubleClick={() => (x.kind === 'dir' ? setPath(x.path) : !one && start([x.path]))}>
                   <span className="tile-th">
                     {x.kind === 'dir' ? <Folder size={34} strokeWidth={1.25} /> : x.kind === 'audio' ? <FileAudio size={30} strokeWidth={1.25} /> : <img src={thumbUrl(x.path)} alt="" loading="lazy" />}
                   </span>
+                  {one && picked.includes(x.path) && <span className="tile-k">{picked.indexOf(x.path) + 1}</span>}
                   <span className="tile-n">{x.kind === 'dir' ? x.name : stem(x.name)}</span>
                   <span className="tile-m">{x.kind === 'dir' ? 'Folder' : `${ext(x)}${x.duration ? `, ${fmtShort(x.duration)}` : ''}`}</span>
                 </button>
@@ -152,7 +170,7 @@ export default function ImportPage({ onCancel }: { onCancel: () => void }) {
               <thead><tr><th>Name</th><th>Kind</th><th className="num">Length</th><th className="num">Size</th><th>Modified</th></tr></thead>
               <tbody>
                 {shown.map((x) => (
-                  <tr key={x.path} className={picked.includes(x.path) ? 'is-on' : ''} onClick={(e) => click(e, x)} onDoubleClick={() => (x.kind === 'dir' ? setPath(x.path) : start([x.path]))}>
+                  <tr key={x.path} className={picked.includes(x.path) ? 'is-on' : ''} onClick={(e) => click(e, x)} onDoubleClick={() => (x.kind === 'dir' ? setPath(x.path) : !one && start([x.path]))}>
                     <td><span className="name-cell">{x.kind === 'dir' ? <Folder {...ic} /> : <span className="mini"><img src={thumbUrl(x.path)} alt="" /></span>}<span className="nm">{x.name}</span></span></td>
                     <td className="t2">{x.kind === 'dir' ? 'Folder' : ext(x)}</td>
                     <td className="num tc">{x.duration ? fmtShort(x.duration) : ''}</td>
@@ -169,23 +187,28 @@ export default function ImportPage({ onCancel }: { onCancel: () => void }) {
       <aside className="panel imp-set" aria-label="Import settings">
         <div className="ptabs"><button className="on">Import settings</button></div>
         <div className="props">
-          <Section name="New project">
+          {!adding && <Section name="New project">
             <span className="label">Name</span>
-            <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={picked.length > 1 ? 'One project per clip' : 'Pick a clip'} disabled={picked.length > 1} aria-label="Project name" />
+            <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={picked.length > 1 && !one ? 'One project per clip' : 'Pick a clip'} disabled={picked.length > 1 && !one} aria-label="Project name" />
             <span className="label">Sequence</span>
             <input className="input" value={seqName} onChange={(e) => setSeqName(e.target.value)} aria-label="Sequence name" disabled title="Every new project starts with Sequence 01" />
-          </Section>
-          <Section name="Automatic transcription">
+          </Section>}
+          {!one && <Section name="Automatic transcription">
             <span className="label">Language</span>
             <select className="input" value={set.language} onChange={(e) => setSet({ ...set, language: e.target.value })} aria-label="Language">
               <option value="auto">Detect automatically</option>
               {LANGS.map((l) => <option key={l}>{l}</option>)}
             </select>
-          </Section>
+          </Section>}
           <Section name="Edit">
-            <Seg value={set.mode ?? 'raw'} options={['raw', 'auto'] as ('raw' | 'auto')[]} format={(v) => (v === 'raw' ? 'Raw' : 'Auto edit')} label="Import mode" onChange={(mode) => setSet({ ...set, mode })} />
-            <span className="meta-s">{(set.mode ?? 'raw') === 'raw' ? 'Transcribe only, the plain take at 100%. Run auto edit steps from the Assistant.' : 'Cut, captions, music, punch ins, headlines and sound effects right away.'}</span>
+            <Seg value={mode} options={['raw', 'auto', 'remix'] as ('raw' | 'auto' | 'remix')[]} format={(v) => (v === 'raw' ? 'Raw' : v === 'auto' ? 'Auto edit' : 'Remix')} label="Import mode" onChange={(m) => { setForced(null); setPicked([]); setSet({ ...saved, mode: m }) }} />
+            <span className="meta-s">{adding ? 'The clips join this reel’s footage, then your prompt runs.' : one ? 'One reel from every clip and photo you pick, edited like the reference.' : mode === 'raw' ? 'Transcribe only, the plain take at 100%. Run auto edit steps from the Assistant.' : 'Cut, captions, music, punch ins, headlines and sound effects right away.'}</span>
           </Section>
+          {one && !adding && <Section name="Reference"><RefPicker picked={refs} onChange={setRefs} /></Section>}
+          {one && <Section name="Prompt">
+            <textarea className="input area" rows={5} value={ask} onChange={(e) => setAsk(e.target.value)} aria-label="Prompt"
+              placeholder={adding ? 'Work the best of these into the edit' : 'What it’s about and how long. Like “20 seconds, day in my life, open on the desk shot”'} />
+          </Section>}
           {set.mode === 'auto' && <Section name="Auto edit">
             <Toggle name="Cut retakes and fillers" on={set.cut} onChange={(cut) => setSet({ ...set, cut })} />
             <Toggle name="Hook variants" on={set.hooks} onChange={(hooks) => setSet({ ...set, hooks })} />
@@ -201,11 +224,11 @@ export default function ImportPage({ onCancel }: { onCancel: () => void }) {
       </aside>
 
       <footer className="imp-bar">
-        {picked.length ? <span className="imp-count">{picked.length} {picked.length === 1 ? 'clip' : 'clips'} selected{picked.length > 1 ? ', one project each' : ''}</span>
-          : <span className="imp-tip"><Info size={14} strokeWidth={1.5} />Select media to import</span>}
+        {picked.length ? <span className="imp-count">{picked.length} {picked.length === 1 ? 'clip' : 'clips'} selected{one ? `, ${adding ? 'added to this reel' : 'one reel'}` : picked.length > 1 ? ', one project each' : ''}</span>
+          : <span className="imp-tip"><Info size={14} strokeWidth={1.5} />{one ? 'Pick every clip for this reel' : 'Select media to import'}</span>}
         <div className="imp-acts">
           <button className="pill outline" onClick={onCancel}>Cancel</button>
-          <button className="pill primary" disabled={!picked.length || busy} onClick={() => start()}>{busy ? 'Importing' : 'Import'}</button>
+          <button className="pill primary" disabled={!picked.length || busy} onClick={() => start()}>{one ? (busy ? 'Starting' : adding ? 'Add clips' : 'Build reel') : busy ? 'Importing' : 'Import'}</button>
         </div>
       </footer>
     </div>
