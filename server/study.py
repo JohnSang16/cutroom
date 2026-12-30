@@ -139,13 +139,14 @@ def ytdlp(url, dl, cookies=None):
                         "-o", str(dl / "%(autonumber)03d.%(ext)s"),
                         "--print", "after_move:%(title)j|%(uploader)j|%(channel)j|%(uploader_id)j", "--", url],
                        capture_output=True, text=True, timeout=900)
-    files = sorted(f for f in dl.iterdir() if f.is_file() and not f.name.endswith((".part", ".ytdl")))
+    # audio alone is a tiktok photo post (even behind a /video/ link): not the post, so the photo steps get their turn
+    files = sorted(f for f in dl.iterdir() if f.suffix.lower() in pl.VIDEO_EXT | render.IMAGE_EXT)
     meta = {"title": "", "creator": ""}
     lines = [x for x in r.stdout.splitlines() if x.count("|") >= 3]
     if lines:
         vals = [json.loads(v) if v not in ("NA", "") else None for v in lines[0].split("|", 3)]
         title, uploader, channel, uid = vals
-        meta = {"title": title or "", "creator": channel or uid or uploader or ""}
+        meta = {"title": title or "", "creator": (uploader if browser.site(url) == "tiktok" else channel) or uid or uploader or ""}  # tiktok's channel is the display name
     return meta, files, (r.stderr or r.stdout).strip()[-500:]
 
 
@@ -156,6 +157,8 @@ def slides(url, dl, cookies=None):
     try:
         d = json.loads(r.stdout)
     except json.JSONDecodeError:
+        return {}, []
+    if not isinstance(d, dict):  # yt-dlp prints null for a page it can't read
         return {}, []
     items = d.get("entries") or [d]
     if any(e.get("formats") for e in items if e) and len(items) == 1:
@@ -198,7 +201,7 @@ def download(url, d, on_login=lambda name: None):
         else:
             files = save_images(m["images"], dl)
     if not files:
-        raise RuntimeError("Couldn't download that post: " + err)
+        raise RuntimeError("Couldn't download that post. Check the link opens in a browser. " + err)
     return meta, files
 
 

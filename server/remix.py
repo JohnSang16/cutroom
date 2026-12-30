@@ -76,7 +76,7 @@ Answer with ONLY a JSON object:
  "rules": ["<5 to 8 concrete editing rules another editor could follow on different footage, with numbers where they matter>"],
  "audio": "speech"|"music"|"both",
  "shots": [{{"i": <number>, "role": "hook"|"setup"|"proof"|"texture"|"turn"|"payoff"|"cta", "what": "<framing, subject, motion, under 14 words>", "text": "<on screen text that is not a subtitle, or \\"\\">"}}],
- "text_look": {{"style": "outline" (white, black stroke)|"label" (black on white boxes)|"plain" (thin white)|"box" (white on red), "y": <0.1 to 0.85, center height>, "scale": <0.6 to 2, 1 is about 6% of the width per letter height>, "case": "lower"|"upper"|"mixed", "animation": "none"|"pop"|"fade"}} or null,
+ "text_look": {{"style": "outline" (white, black stroke)|"label" (black on white boxes)|"plain" (thin white)|"box" (white on red), "y": <0.15 to 0.85, center height>, "scale": <0.6 to 2, 1 is about 6% of the width per letter height>, "case": "lower"|"upper"|"mixed", "animation": "none"|"pop"|"fade"}} or null,
  "captions": {{"max_words": 1..6, "style": one of {list(render.CAPTION_STYLES)}, "position": 0.3..0.9, "animation": one of {list(caption_track.ANIMATIONS)}}} or null when speech is not subtitled,
  "mood": one of {list(chat.MOODS)}}}
 One shots entry per {"slide" if still else "listed shot"}. Write plain sentences without dashes."""
@@ -124,7 +124,7 @@ def blueprint(sid):
 def clean_look(t):
     if not isinstance(t, dict):
         return None
-    return {"style": t.get("style") if t.get("style") in TEXT_STYLES else "outline", "y": min(0.85, max(0.1, render.num(t.get("y"), 0.2))),
+    return {"style": t.get("style") if t.get("style") in TEXT_STYLES else "outline", "y": min(0.85, max(0.15, render.num(t.get("y"), 0.2))),
             "scale": min(2.0, max(0.5, render.num(t.get("scale"), 1.0))), "case": t.get("case") if t.get("case") in ("lower", "upper") else "mixed",
             "animation": t.get("animation") if t.get("animation") in ("pop", "fade") else "none"}
 
@@ -357,7 +357,7 @@ REMIX_KEY = """- "remix": {"intent": "<one sentence: what this reel makes the vi
     "shots": [{"s": <SOURCE s>, "e": <SOURCE s>, "why": "<its job, under 10 words>", "text": "<on screen text or \\"\\">", "mute": bool, "zoom": 1.0-1.5,
                "speed": 0.25-4, "framing": "fill"|"fit", "focus": <0-1 left to right, only to override the clip's own>, "sfx": "<sfx name or omit>",
                "cover": [{"s": <SOURCE s>, "e": <SOURCE s>, "after": <seconds into this shot>, "focus": <0-1, optional>}]}],
-    "text_look": {"style": "outline"|"label"|"plain"|"box", "y": 0.1-0.85, "scale": 0.5-2, "case": "lower"|"upper"|"mixed", "animation": "none"|"pop"|"fade"},
+    "text_look": {"style": "outline"|"label"|"plain"|"box", "y": 0.15-0.85, "scale": 0.5-2, "case": "lower"|"upper"|"mixed", "animation": "none"|"pop"|"fade"},
     "on_beat": bool, "gaps": ["<a shot the reference has that no clip covers>"]}
   REPLACES the whole timeline with these shots, in this order. Use it for a first edit, a new order, new pacing, or following another
   reference; include every shot, not only changed ones. For a small fix use the other keys and leave remix out.
