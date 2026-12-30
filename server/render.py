@@ -329,6 +329,17 @@ def clip_box(p, t):
     return f"crop={c['w']}:{c['h']}:{c['x']}:{c['y']}" if c and (c["w"], c["h"]) != full else None
 
 
+def cutaway_box(p, b):
+    """The slice of the clip a cutaway shows: frame shaped, full height or width, centered on b.focus (0..1)."""
+    t = float(b["src"]) + float(b.get("dur", 2.0)) / 2
+    c = next((c for c in p.get("clips") or [] if c["s"] <= t < c["e"]), None)
+    if not c:
+        return None
+    w, h = min(c["w"], round(c["h"] * W / H)) // 2 * 2, min(c["h"], round(c["w"] * H / W)) // 2 * 2
+    x = min(c["w"] - w, max(0, round(num(b.get("focus"), 0.5) * c["w"] - w / 2))) // 2 * 2
+    return f"crop={w}:{h}:{c['x'] + x}:{c['y'] + (c['h'] - h) // 2 // 2 * 2}"
+
+
 def make_cover(src: Path, src_t: float, title: str, out: Path, box=None):
     """Frame from the source at src_t (same center crop as the render, no captions), lowercase title with soft shadow.
     Skipped when out was already made from the same (source, src_t, title)."""
@@ -579,7 +590,7 @@ def _render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path,
         else:
             args += ["-t", f"{dur:.3f}", "-i", str(f)]
         cards = windows(at, at + dur, True)
-        box = own and clip_box(p, float(b["src"]) + dur / 2)
+        box = own and not cards and cutaway_box(p, b) or own and clip_box(p, float(b["src"]) + dur / 2)
         pre = f"{box}," if box else ""
         if not cards:
             fc.append(f"[{idx}:v]{pre}scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps={FPS},format=yuva420p,setpts=PTS-STARTPTS+{at:.3f}/TB[b{k}]")

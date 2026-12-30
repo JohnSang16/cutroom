@@ -355,14 +355,16 @@ def watch(p, d):
 
 REMIX_KEY = """- "remix": {"intent": "<one sentence: what this reel makes the viewer feel or do>",
     "shots": [{"s": <SOURCE s>, "e": <SOURCE s>, "why": "<its job, under 10 words>", "text": "<on screen text or \\"\\">", "mute": bool, "zoom": 1.0-1.5,
-               "speed": 0.25-4, "framing": "fill"|"fit", "sfx": "<sfx name or omit>",
-               "cover": [{"s": <SOURCE s>, "e": <SOURCE s>, "after": <seconds into this shot>}]}],
+               "speed": 0.25-4, "framing": "fill"|"fit", "focus": <0-1 left to right, only to override the clip's own>, "sfx": "<sfx name or omit>",
+               "cover": [{"s": <SOURCE s>, "e": <SOURCE s>, "after": <seconds into this shot>, "focus": <0-1, optional>}]}],
     "text_look": {"style": "outline"|"label"|"plain"|"box", "y": 0.1-0.85, "scale": 0.5-2, "case": "lower"|"upper"|"mixed", "animation": "none"|"pop"|"fade"},
     "on_beat": bool, "gaps": ["<a shot the reference has that no clip covers>"]}
   REPLACES the whole timeline with these shots, in this order. Use it for a first edit, a new order, new pacing, or following another
   reference; include every shot, not only changed ones. For a small fix use the other keys and leave remix out.
   - s and e are SOURCE seconds inside ONE clip. A shot can come from any clip, in any order, more than once.
   - "cover" plays other footage over a shot while its voice keeps going (cutaways on a talking clip).
+  - framing "fill" crops a wide clip to a vertical slice around focus. "fit" shows all of it with black bars, for text or screens that must be read whole.
+  - In the project below, broll entries with "src" are these cutaways (src = SOURCE second). Keep src and focus if you resend the broll list.
   - "mute" drops the clip's own sound. on_beat snaps muted shots to the music.
   - The same text on neighboring shots stays up as one title. \\n breaks a line. Titles, cutaways and sfx you want kept go in the shots.
   - Set "captions" and "music" next to remix in the same patch. captions.enabled true only when speech carries the reel."""
@@ -406,6 +408,10 @@ def snap(s, e, words):
     return s, e
 
 
+def focus_of(x, clip):
+    return round(min(1.0, max(0.0, render.num(x.get("focus"), (clip.get("log") or {}).get("focus", 0.5)))), 2)
+
+
 def build(plan, clips, words, frame=(1080, 1920), beat=None):
     """Pure: a remix plan -> {"segments", "titles", "broll", "hits": [(at, sfx name)]}. Bad shots are dropped, times are
     clamped to their clip. beat: seconds per beat, muted shots end on one. ValueError when nothing usable is left."""
@@ -443,7 +449,7 @@ def build(plan, clips, words, frame=(1080, 1920), beat=None):
             g["fit"] = "fit"
         else:
             pw = c["w"] * max(W / c["w"], H / c["h"]) * g["zoom"]  # picture width once it fills the frame
-            x = round(min((pw - W) / 2, max((W - pw) / 2, (0.5 - (c.get("log") or {}).get("focus", 0.5)) * pw)))
+            x = round(min((pw - W) / 2, max((W - pw) / 2, (0.5 - focus_of(sh, c)) * pw)))
             if abs(x) > 8:
                 g["x"] = x
         if sh.get("why"):
@@ -471,7 +477,7 @@ def build(plan, clips, words, frame=(1080, 1920), beat=None):
                 a, b = max(a, k["s"]), min(b, k["e"])
                 dur = min(b - a, d - after)
                 if dur >= 0.3:
-                    broll.append({"file": k["name"], "src": round(a, 3), "at": round(acc + after, 3), "dur": round(dur, 3)})
+                    broll.append({"file": k["name"], "src": round(a, 3), "at": round(acc + after, 3), "dur": round(dur, 3), "focus": focus_of(v, k)})
         if sh.get("sfx"):
             hits.append((round(acc, 3), str(sh["sfx"])))
         segs.append(g)
@@ -732,7 +738,7 @@ if __name__ == "__main__":  # pure parts only: no claude, no network
     assert sg[2]["e"] == 12 and sg[2]["s"] == 10.0, sg[2]                  # a shot can't cross into another clip
     assert sg[3]["e"] == 16 and cuts.seg_dur(sg[3]) == 1.0 and sg[3]["fit"] == "fit"
     assert len(b["titles"]) == 1 and b["titles"][0]["text"] == "day one" and abs(b["titles"][0]["dur"] - 2 - (sg[1]["e"] - 0.96)) < 1e-6, b["titles"]
-    assert b["broll"] == [{"file": "desk.mov", "src": 10.5, "at": 2.5, "dur": 1.5}], b["broll"]
+    assert b["broll"] == [{"file": "desk.mov", "src": 10.5, "at": 2.5, "dur": 1.5, "focus": 0.8}], b["broll"]
     assert b["hits"] == [(round(sum(cuts.seg_dur(g) for g in sg[:3]), 3), "boom")]
     on = build({"shots": [{"s": 10, "e": 11.1, "mute": True}, {"s": 12, "e": 12.8, "mute": True}]}, cl, ws, beat=0.5)["segments"]
     assert [round(cuts.seg_dur(g), 3) for g in on] == [1.0, 1.0], on       # ends land on the beat grid
