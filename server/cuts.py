@@ -149,6 +149,33 @@ def build_segments(words, dur=None):
     return assign_zoom(segs)
 
 
+def recut(segs, words, changed):
+    """Words toggled on a hand ordered timeline (a remix): cut ones are taken out of the shots they play in, brought back
+    ones go next to the shot they belong to. The order and look of every other shot stays. words: after the toggle."""
+    out = [dict(g) for g in segs]
+    for w in changed:
+        a, b = w["s"] - 0.02, w["e"] + 0.02
+        if not w["kept"]:
+            nxt = []
+            for g in out:
+                if g["e"] <= a or g["s"] >= b:
+                    nxt.append(g)
+                    continue
+                nxt += [h for h in ({**g, "e": round(a, 3)}, {**g, "s": round(b, 3)}) if h["e"] - h["s"] >= 0.1]
+            out = nxt
+        elif to_out((w["s"] + w["e"]) / 2, out) is None:
+            k = next((k for k, g in enumerate(out) if 0 <= a - g["e"] < PAUSE), None)
+            j = next((j for j, g in enumerate(out) if 0 <= g["s"] - b < PAUSE), None)
+            if k is not None:
+                out[k]["e"] = round(b, 3)
+            elif j is not None:
+                out[j]["s"] = round(a, 3)
+            else:
+                at = max((k + 1 for k, g in enumerate(out) if g["e"] <= a), default=0)
+                out.insert(at, {"s": round(max(0.0, a), 3), "e": round(b, 3), "zoom": 1.0})
+    return out
+
+
 def assign_zoom(segs):
     """Split long segments into ~3s beats, zoom from ZOOMS alternating per beat of output time."""
     out = []
@@ -228,6 +255,7 @@ def cues(words, segs, max_words=3):
             text = " ".join(re.sub(r"[^\w'%$&-]", "", w["w"]) for w in chunk).upper().strip()
             if text:
                 res.append((text, a, b))
+    res.sort(key=lambda c: c[1])  # shots can play in another order than they were filmed
     # hold each cue until the next one starts if the gap is tiny (no flicker)
     for k in range(len(res) - 1):
         if res[k + 1][1] - res[k][2] < 0.3:
@@ -317,4 +345,14 @@ if __name__ == "__main__":
     assert out_duration(sg) == 3.0 and to_out(1.0, sg) == 0.5 and to_out(5.5, sg) == 2.0
     assert abs(to_src(2.0, sg) - 5.5) < 1e-9 and speed({"speed": 99}) == 4.0
     assert atempo(4) == "atempo=2.000000,atempo=2.000000" and atempo(0.25).count("atempo") == 2
+
+    # recut: a remix keeps its order when words are toggled
+    ws = [{"i": k, "w": "x", "s": k * 1.0, "e": k + 0.5, "kept": True, "reason": None} for k in range(8)]
+    sg = [{"s": 5.0, "e": 8.0, "zoom": 1.2}, {"s": 0.0, "e": 3.0, "zoom": 1.0}]
+    ws[1]["kept"] = False
+    r = recut(sg, ws, [ws[1]])
+    assert [(g["s"], g["e"]) for g in r] == [(5.0, 8.0), (0.0, 0.98), (1.52, 3.0)] and r[0]["zoom"] == 1.2, r
+    ws[1]["kept"] = True
+    assert to_out(1.2, recut(r, ws, [ws[1]])) is not None and out_duration(recut(r, ws, [ws[1]])) <= 6.05
+    assert recut(sg, ws, [ws[2]]) == sg  # already playing: nothing to do
     print("cuts ok")

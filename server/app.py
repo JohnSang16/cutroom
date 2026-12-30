@@ -11,12 +11,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
+import browser
 import chat
 import face
 import fsapi
 import pipeline as pl
+import remix
 import render
 import sfx_seed
+import study
 
 app = FastAPI(title="cutroom")
 app.add_middleware(CORSMiddleware, allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
@@ -62,9 +65,12 @@ def list_projects():
 
 @app.post("/api/projects")
 async def create_project(request: Request):
-    """multipart upload (`file`), or JSON {"path": "<local file inside home>"} read in place (cloud files are copied)."""
+    """multipart upload (`file`), or JSON {"path": "<local file inside home>"} read in place (cloud files are copied).
+    JSON {"paths": [...], "prompt", "refs"} makes ONE reel out of several clips and photos (server/remix.py)."""
     if request.headers.get("content-type", "").startswith("application/json"):
         body = await request.json()
+        if isinstance(body.get("paths"), list):
+            return create_remix(body)
         return create_from_path(body.get("path"), body.get("name"), body.get("script_slug"), body.get("settings"))
     form = await request.form()
     up = form.get("file")
@@ -77,6 +83,44 @@ async def create_project(request: Request):
     with open(pl.pdir(p["id"]) / f"raw{ext}", "wb") as f:
         shutil.copyfileobj(up.file, f)
     return start_project(p)
+
+
+def clip_paths(paths):
+    """Request paths -> resolved clip files. 403 outside home, 400 for anything that isn't a video or photo."""
+    out = []
+    for x in paths:
+        try:
+            f = fsapi.inside_home(str(x))
+        except PermissionError as e:
+            raise HTTPException(403, str(e))
+        if not f.is_file() or f.suffix.lower() not in {*pl.VIDEO_EXT, *remix.IMAGE_EXT}:
+            raise HTTPException(400, f"{f.name} isn't a video or photo")
+        out.append(str(f))
+    if not out or len(out) > remix.MAX_CLIPS:
+        raise HTTPException(400, f"pick 1 to {remix.MAX_CLIPS} clips")
+    return list(dict.fromkeys(out))
+
+
+def known_refs(refs):
+    ids = {s["id"] for s in study.list_studies()}
+    if not isinstance(refs, list) or any(r not in ids for r in refs):
+        raise HTTPException(400, "unknown reference")
+    return refs[:remix.MAX_REFS]
+
+
+def create_remix(body):
+    paths, refs = clip_paths(body["paths"]), known_refs(body.get("refs") or [])
+    p = new_project(str(body.get("name") or "").strip() or Path(paths[0]).stem.lower(), ".mp4", None, body.get("settings"))
+    pl.update(p["id"], lambda p: p.update(refs=refs, status="idle"))
+    return remix.start(p["id"], str(body.get("prompt") or "").strip() or remix.DEFAULT_ASK, paths)
+
+
+@app.post("/api/projects/{pid}/clips")
+def add_clips(pid: str, body: dict):
+    """Add clips to a project: {"paths": [...], "prompt"?}. They join the footage, then the prompt runs."""
+    get(pid)
+    paths = clip_paths(body.get("paths") or [])
+    return call(remix.start, pid, str(body.get("prompt") or "").strip() or "I added new clips. Work the best of them into the edit.", paths)
 
 
 def new_project(name, ext, script_slug, settings=None):
@@ -185,10 +229,14 @@ def project_qc(pid: str):
 @app.post("/api/projects/{pid}/reprocess")
 def reprocess(pid: str):
     """transcribe and auto edit the source again from scratch (e.g. after a transcription fix)"""
-    if get(pid).get("status") == "processing":
+    p = get(pid)
+    if p.get("status") == "processing":
         raise HTTPException(409, "already processing")
-    pl.submit(pid, "full")
-    return get(pid)
+    if p.get("clips") and not p.get("remix_job"):
+        raise HTTPException(409, "prompt the edit you want instead, these are joined clips")
+    p = pl.set_step(pid, "copy", status="processing", error=None)
+    pl.submit(pid, "remix" if p.get("remix_job") else "full")  # a remix picks up where it stopped
+    return p
 
 
 @app.post("/api/projects/{pid}/auto")
@@ -371,22 +419,20 @@ def redo(pid: str):
 
 @app.post("/api/projects/{pid}/chat")
 def chat_turn(pid: str, body: dict):
+    """A prompt. @name references a studied reel, a pasted link studies it first. Anything that needs watching or studying
+    runs as a job (status processing), the rest answers here."""
     p = get(pid)
     msg = str(body.get("message", "")).strip()
     if not msg:
         raise HTTPException(400, "message required")
-    try:
-        out = chat.ask(chat.chat_prompt(p, msg, pl.music_library(), pl.broll_items(), pl.style_sheets(), pl.sfx_items()))
-        reply, patch = str(out.get("reply") or "done"), out.get("patch") or {}
-    except Exception as e:
-        reply, patch = f"couldn't reach claude: {e}", {}
-    flag = {}
-
-    def fn(p):
-        flag["render"] = isinstance(patch, dict) and pl.edit(p, patch, "chat edit")
-        p["chat"] += [{"role": "user", "text": msg}, {"role": "assistant", "text": reply}]
-    p = pl.update(pid, fn)
-    return pl.request_render(pid) if flag["render"] else p
+    refs, _, job = remix.needs_work(p, msg)
+    if p["status"] == "processing":
+        raise HTTPException(409, "wait for the current edit to finish")
+    if job:
+        return call(remix.start, pid, msg)
+    pl.update(pid, lambda p: (p.update(refs=refs) if refs else None, p["chat"].append({"role": "user", "text": msg})))
+    p, render_it = remix.turn(pid, msg)
+    return pl.request_render(pid) if render_it else p
 
 
 @app.post("/api/projects/{pid}/notes/send")
@@ -499,8 +545,41 @@ def add_sfx(file: UploadFile = File(...), category: str = Form(...)):
     return next(x for x in pl.sfx_items() if x["file"] == f"{category}/{name}")
 
 
-# ---------- study a reel (server/study.py) ----------
-import study  # noqa: E402
+# ---------- study a reel (server/study.py), the logins it can use (server/browser.py) ----------
+_logins = {}  # site -> "open" while its window is up, else the last error
+
+
+@app.get("/api/accounts")
+def accounts():
+    """{"instagram": {"since": iso | null, "state": "open" | error | null}, "tiktok": ...}"""
+    return {k: {"since": v, "state": _logins.get(k)} for k, v in browser.accounts().items()}
+
+
+@app.post("/api/accounts/{name}")
+def account_connect(name: str):
+    """Open the login window. Poll GET /api/accounts for the result."""
+    if name not in browser.SITES:
+        raise HTTPException(404, "instagram or tiktok")
+    if _logins.get(name) != "open":
+        _logins[name] = "open"
+
+        def work():
+            try:
+                browser.login(name)
+                _logins[name] = None
+            except Exception as e:
+                _logins[name] = str(e)
+        threading.Thread(target=work, daemon=True).start()
+    return accounts()
+
+
+@app.patch("/api/studies/{sid}")
+def study_rename(sid: str, body: dict):
+    try:
+        study.load(sid)
+    except FileNotFoundError:
+        raise HTTPException(404, "study not found")
+    return call(study.set_handle, sid, body.get("handle"))
 
 
 @app.post("/api/study")
@@ -508,7 +587,8 @@ def study_start(body: dict):
     url = str(body.get("url") or "").strip()
     if not re.match(r"https?://", url):
         raise HTTPException(400, "url required")
-    return study.start(url)
+    old = study.find(url)
+    return {"id": old["id"], "status": old["status"]} if old else study.start(url)
 
 
 @app.get("/api/studies")

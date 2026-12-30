@@ -125,11 +125,13 @@ def import_settings(p, st):
 
 
 def set_step(pid, key, **extra):
-    keys = [k for k, _ in STEPS]
+    import remix
 
     def fn(p):
+        steps = remix.STEPS if p.get("clips") or p.get("remix_job") else STEPS
+        keys = [k for k, _ in steps]
         if [s["key"] for s in p["steps"]] != keys:  # projects made before a step was added
-            p["steps"] = [{"key": k, "label": l, "state": "todo"} for k, l in STEPS]
+            p["steps"] = [{"key": k, "label": l, "state": "todo"} for k, l in steps]
         n = keys.index(key) if key else len(keys)
         for k, s in enumerate(p["steps"]):
             if k < n:
@@ -147,10 +149,11 @@ _running, _pending = set(), {}
 
 
 def submit(pid, kind):
-    """kind: 'full' (whole pipeline) or 'render'. While a job runs, the next one is queued (full wins)."""
+    """kind: 'full' (whole pipeline), 'remix' (remix.run) or 'render'. While a job runs, the next one is queued (a render never
+    replaces a queued edit)."""
     with _jobs_lock:
         if pid in _running:
-            _pending[pid] = "full" if "full" in (kind, _pending.get(pid)) else "render"
+            _pending[pid] = kind if kind != "render" else _pending.get(pid, kind)
             return
         _running.add(pid)
     threading.Thread(target=_worker, args=(pid, kind), daemon=True).start()
@@ -159,7 +162,11 @@ def submit(pid, kind):
 def _worker(pid, kind):
     while True:
         try:
-            run_full(pid) if kind == "full" else run_render(pid)
+            if kind == "remix":
+                import remix
+                remix.run(pid)
+            else:
+                run_full(pid) if kind == "full" else run_render(pid)
         except FileNotFoundError:
             pass  # project deleted mid-job
         except render.Cancelled:
@@ -209,7 +216,7 @@ def request_render(pid):
     def fn(p):
         if p["status"] != "processing":
             p["status"], p["error"] = "rendering", None
-            for s in p["steps"][4:]:
+            for s in p["steps"][4:]:  # both step lists end with the render's own steps
                 s["state"] = "todo"
     p = update(pid, fn)
     submit(pid, "render")
@@ -368,7 +375,13 @@ def auto_steps(p, steps, st=None):
     steps = [s for s in AUTO_STEPS if s in steps or ("all" in steps and s not in ("edit_type", "voice"))]
     words, rec = p["words"], edit_types.recipe(p) or {}
     for s in steps:
-        if s == "cut":
+        if s == "cut" and p.get("remix"):  # keep the shot order, only take the fillers and retakes out of it
+            marked = cuts.mark_cuts([dict(w) for w in words])
+            gone = [w for w, m in zip(words, marked) if w["kept"] and not m["kept"]]
+            for w in gone:
+                w["kept"], w["reason"] = False, marked[w["i"]]["reason"]
+            p["segments"] = cuts.recut(p["segments"], words, gone) or p["segments"]
+        elif s == "cut":
             if sum(w["e"] - w["s"] for w in words) > 0.5:  # no speech: nothing to cut by, keep the take
                 cuts.mark_cuts(words)
                 p["segments"] = cuts.build_segments(words) or p["segments"]
@@ -524,7 +537,7 @@ def run_render(pid):
         music_file = MUSIC / stand_in["file"]
     set_step(pid, "cover")
     src_t = cuts.to_src(float(p["cover"].get("at", 1.2)), p["segments"])
-    render.make_cover(d / p["source"]["file"], src_t, p["cover"].get("title") or p.get("hook", ""), d / "cover.jpg")
+    render.make_cover(d / p["source"]["file"], src_t, p["cover"].get("title") or p.get("hook", ""), d / "cover.jpg", render.clip_box(p, src_t))
     set_step(pid, "render")
     t0 = time.time()
     tmp = d / "out.tmp.mp4"
@@ -593,6 +606,14 @@ def run_render(pid):
 def apply_patch(p, patch):
     """Merge an allowed partial project.json into p. Returns True if a re-render is needed."""
     render_needed = False
+    if isinstance(patch.get("refs"), list):  # references in the chat's context, never re-render
+        p["refs"] = [s for s in patch["refs"] if isinstance(s, str) and re.fullmatch(r"[0-9a-f]{8}", s)]
+    if isinstance(patch.get("remix"), dict) and p.get("clips"):
+        import remix
+        plan = patch["remix"]
+        patch = {k: v for k, v in patch.items() if k not in ("words", "segments", "titles", "broll", "sfx", "remix")}  # the plan sets these
+        remix.apply(p, plan, patch)
+        render_needed = True
     if isinstance(patch.get("sequence_settings"), dict):
         ss = render.clean_seq({**render.seq_settings(p), **patch["sequence_settings"]})
         if ss != render.seq_settings(p):
@@ -615,7 +636,7 @@ def apply_patch(p, patch):
         edit = hook_edit(p, vid)
         p.update(edit, approved_variant=vid)
         render_needed = True
-    recut = isinstance(patch.get("words"), list)
+    recut, changed = isinstance(patch.get("words"), list), []
     if isinstance(patch.get("words"), list):
         by_i = {w["i"]: w for w in p["words"]}
         for w in patch["words"]:
@@ -623,8 +644,11 @@ def apply_patch(p, patch):
             if cur is not None and "kept" in w and bool(w["kept"]) != cur["kept"]:
                 cur["kept"] = bool(w["kept"])
                 cur["reason"] = None if cur["kept"] else (w.get("reason") or "user")
+                changed.append(cur)
                 render_needed = True
-        if render_needed:
+        if changed and p.get("remix"):
+            p["segments"] = cuts.recut(p["segments"], p["words"], changed) or p["segments"]
+        elif render_needed:
             p["segments"] = cuts.build_segments(p["words"])
     elif isinstance(patch.get("segments"), list) and patch["segments"]:
         segs = patch["segments"]
@@ -683,8 +707,8 @@ def clean_titles(ts):
         for k in ("x", "y"):
             if render.num(t.get(k)):
                 x[k] = render.num(t.get(k))
-        if t.get("style") == "plain":
-            x["style"] = "plain"
+        if t.get("style") in render.TITLE_STYLES:
+            x["style"] = t["style"]
             if render.num(t.get("scale"), 1.0) != 1.0:  # corner handle resize
                 x["scale"] = round(min(4.0, max(0.3, render.num(t.get("scale"), 1.0))), 3)
             if render.num(t.get("rotation")) % 360:  # top handle tilt, degrees
@@ -825,6 +849,9 @@ def seg_look(cur, g):
     if "effects" in g:  # [] or only unknown names drops the field
         fx = render.effects(g)
         cur.update(effects=fx) if fx else cur.pop("effects", None)
+    for k in ("mute", "why"):  # mute: the clip's own sound off. why: the shot's job in a remix
+        if k in g:
+            cur.update({k: g[k]}) if g[k] else cur.pop(k, None)
     if "speed" in g:
         sp = cuts.speed(g)
         if sp == 1.0:
@@ -1407,7 +1434,7 @@ def caption_file(p, fmt):
 # ---------- sequences: alternate cuts of the same take. top-level EDL = the active one ----------
 
 EDL = ("words", "segments", "titles", "captions", "music", "sfx", "broll", "cover", "hook", "style_sheet", "structure",
-       "approved_variant", "audio", "edit_type", "sequence_settings", "hidden")
+       "approved_variant", "audio", "edit_type", "sequence_settings", "hidden", "remix")
 
 
 def edl(p):
@@ -1518,7 +1545,7 @@ def after_switch(pid, p, need_render):
     d = pdir(pid)  # cover.jpg is shared: remake it for this sequence (skipped when it already matches)
     if (d / p["source"]["file"]).exists() and p.get("segments"):
         src_t = cuts.to_src(float(p["cover"].get("at", 1.2)), p["segments"])
-        render.make_cover(d / p["source"]["file"], src_t, p["cover"].get("title") or p.get("hook", ""), d / "cover.jpg")
+        render.make_cover(d / p["source"]["file"], src_t, p["cover"].get("title") or p.get("hook", ""), d / "cover.jpg", render.clip_box(p, src_t))
     return p
 
 
@@ -1584,7 +1611,7 @@ UNDO_CAP = 50
 LABELS = {"approved_variant": "hook pick", "words": "cut words", "segments": "layout", "titles": "titles",
           "captions": "captions", "style_sheet": "style", "music": "music", "sfx": "sound effects", "broll": "b-roll",
           "cover": "cover", "hook": "hook", "structure": "structure", "audio": "clean voice",
-          "edit_type": "edit type", "sequence_settings": "sequence settings", "hidden": "track visibility"}
+          "edit_type": "edit type", "sequence_settings": "sequence settings", "hidden": "track visibility", "remix": "remix"}
 
 
 def history(p):

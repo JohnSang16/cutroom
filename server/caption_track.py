@@ -45,6 +45,7 @@ def word_cues(words, segs, max_words=3, hold=0.3, drop_fillers=False):
                     grp.append((t, a, b))
             if grp:
                 res.append(grp)
+    res.sort(key=lambda g: g[0][1])  # a remix plays shots in another order than they were filmed
     for a, b in zip(res, res[1:]):
         if b[0][1] - a[-1][2] < hold:
             a[-1] = (a[-1][0], a[-1][1], b[0][1])

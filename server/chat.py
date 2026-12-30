@@ -100,11 +100,13 @@ def segment_table(p):
     return "\n".join(rows)
 
 
-REPLY = '{"reply": "<short friendly reply>", "patch": {...}}'
+REPLY = ('{"reply": "<short friendly reply>", "patch": {...}, "remember": "<only when the user states a lasting preference '
+         '(always, never, from now on): that preference as one rule, else null>"}')
 
 
 def chat_prompt(p, message, music, broll, sheets=None, sfx=None, answer=REPLY):
-    state = {k: v for k, v in p.items() if k not in ("chat", "words", "steps", "notes")}
+    import remix
+    state = {k: v for k, v in p.items() if k not in ("chat", "words", "steps", "notes", "clips", "refs", "remix_job")}
     if isinstance(state.get("structure"), dict):
         state["structure"] = {k: v for k, v in state["structure"].items() if k != "clock"}
     history = "\n".join(f"{t['role']}: {t['text']}" for t in p.get("chat", [])[-10:])
@@ -136,6 +138,8 @@ The patch is a partial project.json. Allowed keys only:
   e.g. "make variant 2 the main one" -> "v2". Variant ids and scores are in "variants".)
 - "hook", "name": strings
 Times the user mentions are OUTPUT times (the cut reel). Use [] / {{}} for no change. Only change what was asked.
+
+{remix.context(p)}
 
 Current project (words and chat omitted):
 {json.dumps(state, indent=1)}

@@ -134,13 +134,23 @@ def split_frame(cover: Path | None, out: Path):
 PLAIN = {"size": 64, "y": 0.80, "lh": 1.2, "font": "/System/Library/Fonts/LucidaGrande.ttc"}  # daily-lc caption: Lucida Grande regular (premiere default), left aligned lines, centered at 80% height
 
 
-def plain_png(text, cache_dir: Path, scale=1.0, rotation=0.0):
-    """White Lucida Grande regular, one line per \\n, left aligned, no box (the daily-lc caption). Cached per text and size."""
+TITLE_STYLES = ("plain", "outline", "label")  # titles[].style, no style = the red headline box
+
+
+def plain_png(text, cache_dir: Path, scale=1.0, rotation=0.0, style="plain"):
+    """White Lucida Grande regular, one line per \\n, left aligned, no box (the daily-lc caption). Cached per text and size.
+    outline (bold white, black stroke) and label (black on white boxes) are the two looks native to reels: centered, wrapped."""
     size = round(PLAIN["size"] * W / 1080 * scale)
-    path = cache_dir / ("p" + hashlib.md5(f"{size}|{rotation:g}|{text}".encode()).hexdigest()[:16] + ".png")
+    path = cache_dir / ("p" + hashlib.md5(f"{size}|{rotation:g}|{text}{'' if style == 'plain' else f'|{style}|{W}'}".encode()).hexdigest()[:16] + ".png")
     if path.exists():
         return path
     cache_dir.mkdir(parents=True, exist_ok=True)
+    if style != "plain":
+        img = styled_text(text, size, style)
+        if rotation:
+            img = img.rotate(-rotation, resample=Image.BICUBIC, expand=True)
+        img.save(path)
+        return path
     f = ImageFont.truetype(PLAIN["font"], size, index=0)
     lines_ = text.split("\n")
     lh = round(size * PLAIN["lh"])
@@ -152,6 +162,37 @@ def plain_png(text, cache_dir: Path, scale=1.0, rotation=0.0):
         img = img.rotate(-rotation, resample=Image.BICUBIC, expand=True)
     img.save(path)
     return path
+
+
+def styled_text(text, size, style):
+    f, room = font(size), W * 0.84
+    lines_ = []
+    for para in text.split("\n"):
+        cur = ""
+        for word in para.split():
+            trial = f"{cur} {word}".strip()
+            if cur and f.getlength(trial) > room:
+                lines_.append(cur)
+                cur = word
+            else:
+                cur = trial
+        lines_.append(cur)
+    if max(f.getlength(ln) for ln in lines_) > room and size > 24:  # one word wider than the frame
+        return styled_text(text, round(size * 0.85), style)
+    asc, desc = f.getmetrics()
+    pad, stroke = (round(size * 0.28), 0) if style == "label" else (round(size * 0.14), max(2, round(size * 0.075)))
+    lh = asc + desc + (round(size * 0.12) if style == "label" else 0)
+    bw = [f.getlength(ln) + 2 * pad for ln in lines_]
+    img = Image.new("RGBA", (round(max(bw)) + 2, lh * len(lines_) + 2 * pad), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    x0 = [(img.width - b) / 2 for b in bw]
+    if style == "label":  # boxes first: they overlap a little, so neighboring lines read as one shape
+        for k, ln in enumerate(lines_):
+            if ln:
+                d.rounded_rectangle((x0[k], k * lh + pad * 0.5, x0[k] + bw[k], (k + 1) * lh + pad * 1.1), round(size * 0.2), fill="white")
+    for k, ln in enumerate(lines_):
+        d.text((x0[k] + pad, k * lh + pad * 0.8), ln, font=f, fill="#111111" if style == "label" else "white", stroke_width=stroke, stroke_fill="black")
+    return img
 
 
 def headline_png(text, cache_dir: Path):
@@ -210,7 +251,7 @@ def title_of(t):
     """titles[] entry -> {text, a, b (output s), x, y (px nudge), anim, behind}."""
     a = num(t.get("at"))
     return {"text": str(t["text"]).strip(), "a": a, "b": a + num(t.get("dur"), 3.0), "x": num(t.get("x")), "y": num(t.get("y")),
-            "plain": t.get("style") == "plain", "scale": num(t.get("scale"), 1.0), "rotation": num(t.get("rotation")), "anim": t.get("animation") if t.get("animation") in caption_track.ANIMATIONS else "none", "behind": bool(t.get("behind"))}
+            "plain": t.get("style") in TITLE_STYLES, "style": t.get("style"), "scale": num(t.get("scale"), 1.0), "rotation": num(t.get("rotation")), "anim": t.get("animation") if t.get("animation") in caption_track.ANIMATIONS else "none", "behind": bool(t.get("behind"))}
 
 
 TEXT_Y = 453  # letter animated titles: ink centered here, like the reference reel (cap height 174 px at 240 px)
@@ -281,14 +322,21 @@ def cover_center_crop(img: Image.Image):
     return img.crop((x, y, x + W, y + H))
 
 
-def make_cover(src: Path, src_t: float, title: str, out: Path):
+def clip_box(p, t):
+    """crop=w:h:x:y of the clip playing at source time t (joined clips share one canvas, remix.join), None for a single take."""
+    c = next((c for c in p.get("clips") or [] if c["s"] <= t < c["e"]), None)
+    full = (int(p["source"].get("width") or 0), int(p["source"].get("height") or 0))
+    return f"crop={c['w']}:{c['h']}:{c['x']}:{c['y']}" if c and (c["w"], c["h"]) != full else None
+
+
+def make_cover(src: Path, src_t: float, title: str, out: Path, box=None):
     """Frame from the source at src_t (same center crop as the render, no captions), lowercase title with soft shadow.
     Skipped when out was already made from the same (source, src_t, title)."""
     key, keyf = f"{src.name}|{src_t:.3f}|{title}", out.with_suffix(".key")
     if out.exists() and keyf.exists() and keyf.read_text() == key:
         return
     frame = out.with_suffix(".frame.png")
-    subprocess.run([FFMPEG, "-y", "-v", "error", "-ss", f"{src_t:.3f}", "-i", str(src), "-frames:v", "1", str(frame)], check=True)
+    subprocess.run([FFMPEG, "-y", "-v", "error", "-ss", f"{src_t:.3f}", "-i", str(src), "-frames:v", "1", *(["-vf", box] if box else []), str(frame)], check=True)
     img = cover_center_crop(Image.open(frame).convert("RGB"))
     frame.unlink(missing_ok=True)
     title = (title or "").lower().strip()
@@ -450,7 +498,9 @@ def _render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path,
     frame = split_frame(pdir / "cover.jpg", pdir / "split_frame.png") if any(sp[2] for sp in spans) else None
     frames, nf = [], 0  # one looped split-frame input per split segment, appended after the segment inputs
     sw, sh = int(p["source"].get("width") or W), int(p["source"].get("height") or H)
-    face = source_face(src, p["source"].get("duration") or segs[-1]["e"])
+    # ponytail: one face box per source, so joined clips go without (captions keep their set height, shots use clip focus)
+    face = source_face(src, p["source"].get("duration") or segs[-1]["e"]) if len(p.get("clips") or []) < 2 else None
+    src_size = (sw, sh)
 
     titles = [title_of(t) for t in p.get("titles") or [] if str(t.get("text") or "").strip()]
     behind = plan_behind(titles, spans, segs, src, data)  # seg k -> (matte, png, local from, local to)
@@ -463,6 +513,11 @@ def _render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path,
         if sp != 1:
             fc.append(f"[{k}:v]setpts=(PTS-STARTPTS)/{sp:.6f}[sv{k}]")
             iv = f"sv{k}"
+        sw, sh = src_size
+        box = clip_box(p, (g["s"] + g["e"]) / 2)
+        if box:  # the clip's own picture, without the canvas it shares with the others
+            fc.append(f"[{iv}]{box}[bx{k}]")
+            iv, (sw, sh) = f"bx{k}", map(int, box[5:].split(":")[:2])
         if spans[k][2]:
             cw, ch = BOT_CARD[2], BOT_CARD[3]
             fi, nf = n + nf, nf + 1
@@ -500,7 +555,7 @@ def _render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path,
                    f"[fg{k}][m{k}]alphamerge[fa{k}]", f"[bt{k}][fa{k}]overlay=0:0:enable='{en}',format=yuv420p[v{k}]"]
         if color_chain(g):
             fc.append(f"[v{k}]{color_chain(g)}[v{k}c]")
-        fc.append(f"[{k}:a]aresample={SR},aformat=channel_layouts=stereo{',' + cuts.atempo(sp) if sp != 1 else ''}{',volume=0' if p.get('mute_voice') else ''}[a{k}]")
+        fc.append(f"[{k}:a]aresample={SR},aformat=channel_layouts=stereo{',' + cuts.atempo(sp) if sp != 1 else ''}{',volume=0' if p.get('mute_voice') or g.get('mute') else ''}[a{k}]")
     args += frames
     fc.append("".join(f"[v{k}{'c' if color_chain(g) else ''}][a{k}]" for k, g in enumerate(segs)) + f"concat=n={n}:v=1:a=1[vc][ac]")
     v, idx = "vc", n + nf
@@ -512,17 +567,22 @@ def _render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path,
         return "+".join(f"between(t,{a:.3f},{b:.3f})" for a, b in ws)
 
     for k, b in enumerate(p.get("broll") or []):
-        f = data / "broll" / b["file"]
+        own = "src" in b  # a cutaway to the project's own footage, from source second b.src
+        f = src if own else data / "broll" / b["file"]
         if not f.exists():
             continue
         at, dur = float(b["at"]), float(b.get("dur", 2.0))
-        if Path(b["file"]).suffix.lower() in IMAGE_EXT:
+        if own:
+            args += ["-ss", f"{float(b['src']):.3f}", "-t", f"{dur:.3f}", "-i", str(f)]
+        elif Path(b["file"]).suffix.lower() in IMAGE_EXT:
             args += ["-loop", "1", "-framerate", str(FPS), "-t", f"{dur:.3f}", "-i", str(f)]
         else:
             args += ["-t", f"{dur:.3f}", "-i", str(f)]
         cards = windows(at, at + dur, True)
+        box = own and clip_box(p, float(b["src"]) + dur / 2)
+        pre = f"{box}," if box else ""
         if not cards:
-            fc.append(f"[{idx}:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps={FPS},format=yuva420p,setpts=PTS-STARTPTS+{at:.3f}/TB[b{k}]")
+            fc.append(f"[{idx}:v]{pre}scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps={FPS},format=yuva420p,setpts=PTS-STARTPTS+{at:.3f}/TB[b{k}]")
             fc.append(f"[{v}][b{k}]overlay=0:0:eof_action=pass:enable='between(t,{at:.3f},{at + dur:.3f})'[vb{k}]")
             v, idx = f"vb{k}", idx + 1
             continue
@@ -530,7 +590,7 @@ def _render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path,
         tw, th = TOP_CARD[2], TOP_CARD[3]
         args += ["-loop", "1", "-framerate", str(FPS), "-t", f"{dur:.3f}", "-i", str(mask_png(tw, th, data / "cache" / "masks"))]
         fulls = windows(at, at + dur, False)
-        fc.append(f"[{idx}:v]split=2[bf{k}][bc{k}]")
+        fc.append(f"[{idx}:v]{pre}split=2[bf{k}][bc{k}]")
         fc.append(f"[bc{k}]scale={tw}:{th}:force_original_aspect_ratio=increase,crop={tw}:{th},setsar=1,fps={FPS}[bcs{k}]")
         fc.append(f"[{idx + 1}:v]format=gray[bm{k}]")
         fc.append(f"[bcs{k}][bm{k}]alphamerge,setpts=PTS-STARTPTS+{at:.3f}/TB[bca{k}]")
@@ -553,10 +613,12 @@ def _render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path,
         fc.append(f"[{v}][{idx}:v]overlay=x=(W-w)/2:y='max(40,{HEAD_Y}-h/2)':enable='{en}'[vh{k}]")
         v, idx = f"vh{k}", idx + 1
     for k, t in enumerate(t for t in titles if not t.get("drawn")):
-        png = plain_png(t["text"], data / "cache" / "headlines", t["scale"], t["rotation"]) if t["plain"] else headline_png(t["text"], data / "cache" / "headlines")
+        png = plain_png(t["text"], data / "cache" / "headlines", t["scale"], t["rotation"], t["style"]) if t["plain"] else headline_png(t["text"], data / "cache" / "headlines")
         a, b = t["a"], t["b"]
         pos = f"x=(W-w)/2+{t['x']:g}:y='max(40,{HEAD_Y}-h/2)+{t['y']:g}'"
         if t["plain"]:
+            pos = f"x=(W-w)/2+{t['x']:g}:y={H * PLAIN['y']:.0f}-h/2+{t['y']:g}"
+        if t["plain"] and (t["style"] == "plain" or t["anim"] not in ("pop", "bounce", "fade")):
             args += ["-i", str(png)]
             fc.append(f"[{v}][{idx}:v]overlay=x=(W-w)/2+{t['x']:g}:y={H * PLAIN['y']:.0f}-h/2+{t['y']:g}:enable='between(t,{a:.3f},{b:.3f})'[vtt{k}]")
         elif t["anim"] in caption_track.LETTER_ANIMS:  # docs/text-animations.md: plain white word, no box, centered y 453
@@ -688,7 +750,7 @@ def voice_cut(vo, segs, p):
     for k, g in enumerate(segs):
         sp = cuts.speed(g)
         fc.append(f"[s{k}]atrim=start={g['s']:.3f}:end={g['e']:.3f},asetpts=PTS-STARTPTS,aresample={SR},aformat=channel_layouts=stereo"
-                  f"{',' + cuts.atempo(sp) if sp != 1 else ''}{',volume=0' if p.get('mute_voice') else ''}[c{k}]")
+                  f"{',' + cuts.atempo(sp) if sp != 1 else ''}{',volume=0' if p.get('mute_voice') or g.get('mute') else ''}[c{k}]")
     fc.append("".join(f"[c{k}]" for k in range(n)) + f"concat=n={n}:v=0:a=1[o]")
     fd, name = tempfile.mkstemp(prefix="voicecut_", suffix=".wav")
     os.close(fd)

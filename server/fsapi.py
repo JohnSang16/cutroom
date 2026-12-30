@@ -16,6 +16,7 @@ import render
 HOME = Path.home().resolve()
 VIDEO = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 AUDIO = {".wav", ".mp3", ".m4a", ".aac", ".ogg", ".flac"}
+IMAGE = {".jpg", ".jpeg", ".png", ".webp", ".heic"}
 LOCAL = ("Desktop", "Documents", "Downloads", "Movies", "Pictures")
 CLOUD = {"GoogleDrive": "Google Drive", "OneDrive": "OneDrive", "Dropbox": "Dropbox", "Box": "Box", "iCloudDrive": "iCloud Drive"}
 PROBE_BUDGET = 4.0  # seconds a listing may spend on uncached ffprobes; the rest come back null and fill in next time
@@ -102,7 +103,7 @@ def _save(store):
 
 def kind(p: Path):
     ext = p.suffix.lower()
-    return "video" if ext in VIDEO else "audio" if ext in AUDIO else None
+    return "video" if ext in VIDEO else "audio" if ext in AUDIO else "image" if ext in IMAGE else None
 
 
 def listing(path=None):
@@ -123,7 +124,7 @@ def listing(path=None):
         except (OSError, PermissionError):
             continue
     store = _load()
-    todo = [(c, st) for c, st in files if _key(c, st) not in store]
+    todo = [(c, st) for c, st in files if kind(c) != "image" and _key(c, st) not in store]
     if todo:  # probe in parallel, bounded so a big cloud folder never hangs the page
         ex = ThreadPoolExecutor(8)
         futs = [ex.submit(duration, c, st, store) for c, st in todo]
@@ -139,13 +140,18 @@ def listing(path=None):
 def thumb(path, width=480):
     """One jpg frame (at 10% in, at most 1s), cached under data/cache/fs/thumbs. Records the duration too."""
     p = inside_home(path)
-    if kind(p) != "video" or not p.is_file():
+    if kind(p) not in ("video", "image") or not p.is_file():
         raise FileNotFoundError(str(p))
     st = p.stat()
     out = render_cache() / "thumbs" / (hashlib.md5(_key(p, st).encode()).hexdigest()[:20] + f"_{width}.jpg")
     if out.exists():
         return out
     out.parent.mkdir(exist_ok=True)
+    if kind(p) == "image":  # sips reads heic and applies the phone's rotation
+        subprocess.run(["sips", "-s", "format", "jpeg", "-Z", str(width), str(p), "--out", str(out)], capture_output=True, timeout=30)
+        if not out.exists():
+            raise FileNotFoundError("no frame")
+        return out
     dur = duration(p, st)
     tmp = out.with_name(f".{out.stem}.{time.time_ns()}.jpg")
     subprocess.run([render.FFMPEG, "-v", "error", "-y", "-ss", f"{min(1.0, (dur or 0) * 0.1):.2f}", "-i", str(p), "-frames:v", "1",
