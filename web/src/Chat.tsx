@@ -26,7 +26,7 @@ const AUTO: [AutoStep, string][] = [['cut', 'Cut retakes and fillers'], ['captio
 
 /** one auto edit capability per button, each one undo step and a re-render (POST /auto) */
 function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
-  const [open, setOpen] = useState(localStorage.getItem('cutroom.autoedit') !== '0')
+  const [open, setOpen] = useState(p.remix ? false : localStorage.getItem('cutroom.autoedit') !== '0')  // a remix is prompted, so the chat gets the room
   const busy = p.status === 'processing'  // a render in flight gets replaced by the new edit
   const go = (steps: AutoStep[]) => run(() => api.auto(p.id, steps))
   return (

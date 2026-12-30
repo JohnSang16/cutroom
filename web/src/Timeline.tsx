@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, Copy, Eye, EyeOff, Lock, LockOpen, Magnet, MousePointer2, Pencil, Scissors, Trash2, ZoomIn, ZoomOut } from 'lucide-react'
-import { api, brollUrl, coverUrl, type Note, type NoteTrack, type Project } from './api'
+import { api, brollUrl, coverUrl, thumbUrl, type Note, type NoteTrack, type Project } from './api'
 import { cap, fmtShort, fmtTC, outSegments as outSegmentsOf, seqName, splitAt, type Cue, type OutWord } from './edl'
 import type { InOut, PanelProps, Selection } from './Editor'
 import CoverPanel from './tools/CoverPanel'
@@ -384,11 +384,13 @@ export default function Timeline(props: Props) {
                 <div className={`lane h-v1 ${locked.v1 ? 'locked' : ''}`} data-track="video">
                   {vsegs.map((g, i) => {
                     const w = Math.max(3, (g.oe - g.os) * pps - 2)
+                    const own = (p.clips?.length ?? 0) > 1 ? p.clips!.find((c) => g.s >= c.s && g.s < c.e) : undefined
+                    const label = own ? own.name.replace(/\.\w+$/, '') : `Clip ${i + 1}`
                     return (
                       <button key={i} className={`c vclip ${many.has(i) ? 'sel' : ''} ${trim?.i === i ? 'trimming' : ''}`} style={{ left: x(g.os) + 1, width: w }}
-                        onClick={tool === 'blade' ? blade(i) : pick('v1', { kind: 'segment', i })} title={`Clip ${i + 1}, ${Math.round(g.zoom * 100)}%`}>
-                        <div className="lb">{w > 30 && <>Clip {i + 1}</>}{w > 80 && <span className="zb">{Math.round(g.zoom * 100)}%</span>}</div>
-                        <div className="strip" style={{ backgroundImage: strip }} />
+                        onClick={tool === 'blade' ? blade(i) : pick('v1', { kind: 'segment', i })} title={`${label}, ${Math.round(g.zoom * 100)}%`}>
+                        <div className="lb">{w > 30 && label}{w > 80 && <span className="zb">{Math.round(g.zoom * 100)}%</span>}</div>
+                        <div className="strip" style={{ backgroundImage: own ? `url("${thumbUrl(own.path)}")` : strip }} />
                         {tool === 'select' && <i className="trim l" title="Drag to trim the start" onPointerDown={trimDown(i, 'l')} onPointerMove={trimMove} onPointerUp={trimUp} onClick={(e) => e.stopPropagation()} />}
                         {tool === 'select' && <i className="trim r" title="Drag to trim the end" onPointerDown={trimDown(i, 'r')} onPointerMove={trimMove} onPointerUp={trimUp} onClick={(e) => e.stopPropagation()} />}
                       </button>

@@ -113,7 +113,7 @@ export interface Recipe {
   captions?: { max_words?: number; style?: string; case?: string; position?: number; animation?: CaptionAnim } | null
 }
 /** one file inside a joined source (server/remix.py), s and e in SOURCE seconds */
-export interface Clip { n: number; name: string; kind: 'video' | 'image'; s: number; e: number; w: number; h: number; log?: { what: string } }
+export interface Clip { n: number; name: string; path: string; kind: 'video' | 'image'; s: number; e: number; w: number; h: number; log?: { what: string } }
 export type Accounts = Record<string, { since: string | null; state: string | null }>
 export interface Study { handle?: string | null; thumb?: string | null; format?: string | null; id: string; url: string; created: string; status: 'running' | 'ready' | 'partial' | 'error'; step?: string | null; title?: string; creator?: string; duration?: number | null; hook?: string | null; topic?: string | null; error?: string | null; recipe?: Recipe | null }
 export type AutoStep = 'cut' | 'broll' | 'captions' | 'music' | 'punch' | 'headlines' | 'sfx' | 'edit_type' | 'voice' | 'all'

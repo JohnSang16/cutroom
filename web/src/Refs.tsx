@@ -49,10 +49,10 @@ export default function RefPicker({ picked, onChange }: { picked: string[]; onCh
       </form>
       <div className="refs" role="group" aria-label="References">
         {!list && [0, 1].map((i) => <div key={i} className="ref skeleton" />)}
-        {list?.map((s) => {
+        {list?.filter((s) => s.status !== 'error' || picked.includes(s.id)).map((s) => {
           const on = picked.includes(s.id), bad = s.status === 'error'
           return (
-            <button key={s.id} type="button" className={`ref ${on ? 'is-on' : ''}`} aria-pressed={on} disabled={bad && !on} onClick={() => toggle(s.id)} title={bad ? s.error ?? '' : s.topic || s.url}>
+            <button key={s.id} type="button" className={`ref ${on ? 'is-on' : ''}`} aria-pressed={on} onClick={() => toggle(s.id)} title={bad ? s.error ?? '' : s.topic || s.url}>
               <span className="ref-th">{s.thumb && <img src={s.thumb} alt="" loading="lazy" />}</span>
               <span className="ref-b">
                 <b>{s.handle ? `@${s.handle}` : 'New reference'}</b>
