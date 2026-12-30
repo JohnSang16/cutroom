@@ -33,6 +33,7 @@ cutroom does that whole pass. Drop in one unedited take and get a finished verti
 - **A real timeline.** Transcript, captions, B-roll and music tabs, a multi track timeline, sequences, and undo and redo.
 - **Plan before you film.** Give it a topic and get hooks, an outline, rehooks at 25s and 50s, and a CTA.
 - **Study a reel.** Point it at a creator's post and it measures the edit (cuts, punch ins, sound hits, music tempo, caption look) into a recipe you can apply to your own project.
+- **Remix clips like a reference.** Pick a set of clips and photos, paste an Instagram or TikTok link (video or photo post), write a prompt. It watches your footage, works out what the reference is going for and cuts one reel in that style. Then keep prompting: "@handle but faster", or paste another link.
 - **Long video to shorts.** Picks standalone clips from a long recording and snaps them to word boundaries.
 - **Export for anywhere.** Reels, TikTok, Shorts, 4:5 feed, square, landscape, 4K vertical, a small share file, ProRes master and audio only. Plus SRT, VTT and a cover JPG.
 
