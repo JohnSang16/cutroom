@@ -301,7 +301,10 @@ def auto_edit(pid: str, body: dict):
     if not p.get("transcribed") and not p.get("words"):  # raw drop: transcribe and run the full auto edit
         if p.get("original_file"):
             raise HTTPException(409, "daily-lc already applied, drop the take again for auto edits")
-        pl.update(pid, lambda p: p.setdefault("import_settings", {}).update(mode="auto"))
+        def on(p):
+            p.setdefault("import_settings", {}).update(mode="auto")
+            p["captions"]["enabled"] = bool({"captions", "all"} & set(steps))  # the raw drop turned them off
+        pl.update(pid, on)
         pl.submit(pid, "full")
         return get(pid)
     try:

@@ -75,7 +75,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
   const firstRun = p.status === 'processing' && !p.render?.url  // render is there from the start, its url only after the first edit
 
   // live player: the edit plays from the original recording, nothing is rendered until export
-  const lp = !MOCK && !preview && !!p.source
+  const lp = !MOCK && !preview && !!p.source && (!isRemix(p) || !!p.clips)  // a new remix has no source until its clips are joined
   const lm = useRef<LiveMedia | null>(null)
   const [libs, setLibs] = useState<{ music: Record<string, string>; sfx: Record<string, string> }>({ music: {}, sfx: {} })
   useEffect(() => {

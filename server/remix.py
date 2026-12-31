@@ -228,6 +228,15 @@ def probe_clip(path, d):
                 "hdr": v.get("color_transfer") in ("arib-std-b67", "smpte2084"), "rot": rot % 360, "audio": any(x["codec_type"] == "audio" for x in st)}
 
 
+def kept_clip(c, d):
+    """A clip already in the reel whose original was moved or deleted: read back from its converted copy in parts/."""
+    f = d / str(c.get("part") or "")
+    if not c.get("part") or not f.is_file():
+        raise RuntimeError(f"{c['name']} moved or was deleted. Put it back, then try again.")
+    return {"name": c["name"], "path": c["path"], "file": str(f), "kind": "video", "as": c["kind"], "w": c["w"], "h": c["h"], "dur": c["e"] - c["s"] + 0.005,
+            "fps": pl.probe(f)["fps"], "hdr": False, "rot": 0, "audio": True, "crop": f"crop={c['w']}:{c['h']}:{c['x']}:{c['y']},"}
+
+
 def part(c, canvas, fps, d):
     """One clip normalized: same canvas, frame rate and audio layout as every other, an exact number of frames. Cached."""
     w, h = fit_box(c["w"], c["h"])
@@ -236,7 +245,7 @@ def part(c, canvas, fps, d):
     n = max(1, math.floor(c["dur"] * fps))
     if out.exists():
         return out, n / fps
-    vf = f"scale={w}:{h}:flags=lanczos,pad={canvas[0]}:{canvas[1]}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps={fps},tpad=stop_mode=clone:stop_duration=2,format=yuv420p"
+    vf = c.get("crop", "") + f"scale={w}:{h}:flags=lanczos,pad={canvas[0]}:{canvas[1]}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps={fps},tpad=stop_mode=clone:stop_duration=2,format=yuv420p"
     inp = ["-i", c["file"]]
     if c["kind"] == "image":
         inp = ["-loop", "1", "-framerate", str(fps), "-i", c["file"]]
@@ -257,16 +266,18 @@ def part(c, canvas, fps, d):
     return out, n / fps
 
 
-def join(paths, d, out):
+def join(paths, d, out, have=(), fps=None):
     """Clips -> one source file and its map: [{"n", "name", "path", "kind", "s", "e", "w", "h", "x", "y"}] (x, y: where the
     clip's picture sits on the shared canvas; the render crops back to it)."""
     parts = d / "parts"
     parts.mkdir(exist_ok=True)
     with ThreadPoolExecutor(3) as ex:
-        cs = list(ex.map(lambda x: probe_clip(x, parts), paths))
+        old = {c["path"]: c for c in have}
+        cs = list(ex.map(lambda x: kept_clip(old[x], parts) if x in old and not Path(x).is_file() else probe_clip(x, parts), paths))
         boxes = [fit_box(c["w"], c["h"]) for c in cs]
         canvas = (max(b[0] for b in boxes), max(b[1] for b in boxes))
-        fps = 60 if max(c["fps"] for c in cs) >= 50 else 30  # 60 keeps phone slow motion smooth
+        # 60 keeps phone slow motion smooth. a reel keeps the rate it started with: a new one would shift every clip's times
+        fps = fps or (60 if max(c["fps"] for c in cs) >= 50 else 30)
         made = list(ex.map(lambda c: part(c, canvas, fps, parts), cs))
     lst = parts / "list.txt"
     lst.write_text("".join(f"file '{f.name}'\n" for f, _ in made))
@@ -276,8 +287,8 @@ def join(paths, d, out):
     if r.returncode:
         raise RuntimeError("couldn't join the clips: " + r.stderr.strip()[-300:])
     clips, t = [], 0.0
-    for k, (c, (w, h), (_, dur)) in enumerate(zip(cs, boxes, made), 1):
-        clips.append({"n": k, "name": c["name"], "path": c["path"], "kind": c["kind"], "s": round(t, 3), "e": round(t + dur, 3), "w": w, "h": h,
+    for k, (c, (w, h), (f, dur)) in enumerate(zip(cs, boxes, made), 1):
+        clips.append({"n": k, "name": c["name"], "path": c["path"], "kind": c.get("as", c["kind"]), "part": f.name, "s": round(t, 3), "e": round(t + dur, 3), "w": w, "h": h,
                       "x": (canvas[0] - w) // 2 // 2 * 2, "y": (canvas[1] - h) // 2 // 2 * 2})
         t += dur
     got = pl.probe(tmp)["duration"]
@@ -638,11 +649,11 @@ def run(pid):
     raw = d / p["source"]["file"]
     if new:
         old = [c["path"] for c in have] or ([str(raw.resolve())] if raw.exists() else [])
-        gone = [Path(x).name for x in [*old, *new] if not Path(x).is_file()]
+        gone = [Path(x).name for x in ([] if have else old) + new if not Path(x).is_file()]
         if gone:
             raise RuntimeError(f"these clips moved or were deleted: {', '.join(gone)}")
         out = d / f"joined{len(old) + len(new)}.mp4"
-        clips = join([*old, *new], d, out)
+        clips = join([*old, *new], d, out, have, round(p["source"]["fps"]) if have else None)
         for c, o in zip(clips, have):
             c["log"] = o.get("log")
         meta = pl.probe(out)
