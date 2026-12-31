@@ -35,7 +35,7 @@ def word_cues(words, segs, max_words=3, hold=0.3, drop_fillers=False):
     the caption text only (the audio keeps them)."""
     import cuts
     res = []
-    for line in cuts.lines(words):
+    for line in cuts.out_lines(words, segs):
         for k in range(0, len(line), max_words):
             grp = []
             for w in line[k:k + max_words]:

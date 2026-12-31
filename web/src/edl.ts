@@ -2,7 +2,7 @@ import type { BrollClip, Effect, Keyword, Project, SeqSettings, Segment, Word } 
 
 export interface OutSeg extends Segment { os: number; oe: number }
 export interface OutWord extends Word { os: number; oe: number }
-export interface Cue { s: number; e: number; text: string }
+export interface Cue { s: number; e: number; text: string; at?: number[] }  // at: when each word is said
 
 /** segment playback speed, 0.25..4 like the server's cuts.speed */
 export const speedOf = (g: Segment) => Math.min(4, Math.max(0.25, g.speed || 1))
@@ -40,14 +40,23 @@ export function outWords(words: Word[], segs: OutSeg[]): OutWord[] {
   return out.sort((a, b) => a.os - b.os)  // a remix plays shots in another order than they were filmed
 }
 
-export function buildCues(ow: OutWord[], maxWords: number): Cue[] {
+const PAUSE = 0.35, FILLERS = new Set(['um', 'uh', 'umm', 'uhh', 'er', 'erm', 'ah', 'hmm', 'mm'])  // cuts.py, caption_track.py
+
+/** the export's captions (caption_track.word_cues): a line ends at a pause, a sentence end, a cut or a jump to another shot */
+export function buildCues(ow: OutWord[], maxWords: number, dropFillers = false): Cue[] {
+  const lines: OutWord[][] = []
+  ow.forEach((w, k) => {
+    const b = ow[k - 1]
+    if (!b || w.i !== b.i + 1 || w.s - b.e > PAUSE || w.os - b.oe > PAUSE || w.os - b.oe < -0.05 || /[.?!]\s*$/.test(b.w)) lines.push([])
+    lines[lines.length - 1].push(w)
+  })
   const cues: Cue[] = []
-  for (let i = 0; i < ow.length; i += maxWords) {
-    const chunk = ow.slice(i, i + maxWords)
-    const next = ow[i + maxWords]
-    const end = chunk[chunk.length - 1].oe
-    cues.push({ s: chunk[0].os, e: next && next.os - end < 0.4 ? next.os : end, text: chunk.map((w) => w.w).join(' ') })
+  for (const line of lines) for (let i = 0; i < line.length; i += maxWords) {
+    const g = line.slice(i, i + maxWords).map((w) => ({ ...w, w: w.w.replace(/[^\p{L}\p{N}_'%$&-]/gu, '') }))
+      .filter((w) => w.w && !(dropFillers && FILLERS.has(w.w.toLowerCase())))
+    if (g.length) cues.push({ s: g[0].os, e: g[g.length - 1].oe, text: g.map((w) => w.w).join(' '), at: g.map((w) => w.os) })
   }
+  cues.forEach((c, k) => { const n = cues[k + 1]; if (n && n.s - c.e < 0.3) c.e = n.s })
   return cues
 }
 
@@ -99,6 +108,8 @@ export function fmtShort(t: number) {
 }
 
 export const seqName = (p: Project) => p.sequences?.find((s) => s.id === p.active_sequence)?.name ?? 'Sequence 01'
+/** made from clips and a prompt (server/remix.py), also while its first build is still joining them */
+export const isRemix = (p: Project) => !!(p.clips || p.remix_job)
 export const isBusy = (p: Project | null) => p?.status === 'processing' || p?.status === 'rendering'
 
 export const REASONS: Record<string, string> = {

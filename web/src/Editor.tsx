@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { AlertCircle, ArrowLeftRight, BookOpen, Bookmark, Check, FolderOpen, ChevronDown, Film, Image, Maximize2, MessageSquare, Music, PanelsTopLeft, Redo2, RotateCcw, Share, Smartphone, Sparkles, Type, Undo2, Wand2, Volume2, VolumeX, X } from 'lucide-react'
 import { api, EDIT_TYPES, MOCK, toast, type EditType, type Project } from './api'
-import { bestTakes, buildCues, extractRange, isBusy, keywordWords, outSegments, outWords, seqSettings, splitAt, type OutSeg } from './edl'
+import { bestTakes, buildCues, extractRange, isBusy, isRemix, keywordWords, outSegments, outWords, seqSettings, splitAt, type OutSeg } from './edl'
 import { StyleList } from './tools/StylePicker'
 import Player, { type Media } from './Player'
 import Timeline from './Timeline'
@@ -44,7 +44,6 @@ type AudioTab = 'voice' | 'music' | 'sfx'
 const TEXT_TABS = [['text', 'Text'], ['captions', 'Captions'], ['transcript', 'Transcript'], ['qc', 'QC'], ['saved', 'Saved styles']] as const
 type TextTab = (typeof TEXT_TABS)[number][0]
 const ic = { size: 16, strokeWidth: 1.5 }
-const FILLERS = new Set(['um', 'uh', 'umm', 'uhh', 'er', 'erm', 'ah', 'hmm', 'mm'])  // same list as server/caption_track.py
 
 export default function Editor({ id, page }: { id: string; page: Page }) {
   const q = new URLSearchParams(location.search)
@@ -127,7 +126,7 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
   const segs = useMemo(() => outSegments(p?.segments ?? []), [p?.segments])
   const ow = useMemo(() => outWords(p?.words ?? [], segs), [p?.words, segs])
   const dropF = !!p?.captions.drop_fillers
-  const cues = useMemo(() => buildCues(dropF ? ow.filter((w) => !FILLERS.has(w.w.toLowerCase().replace(/[^a-z]/g, ''))) : ow, p?.captions.max_words ?? 3),
+  const cues = useMemo(() => buildCues(ow, p?.captions.max_words ?? 3, dropF),
     [ow, p?.captions.max_words, dropF])
   const best = useMemo(() => bestTakes(p?.words ?? []), [p?.words])
   const kw = useMemo(() => keywordWords(p?.keywords, ow), [p?.keywords, ow])
@@ -499,7 +498,7 @@ function gridStyle(lay: Layout): CSSProperties {
 
 function statusLine(p: Project) {
   const done = p.steps.filter((s) => s.state === 'done').length
-  if (p.status === 'processing') return `${p.clips ? 'Building your reel' : 'Editing your take'}, step ${Math.min(done + 1, p.steps.length)} of ${p.steps.length}`
+  if (p.status === 'processing') return `${isRemix(p) ? 'Building your reel' : 'Editing your take'}, step ${Math.min(done + 1, p.steps.length)} of ${p.steps.length}`
   if (p.status === 'rendering') return `Rendering v${(p.render?.version ?? 0) + 1}`
   if (p.status === 'error') return 'This edit stopped'
   if (p.render?.version) return `Edited, v${p.render.version} rendered${p.render.seconds ? ` in ${p.render.seconds.toFixed(1)}s` : ''}`

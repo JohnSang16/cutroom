@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { AlertCircle, ArrowLeftToLine, ArrowRightToLine, Camera, Check, ChevronDown, Frame, Menu, Pause, Play, RotateCw, StepBack, StepForward } from 'lucide-react'
 import { api, MOCK, toast, type BrollClip, type Project, type Segment } from './api'
-import { cap, directSrc, segStyle, FX_CSS, fmtTC, outToSrc, seqName, seqSettings, type Cue, type OutSeg, cutawayStyle, pictureBox } from './edl'
+import { cap, directSrc, segStyle, FX_CSS, fmtTC, outToSrc, seqName, seqSettings, type Cue, type OutSeg, cutawayStyle, isRemix, pictureBox } from './edl'
 import { clearLive, liveStyle, useLive, type Live } from './live'
 import { RenderBar, type InOut, type PatchFn, type RunFn } from './Editor'
 import { MOCK_FRAME } from './mock'
@@ -72,7 +72,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
   useEffect(() => { if (fit <= 1) setPan({ x: 0, y: 0 }) }, [fit])
   const [preview, setPreview] = useState<string | null>(null)  // a hook variant's file instead of the edit
   const busy = p.status === 'processing' || p.status === 'rendering'
-  const firstRun = !p.render
+  const firstRun = p.status === 'processing' && !p.render?.url  // render is there from the start, its url only after the first edit
 
   // live player: the edit plays from the original recording, nothing is rendered until export
   const lp = !MOCK && !preview && !!p.source
@@ -278,7 +278,7 @@ function SafeZones() {
 }
 
 function Progress({ p, firstRun, run }: { p: Project; firstRun: boolean; run: RunFn }) {
-  const steps = firstRun ? p.steps : p.steps.filter((s) => s.key === 'render')
+  const steps = firstRun ? p.steps : p.steps.filter((s) => (p.status === 'processing' ? s.state === 'active' : s.key === 'render'))
   const done = p.steps.filter((s) => s.state === 'done').length
   const [off, setOff] = useState({ x: 0, y: 0 })  // drag the re-render card out of the way
   const drag = (e: React.PointerEvent) => {
@@ -292,7 +292,7 @@ function Progress({ p, firstRun, run }: { p: Project; firstRun: boolean; run: Ru
     <div className={`frame-overlay ${firstRun ? '' : 'top'}`} role="status" aria-live="polite">
       <div className="overlay-card" onPointerDown={drag} style={firstRun ? undefined : { translate: `${off.x}px ${off.y}px`, cursor: 'grab' }}>
         <div className="overlay-head">
-          <span>{p.clips && p.status === 'processing' ? 'Building your reel' : firstRun ? 'Editing your take' : `Rendering v${(p.render?.version ?? 0) + 1}`}</span>
+          <span>{isRemix(p) && p.status === 'processing' ? 'Building your reel' : firstRun ? 'Editing your take' : `Rendering v${(p.render?.version ?? 0) + 1}`}</span>
           {firstRun && <span className="meta">{done}/{p.steps.length}</span>}
         </div>
         {firstRun || p.status !== 'rendering' ? <StepList steps={steps} failed={false} /> : <RenderBar p={p} run={run} />}
@@ -321,11 +321,11 @@ export function StepList({ steps, failed }: { steps: Project['steps']; failed: b
 // render.CAPTION_STYLES: font px at 1920 tall and stroke, so the box matches the baked caption
 const CAP_PX: Record<string, [number, number]> = { bold: [92, 8], punchy: [96, 0], gus: [96, 0], pixel: [64, 0], regular: [52, 0], clean: [60, 0], premiere: [64, 0] }
 
-/** the caption words with the active word highlighted. ponytail: the active word is timed evenly across the cue. */
-function CapWords({ p, cue, time }: { p: Project; cue: { s: number; e: number; text: string }; time: number }) {
+/** the caption words with the active word highlighted. */
+function CapWords({ p, cue, time }: { p: Project; cue: Cue; time: number }) {
   const c = p.captions
-  const words = (c.style === 'bold' || c.style === 'clean' ? cue.text.toUpperCase() : cue.text).split(/\s+/)
-  const on = c.active_word ? Math.min(words.length - 1, Math.floor(((time - cue.s) / Math.max(0.01, cue.e - cue.s)) * words.length)) : -1
+  const words = (c.style === 'bold' || c.style === 'clean' ? cue.text.toUpperCase() : cue.text.toLowerCase()).split(/\s+/)
+  const on = c.active_word ? Math.max(0, (cue.at ?? []).filter((t) => t <= time).length - 1) : -1
   return <>{words.map((w, i) => <span key={i} style={i === on ? { color: c.highlight ?? '#ffd400' } : undefined}>{w}{i < words.length - 1 ? ' ' : ''}</span>)}</>
 }
 

@@ -140,6 +140,20 @@ def lines(words):
     return out + [cur] if cur else out
 
 
+def out_lines(words, segs):
+    """lines(), also split where the edit plays the next word somewhere else (a sentence shared by two far apart shots)."""
+    out = []
+    for line in lines(words):
+        end = None
+        for w in line:
+            a = to_out(w["s"], segs)
+            if end is None or a is None or not -0.05 <= a - end <= PAUSE:
+                out.append([])
+            out[-1].append(w)
+            end = to_out(w["e"], segs) if a is not None else None
+    return out
+
+
 def build_segments(words, dur=None):
     """Source ranges from kept words: padded, clamped so padding never leaks into a cut word,
     merged across short gaps, never across a cut word. Long pauses fall out as segment gaps.
@@ -258,7 +272,7 @@ def out_duration(segs):
 def cues(words, segs, max_words=3):
     """Caption cues [(text, out_start, out_end)] from kept words, max_words per cue, broken at pauses."""
     res = []
-    for line in lines(words):
+    for line in out_lines(words, segs):
         for k in range(0, len(line), max_words):
             chunk = line[k:k + max_words]
             a, b = to_out(chunk[0]["s"], segs), to_out(chunk[-1]["e"], segs)
@@ -300,6 +314,11 @@ if __name__ == "__main__":
     assert not same("the", "then") and not same("cat", "car") and same("hook", "hooks")
     ws = mark_cuts(mk("we shipped it. so ship them now soon", gaps={3: 0.8}))
     assert all(w["kept"] for w in ws), "words that only look alike are not a retake"
+
+    # one sentence shared by two shots with another between them: no caption hangs across the gap
+    ws = mark_cuts(mk("we shipped it now"))
+    a, b = ws[1]["e"] + 0.02, ws[3]["e"] + 0.02
+    assert [c[0] for c in cues(ws, [{"s": 0, "e": a}, {"s": 50, "e": 55}, {"s": a, "e": b}], 3)] == ["WE SHIPPED", "IT NOW"], cues(ws, [{"s": 0, "e": a}, {"s": 50, "e": 55}, {"s": a, "e": b}], 3)
 
     # no retake when the repeat runs on without a pause (could be intentional)
     ws = mark_cuts(mk("i want to go and i want to stay"))

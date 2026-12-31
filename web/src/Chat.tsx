@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, AtSign, Sparkles, Wand2, X } from 'lucide-react'
 import { api, type AutoStep, type Project, type Study, type StyleSheet } from './api'
 import type { RunFn } from './Editor'
-import { cap, fmtShort, seqName } from './edl'
+import { cap, fmtShort, isRemix, seqName } from './edl'
 import { MAX_REFS, stepName, useStudies } from './Refs'
 
 // assistant panel layout (empty state, suggestion chips, composer with context pills) adapted from openreel-video (MIT, Augani)
@@ -215,7 +215,7 @@ export default function Chat({ p, send, sendNotes, seek, setRefs }: {
         </button>
       )}
       <div className="suggest assist-chips">
-        {(p.clips ? REMIX_CHIPS : CHIPS).map(([label, msg]) => <button key={label} className="chip" disabled={waiting || working} title={msg} onClick={() => submit(msg)}>{label}</button>)}
+        {(isRemix(p) ? REMIX_CHIPS : CHIPS).map(([label, msg]) => <button key={label} className="chip" disabled={waiting || working} title={msg} onClick={() => submit(msg)}>{label}</button>)}
       </div>
       <form className="assist-box" onSubmit={(e) => { e.preventDefault(); submit() }}>
         {hits.length > 0 && (
@@ -240,7 +240,7 @@ export default function Chat({ p, send, sendNotes, seek, setRefs }: {
         <div className="assist-row">
           <span className="ctx acc">@{seqName(p)}</span>
           {refs.map((s) => (
-            <span key={s.id} className="ctx ref-pill" title={s.topic ?? s.url}>@{s.handle}
+            <span key={s.id} className="ctx ref-pill" title={s.topic ?? s.url}>{s.handle ? `@${s.handle}` : 'New reference'}
               <button type="button" aria-label={`Stop using @${s.handle}`} disabled={working} onClick={() => setRefs((p.refs ?? []).filter((x) => x !== s.id))}><X size={10} strokeWidth={2} /></button></span>
           ))}
           {refs.length < MAX_REFS && <button type="button" className="ctx ctx-add" onClick={openRefs} aria-label="Add a reference" title="Add a reference"><AtSign size={11} strokeWidth={1.75} />{!refs.length && 'Reference'}</button>}
