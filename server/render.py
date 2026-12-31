@@ -1,5 +1,6 @@
 """ffmpeg render + Pillow captions/cover. No libass/drawtext in this ffmpeg build, so all text is PNG overlays."""
 import hashlib
+import math
 import os
 import re
 import shutil
@@ -37,13 +38,15 @@ FONTS = Path(__file__).resolve().parent / "fonts"
 # caption looks, picked by captions.style. file None = Helvetica Neue Bold. styles/*.md say which one each sheet uses.
 CAPTION_STYLES = {
     "bold": {"file": None, "var": None, "size": 92, "stroke": 8, "shadow": False, "lower": False},
-    "gus": {"file": "Montserrat.ttf", "var": b"ExtraBold", "size": 96, "stroke": 0, "shadow": True, "lower": True},
+    "punchy": {"file": "Montserrat.ttf", "var": b"ExtraBold", "size": 96, "stroke": 0, "shadow": True, "lower": True},
     "pixel": {"file": "PixelifySans.ttf", "var": b"Medium", "size": 64, "stroke": 0, "shadow": False, "lower": True},
     "regular": {"file": None, "var": None, "size": 52, "stroke": 0, "shadow": True, "lower": True},
+    "premiere": {"file": "/System/Library/Fonts/LucidaGrande.ttc", "var": None, "size": 64, "stroke": 0, "shadow": False, "lower": True},  # same face as the daily-lc caption (PLAIN)
     "clean": {"file": None, "var": None, "size": 60, "stroke": 0, "shadow": True, "lower": False},
 }
 
-# split layout (styles/hourglass.md): media card on top, speaker card at the bottom, headline in a red box
+CAPTION_STYLES["gus"] = CAPTION_STYLES["punchy"]  # old name, saved projects still say gus
+# split layout (styles/teacher.md): media card on top, speaker card at the bottom, headline in a red box
 BG, DOT, RED, BORDER = (10, 10, 10), (30, 30, 30), (216, 31, 38), (255, 255, 255, 56)
 TOP_CARD = (40, 250, 1000, 790)    # x, y, w, h
 BOT_CARD = (40, 1160, 1000, 720)
@@ -73,7 +76,7 @@ def caption_style(cap, y, cx=None):
     hl = str(cap.get("highlight") or HIGHLIGHT)
     file = FONTS / st["file"] if st["file"] and (FONTS / st["file"]).exists() else None
     return {"font": file or FONT, "index": 0 if file or cap.get("style") == "regular" else 1, "var": st["var"] if file else None,
-            "size": st["size"], "stroke": st["stroke"], "stroke_color": "#000000", "shadow": st["shadow"], "color": "#ffffff",
+            "size": round(st["size"] * min(max(float(cap.get("scale") or 1), 0.5), 2.0)), "stroke": st["stroke"], "stroke_color": "#000000", "shadow": st["shadow"], "color": "#ffffff",
             "hl": (hl if re.fullmatch(r"#[0-9a-fA-F]{6}", hl) else HIGHLIGHT) if cap.get("active_word") else None,
             "upper": not st["lower"], "y": y, "cx": SAFE_CX if cx is None else cx, "max_w": SAFE_W / W,
             "anim": cap.get("animation") if cap.get("animation") in caption_track.ANIMATIONS else "pop"}
@@ -588,7 +591,7 @@ def _render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path,
         elif Path(b["file"]).suffix.lower() in IMAGE_EXT:
             args += ["-loop", "1", "-framerate", str(FPS), "-t", f"{dur:.3f}", "-i", str(f)]
         else:
-            args += ["-t", f"{dur:.3f}", "-i", str(f)]
+            args += ["-ss", f"{float(b.get('in') or 0):.3f}", "-t", f"{dur:.3f}", "-i", str(f)]
         cards = windows(at, at + dur, True)
         box = own and not cards and cutaway_box(p, b) or own and clip_box(p, float(b["src"]) + dur / 2)
         pre = f"{box}," if box else ""
@@ -668,7 +671,13 @@ def _render(p: dict, pdir: Path, data: Path, music_file: Path | None, out: Path,
         args += ["-i", str(mov)]
         starts = [cue[0][1] for cue in cues]
         dx, dy = num(cap.get("x")), num(cap.get("y"))  # captions.x/y: px nudge on top of the automatic placement
-        fc.append(f"[{v}][{idx}:v]overlay=x='{dx:g}+{offset_expr([(a, x) for a, (x, _) in zip(starts, pos)])}'"
+        rot, src = num(cap.get("rotation")), f"{idx}:v"
+        if abs(rot) > 0.05:  # captions.rotation (degrees): turn the band about its center, grown to a square so no ink is cut
+            bh = max(2, 2 * (round(y_c) - y_top))
+            side = math.ceil(math.hypot(W, bh))
+            fc.append(f"[{idx}:v]rotate=a={rot:g}*PI/180:c=none:ow={side}:oh={side}[caprot]")
+            src, dx, y_top = "caprot", dx - (side - W) / 2, y_top - (side - bh) / 2
+        fc.append(f"[{v}][{src}]overlay=x='{dx:g}+{offset_expr([(a, x) for a, (x, _) in zip(starts, pos)])}'"
                   f":y='{y_top + dy:g}+{offset_expr([(a, y) for a, (_, y) in zip(starts, pos)])}'"
                   f":eval=frame:eof_action=pass[vcap]")
         v, idx = "vcap", idx + 1

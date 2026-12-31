@@ -8,9 +8,9 @@ import thumb3 from './assets/thumb3.jpg'
 export const MOCK_FRAME = frame
 const PHOTOS = [frame, thumb2, thumb3]
 const STYLE_SHEETS: StyleSheet[] = [
-  { name: 'gus', knobs: { max_words: 1, style: 'gus', position: 0.52 } },
+  { name: 'fast-vlog', knobs: { max_words: 1, style: 'punchy', position: 0.52 } },
   { name: 'pov', knobs: { max_words: 4, style: 'regular', position: 0.65 } },
-  { name: 'sarah', knobs: { max_words: 2, style: 'pixel', position: 0.28 } },
+  { name: 'cozy-build', knobs: { max_words: 2, style: 'pixel', position: 0.28 } },
 ]
 
 const STEPS: Step[] = [

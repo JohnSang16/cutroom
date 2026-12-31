@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 import cuts
+import taste
 
 TIMEOUT = 180
 HERE = Path(__file__).resolve().parent
@@ -113,12 +114,12 @@ def chat_prompt(p, message, music, broll, sheets=None, sfx=None, answer=REPLY):
     sheets = sheets or {}
     active = sheets.get(p.get("style_sheet") or "")
     sheet_block = ("Active style sheet, follow its rules for every edit (pacing, zooms, b-roll, cover title):\n" + active) if active else "No style sheet active."
-    return f"""You are the editor inside cutroom, a reel editor. The user is nitpicking their 9:16 reel.
+    return f"""{taste.block()}You are the editor inside cutroom, a reel editor. The user is nitpicking their 9:16 reel.
 Answer with ONLY a JSON object, no prose, no code fences: {answer}
 
 The patch is a partial project.json. Allowed keys only:
 - "words": [{{"i": <index>, "kept": true|false}}]  (bring back or cut words by index)
-- "captions": {{"enabled": bool, "max_words": 1-4, "style": "bold"|"gus"|"pixel"|"regular", "position": 0.1-0.9 (fraction of height)}}
+- "captions": {{"enabled": bool, "max_words": 1-4, "style": "bold"|"punchy"|"pixel"|"regular"|"premiere", "position": 0.1-0.9 (fraction of height)}}
 - "style_sheet": "<name from style sheets>"  (switches the whole look: sets captions from the sheet; use when the user says "in X style")
 - "audio": {{"remove_music": bool}} strips music baked into the recording (demucs voice isolation, slow the first time). Use it when the user hears music that is not the added track.
 - NOTE on "music": it only sets the track cutroom ADDS. Music that was playing while recording is baked into the voice audio and no setting here changes it. If the user complains about that, say so plainly (clean_voice "strong" only trims noise and hiss, it cannot remove music), never claim you turned it down.
@@ -162,7 +163,7 @@ Style sheets available: {json.dumps(sorted(sheets))}
 {sheet_block}
 
 Music library: {json.dumps([{k: t[k] for k in ("slug", "title", "mood")} for t in music])}
-B-roll files: {json.dumps([b["file"] for b in broll])}
+B-roll files: {json.dumps([{"file": b["file"], **({"shows": b["desc"]} if b.get("desc") else {})} for b in broll])}
 
 Recent chat:
 {history}
@@ -231,8 +232,11 @@ def script_prompt(p, llm_takes):
     take = """1. "cut": word indexes to cut because they are a retake, restart, stutter or false start the speaker
    abandoned (e.g. "wait let me do that again", a sentence started and restarted). Keep the LAST good take.
    Words already marked CUT are cut; you may add more, not remove. Each item: {"i": <index>, "reason": "retake"|"false_start"}.
+   Picking between takes of one sentence: the later take wins unless it stumbles (people warm up), and the take must still say what
+   was meant, the live wording is usually better than the plan. Sentences said in one breath stay one run: do not mix takes
+   sentence by sentence, that adds a cut for each. Join from another run only for a one liner (a joke, a call to action).
 """ if llm_takes else '1. "cut": always [] (take selection is disabled).\n'
-    return f"""You are reading a raw talking-head take like a script, for a short 9:16 reel.
+    return f"""{taste.block()}You are reading a raw talking-head take like a script, for a short 9:16 reel.
 Answer with ONLY a JSON object, no prose, no code fences:
 {{"cut": [...], "keywords": [...], "mood": "<one word>", "type": "<one word>"}}
 

@@ -1,5 +1,6 @@
 """Project storage, background jobs and the edit pipeline."""
 import json
+import hashlib
 import os
 import re
 import shutil
@@ -14,6 +15,7 @@ from pathlib import Path
 
 import numpy
 
+import broll_fetch
 import chat
 import cuts
 import edit_types
@@ -34,6 +36,7 @@ STEPS = [("copy", "copying your video"), ("listen", "listening to your video"), 
          ("cover", "making your cover"), ("render", "putting it all together")]
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 BROLL_GAP, BROLL_DUR = 2.5, 2.0
+BROLL_PER_MIN = 3   # talking heads: more cutaways than this and the speaker is off screen too much
 SFX_CATS = ("transition", "suspense", "popup", "ui", "meme", "reward", "money", "wake")
 AUDIO_EXT = {".wav", ".mp3", ".m4a", ".aac", ".ogg"}
 CLEAN_VOICE_DEFAULT = "off"
@@ -211,6 +214,17 @@ def cancel_render(pid):
 
 
 def request_render(pid):
+    """The editor plays every edit live from the source (web/src/liveplay.ts), so an edit never renders: it just marks
+    the project ready. Export is the only render (run_export bakes final.mp4)."""
+    if load(pid).get("source"):
+        if load(pid)["status"] == "rendering":
+            cancel_render(pid)
+
+        def done(p):
+            p.update(status="ready", error=None, render_progress=None, render_stale=True)
+            for s in p["steps"]:
+                s["state"] = "done"
+        return update(pid, done)
     if load(pid)["status"] == "rendering":
         cancel_render(pid)  # the render in flight is stale now: drop it, the queued one below renders the new edit
     def fn(p):
@@ -435,7 +449,7 @@ def run_auto(pid, steps):
         done[:] = auto_steps(p, steps, st)
         if edl(p) != before:
             h = history(p)
-            h["undo"].append({"label": "auto edit" if len(done) > 1 else AUTO_LABELS[done[0]], "edl": before})
+            h["undo"].append({"label": "auto edit" if len(done) > 1 else "auto " + AUTO_LABELS[done[0]], "edl": before})
             h["redo"] = []
             save_history(p, h)
     update(pid, fn)
@@ -524,7 +538,9 @@ def script_pass(p):
         return {}
 
 
-def run_render(pid):
+def run_render(pid, bake=False):
+    """Edit renders leave captions out (the editor draws them live, so moving them never re-renders).
+    bake=True: the export master final.mp4 with captions burned in; out.mp4 and p.render stay as they are."""
     job = _render_jobs[pid] = {"procs": [], "cancel": False}
     p = set_step(pid, "captions", status="rendering", error=None, render_progress=0.0)
     d = pdir(pid)
@@ -545,12 +561,20 @@ def run_render(pid):
     try:
         mg = music_gain(d / p["source"]["file"], music_file, float((p.get("music") or {}).get("start") or 0),
                         cuts.out_duration(p["segments"]) if p["segments"] else None)
-        faces = render.render(p, d, DATA, music_file, tmp, fx_files, lambda f: update(pid, lambda p: p.update(render_progress=round(f, 3))), job,
+        # edit renders leave out what the editor draws live (captions, titles and their paired sounds); export bakes all
+        rp = p if bake else {**p, "captions": {**(p.get("captions") or {}), "enabled": False}, "titles": [],
+                             "sfx": [x for x in p.get("sfx") or [] if not x.get("pair")]}
+        faces = render.render(rp, d, DATA, music_file, tmp, fx_files, lambda f: update(pid, lambda p: p.update(render_progress=round(f, 3))), job,
                               music_gain_db=mg)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
+    if bake:
+        os.replace(tmp, d / "final.mp4")
+        update(pid, lambda q: q.update(status="ready", render_progress=None, final_key=edl_key(edl(p))))
+        return
     os.replace(tmp, d / "out.mp4")
+    keep_render(d, edl(p))
     secs = round(time.time() - t0, 1)
 
     def fn(p):
@@ -913,6 +937,13 @@ def style_sheets():
     return {f.stem: f.read_text() for f in sorted(STYLES.glob("*.md")) if f.stem.lower() != "readme"}
 
 
+def style_info(name):
+    """{type, creators} from a sheet's `type:` and `creators:` lines (instagram handles, comma separated)."""
+    t = style_sheets().get(name, "")
+    one = lambda k: (re.search(rf"^{k}:\s*(.+)$", t, re.M) or [None, ""])[1].strip()
+    return {"type": one("type"), "creators": [c.strip() for c in one("creators").split(",") if c.strip()]}
+
+
 def style_knobs(name):
     """Caption knobs from a sheet's `knobs:` line, or None if the sheet or the line is missing."""
     m = KNOBS.search(style_sheets().get(name, ""))
@@ -1160,14 +1191,31 @@ def project_voice(p):
 
 
 def broll_items():
-    out = []
+    """Files in data/broll, plus what manifest.json knows about each (desc, usable window, licence, look frames)."""
+    out, man = [], broll_fetch.meta(BROLL)
     for f in sorted(BROLL.rglob("*")):
         ext = f.suffix.lower()
-        if f.is_file() and not f.name.startswith(".") and (ext in VIDEO_EXT or ext in render.IMAGE_EXT):
-            rel = f.relative_to(BROLL).as_posix()
+        rel = f.relative_to(BROLL).as_posix()
+        if f.is_file() and not any(x.startswith(".") for x in rel.split("/")) and (ext in VIDEO_EXT or ext in render.IMAGE_EXT):
+            m = man.get(rel, {})
             out.append({"file": rel, "folder": f.parent.relative_to(BROLL).as_posix().replace(".", ""),
-                        "kind": "image" if ext in render.IMAGE_EXT else "video", "url": f"/media/broll/{rel}"})
+                        "kind": "image" if ext in render.IMAGE_EXT else "video", "url": f"/media/broll/{rel}",
+                        "desc": m.get("desc") or "", "beat": m.get("beat") or "", "best_in": m.get("best_in"), "best_out": m.get("best_out"),
+                        "licence": m.get("licence") or "", "frames": [f"/media/broll/{x}" for x in m.get("frames") or []],
+                        "full_screen_ok": m.get("full_screen_ok", True)})
     return out
+
+
+def meme_find(q, n=5):
+    """Memes (b-roll files in the memes folder) ranked by how many words of q their file name, description or beat share."""
+    want = tokens(q)
+    hits = [(len(want & broll_tokens(b)), b) for b in broll_items() if b["folder"] == "memes"]
+    return [b for s, b in sorted(hits, key=lambda h: -h[0]) if s][:n]
+
+
+def broll_tokens(b):
+    """What a keyword can match: the file name, the description, the beat."""
+    return tokens(f"{b['file']} {b.get('desc') or ''} {b.get('beat') or ''}")
 
 
 def tokens(s):
@@ -1176,7 +1224,8 @@ def tokens(s):
 
 def heuristic_keywords(words):
     """No claude: per line, the first kept word that names something in the b-roll library."""
-    lib = set().union(*(tokens(b["file"]) for b in broll_items())) if broll_items() else set()
+    items = broll_items()
+    lib = set().union(*(broll_tokens(b) for b in items)) if items else set()
     out = []
     for line in cuts.lines(words):
         hit = next((w for w in line if tokens(w["w"]) & lib), None)
@@ -1186,8 +1235,8 @@ def heuristic_keywords(words):
 
 
 def auto_broll(keywords, words, segs):
-    """Place matching b-roll at each keyword's output time, ~2s each, at most one per 2.5s."""
-    items = [(b, tokens(b["file"])) for b in broll_items()]
+    """Place matching b-roll at each keyword's output time, ~2s each, at most one per 2.5s and 3 a minute."""
+    items = [(b, broll_tokens(b)) for b in broll_items()]
     total = cuts.out_duration(segs)
     used, placed, recs, last = {}, [], [], -99.0
     for kw in keywords:
@@ -1200,10 +1249,16 @@ def auto_broll(keywords, words, segs):
         want = tokens(str(kw.get("word", "")))
         matches = [b for b, toks in items if want & toks]
         pick = None
-        if matches and at - last >= BROLL_GAP and at + 0.5 < total:
+        if matches and at - last >= BROLL_GAP and at + 0.5 < total and sum(1 for x in placed if at - 60 < x["at"]) < BROLL_PER_MIN:
             pick = min(matches, key=lambda b: used.get(b["file"], 0))
             used[pick["file"]] = used.get(pick["file"], 0) + 1
-            placed.append({"file": pick["file"], "at": at, "dur": round(min(BROLL_DUR, total - at), 2)})
+            dur = min(BROLL_DUR, total - at)
+            clip = {"file": pick["file"], "at": at}
+            if pick["kind"] == "video" and pick.get("best_in") is not None:  # play the window someone marked as the good part
+                clip["in"] = pick["best_in"]
+                if pick.get("best_out") is not None:
+                    dur = min(dur, pick["best_out"] - pick["best_in"])
+            placed.append({**clip, "dur": round(dur, 2)})
             last = at
         recs.append({"at": at, "word": kw.get("word"), "matched": pick["file"] if pick else None})
     return placed, recs
@@ -1309,12 +1364,14 @@ def set_export(pid, eid, **kw):
 
 def run_export(pid, e):
     d, st = pdir(pid), e["settings"]
-    if load(pid).get("render_stale"):  # clip moves were only previewed live: bake them in now
-        run_render(pid)
     p = load(pid)
+    if p.get("final_key") != edl_key(edl(p)) or not (d / "final.mp4").exists():
+        run_render(pid, bake=True)  # captions and titles only get burned in for the export
+        p = load(pid)
+    master = d / "final.mp4"
     pr = render.preset(e["preset"])
     slug = slugify(p.get("name") or "reel") or "reel"
-    name = f"{st['name']}.{pr['ext']}" if st.get("name") else f"{slug}-{pr['key']}-v{p['render']['version']}.{pr['ext']}"
+    name = f"{st['name']}.{pr['ext']}" if st.get("name") else f"{slug}-{pr['key']}-v{(p.get('render') or {}).get('version', 0)}.{pr['ext']}"
     (d / "exports").mkdir(exist_ok=True)
     clean = name  # what the user sees in their folder, the project copy below may need an id to stay unique
     if (d / "exports" / name).exists():
@@ -1323,7 +1380,7 @@ def run_export(pid, e):
     # snapshot the master so a render finishing mid-export can't swap it under us
     src = d / "exports" / f".master-{e['id']}.mp4"
     src.unlink(missing_ok=True)
-    os.link(d / "out.mp4", src)
+    os.link(master, src)
     job = _exp_jobs[e["id"]] = {"procs": [], "cancel": False}
     if not set_export(pid, e["id"], status="running", version=p["render"]["version"], file=name):
         src.unlink(missing_ok=True)
@@ -1621,6 +1678,8 @@ def history(p):
 
 def save_history(p, h):
     h["undo"] = h["undo"][-UNDO_CAP:]
+    for x in h["undo"]:  # when the step happened, for the versions list
+        x.setdefault("at", time.time())
     (pdir(p["id"]) / "history.json").write_text(json.dumps(h))
     p.update(can_undo=bool(h["undo"]), can_redo=bool(h["redo"]), undo_label=h["undo"][-1]["label"] if h["undo"] else None)
 
@@ -1635,9 +1694,14 @@ def edit(p, patch, label=None):
         h["undo"].append({"label": label or next(LABELS[k] for k in LABELS if before.get(k) != after.get(k)), "edl": before})
         h["redo"] = []
         save_history(p, h)
+    plain_sfx = lambda e: [x for x in e.get("sfx") or [] if not x.get("pair")]
+    changed = {k for k in after if after.get(k) != before.get(k)}
+    if need and changed and changed <= {"captions", "titles", "sfx"} and plain_sfx(before) == plain_sfx(after):
+        return False  # captions and titles are drawn live in the editor and only burned in for export
     if need and after != before and moved_only(before, after):  # the player shows it live (css), export renders it
         r = p.setdefault("render", {})
         r.setdefault("baked", [{k: g.get(k, render.XFORM[k]) for k in LIVE_KEYS} for g in before["segments"]])
+        r.setdefault("cap_baked", {k: (before.get("captions") or {}).get(k, d) for k, d in (("position", 0.7), ("scale", 1.0))})
         p["render_stale"] = True
         return False
     return need and after != before  # a patch that changes nothing (a click on a clip, a field re-set) never re-renders
@@ -1650,7 +1714,8 @@ def moved_only(before, after):
     """True when the only change is clip position/scale/rotation/opacity on the same segments (no render needed to see it)."""
     plain = lambda e: all(t.get("style") == "plain" for t in e.get("titles") or [])  # drawn live by the player
     def strip(e):
-        e = {**e, "segments": [{k: v for k, v in g.items() if k not in LIVE_KEYS} for g in e.get("segments") or []]}
+        e = {**e, "segments": [{k: v for k, v in g.items() if k not in LIVE_KEYS} for g in e.get("segments") or []],
+             "captions": None}  # captions are drawn live by the editor and only burned in for export (run_render bake)
         return {k: v for k, v in e.items() if k != "titles"} if plain(before) and plain(after) else e
     return len(before.get("segments") or []) == len(after.get("segments") or []) and strip(before) == strip(after)
 
@@ -1691,6 +1756,68 @@ def set_edit_type(pid, t):
     return request_render(pid)
 
 
+BIG = {"auto edit", "style", "edit type", "short"}  # undo steps that change the whole reel, listed as versions
+
+
+def versions(p):
+    """The reel after each big edit, oldest first, plus where it started. Each: {i, label, at, current}.
+    i indexes the undo stack; the state after step i is the next step's snapshot (or now)."""
+    u = history(p)["undo"]
+    big = lambda x: x["label"] in BIG or x["label"].startswith("auto ")
+    out = [{"i": -1, "label": "start", "at": u[0].get("at")}] if u else []
+    out += [{"i": k, "label": x["label"] + (f": {edl_after(p, u, k).get('style_sheet')}" if x["label"] == "style" else ""), "at": x.get("at")}
+            for k, x in enumerate(u) if big(x)]
+    for v in out:
+        e = edl_after(p, u, v["i"])
+        v["current"] = e == edl(p)
+        f = pdir(p["id"]) / "renders" / f"{edl_key(e)}.mp4"
+        v["preview"] = f"/media/{p['id']}/renders/{f.name}" if f.exists() else None
+    return out
+
+
+def edl_after(p, u, k):
+    return u[k + 1]["edl"] if k + 1 < len(u) else edl(p) if k >= 0 else u[0]["edl"]
+
+
+def edl_key(e):
+    return hashlib.sha1(json.dumps(e, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def keep_render(d, e):
+    """A hard link of out.mp4 per EDL (no extra disk), so versions preview and switch back without re-rendering.
+    ponytail: never pruned, a re-render replaces out.mp4 so old links keep their own bytes; prune if disk matters."""
+    (d / "renders").mkdir(exist_ok=True)
+    f = d / "renders" / f"{edl_key(e)}.mp4"
+    f.unlink(missing_ok=True)
+    os.link(d / "out.mp4", f)
+
+
+def restore_version(pid, k):
+    """Go back to the reel as it was after undo step k (-1 = start). Itself one undo step, so nothing is lost."""
+    def fn(p):
+        u = history(p)["undo"]
+        if not -1 <= k < len(u):
+            raise LookupError("no such version")
+        before = edl(p)
+        set_edl(p, edl_after(p, u, k))
+        h = history(p)
+        h["undo"].append({"label": "restore version", "edl": before})
+        h["redo"] = []
+        save_history(p, h)
+    p = update(pid, fn)
+    d = pdir(pid)
+    f = d / "renders" / f"{edl_key(edl(p))}.mp4"
+    if not f.exists():
+        return request_render(pid)
+    shutil.copyfile(f, d / "out.tmp.mp4")  # a copy, so the next render's os.replace never touches the kept link
+    os.replace(d / "out.tmp.mp4", d / "out.mp4")
+    def fn2(p):
+        v = max((p.get("render") or {}).get("version", 0), p.get("last_version", 0)) + 1
+        p["render"] = {**(p.get("render") or {}), "url": f"/media/{pid}/out.mp4?v={v}", "version": v}
+        p["last_version"], p["render_stale"] = v, False
+    return update(pid, fn2)
+
+
 def undo(pid, redo=False):
     a, b = ("redo", "undo") if redo else ("undo", "redo")
 
@@ -1706,6 +1833,7 @@ def undo(pid, redo=False):
         live[0] = moved_only(before, edl(p))
         if live[0]:  # a move/scale/tilt or caption step: the player shows it live, export renders it (same as edit())
             p.setdefault("render", {}).setdefault("baked", [{k: g.get(k, render.XFORM[k]) for k in LIVE_KEYS} for g in before["segments"]])
+            p["render"].setdefault("cap_baked", {k: (before.get("captions") or {}).get(k, d) for k, d in (("position", 0.7), ("scale", 1.0))})
             p["render_stale"] = True
     live = [False]
     p = update(pid, fn)

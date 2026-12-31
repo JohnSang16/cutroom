@@ -33,3 +33,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## ghost-editor
+
+Source: https://github.com/kurbaitaev/ghost-editor (MIT, Copyright (c) 2026 kurbaitaev). Rewritten in Python for cutroom, with the comment "adapted from ghost-editor (MIT, kurbaitaev)".
+
+- `server/broll_fetch.py` (Pexels and Mixkit originals, the Mixkit 2160p licence rule, Commons search, the manifest with look frames and a usable window): `scripts/broll_fetch.py`, `scripts/wikimedia_fetch.py`
+- `server/pipeline.py` `BROLL_PER_MIN` (at most 3 cutaways a minute on a talking head): `references/broll.md`

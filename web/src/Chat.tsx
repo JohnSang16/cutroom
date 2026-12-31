@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, AtSign, ChevronDown, Sparkles, Wand2, X } from 'lucide-react'
-import { api, type AutoStep, type Project, type Study } from './api'
+import { ArrowUp, AtSign, Sparkles, Wand2, X } from 'lucide-react'
+import { api, type AutoStep, type Project, type Study, type StyleSheet } from './api'
 import type { RunFn } from './Editor'
 import { cap, fmtShort, seqName } from './edl'
 import { MAX_REFS, stepName, useStudies } from './Refs'
@@ -24,32 +24,110 @@ const REMIX_CHIPS: [string, string][] = [
 const AUTO: [AutoStep, string][] = [['cut', 'Cut retakes and fillers'], ['captions', 'Add captions'], ['music', 'Pick music'], ['sfx', 'Add sound effects'],
   ['punch', 'Punch ins'], ['headlines', 'Headlines'], ['broll', 'B-roll'], ['voice', 'Remove background music']]
 
-/** one auto edit capability per button, each one undo step and a re-render (POST /auto) */
-function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
-  const [open, setOpen] = useState(p.remix ? false : localStorage.getItem('cutroom.autoedit') !== '0')  // a remix is prompted, so the chat gets the room
-  const busy = p.status === 'processing'  // a render in flight gets replaced by the new edit
-  const go = (steps: AutoStep[]) => run(() => api.auto(p.id, steps))
+type Tab = 'looks' | 'steps' | 'versions'
+interface Version { i: number; label: string; at: number | null; current: boolean; preview: string | null }
+const clock = (t: number | null) => (t ? new Date(t * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '')
+const ago = (t: number | null) => {
+  if (!t) return ''
+  const m = Math.round((Date.now() / 1000 - t) / 60)
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`
+}
+
+/** auto edit: whole looks, single steps and past versions, each change confirmed first, one undo step each */
+export function AutoEdit({ p, run }: { p: Project; run: RunFn }) {
+  const open = true
+  const [tab, setTab] = useState<Tab>('looks')
+  const [sheets, setSheets] = useState<StyleSheet[]>([])
+  const [vers, setVers] = useState<Version[]>([])
+  const [look, setLook] = useState('')       // a creator look or a preset, picked but not applied
+  const [steps, setSteps] = useState<AutoStep[]>([])
+  const [full, setFull] = useState(true)  // a look also runs every edit step (what auto-reel did)
+  const [ver, setVer] = useState<number | null>(null)
+  const busy = p.status === 'processing'
+  useEffect(() => { api.styles().then(setSheets, () => setSheets([])) }, [])
+  useEffect(() => { if (tab === 'versions') api.versions(p.id).then(setVers, () => setVers([])) }, [tab, p.id, p.can_undo, p.undo_label])
+  const toggle = (k: AutoStep) => setSteps((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]))
+  const reset = () => { setLook(''); setSteps([]); setVer(null) }
+  const PRESETS: Record<string, string> = { 'daily-lc': 'Sped up under a minute, muted, "day _ of solving" title' }
+
+  let ask: { text: string; go: () => Promise<Project> } | null = null
+  if (look && PRESETS[look]) ask = { text: `Run the ${look} preset? ${PRESETS[look]}.`, go: () => api.style(p.id, look as 'auto-reel' | 'daily-lc') }
+  else if (look) ask = { text: full ? `Style this reel like ${look}, then cut, add captions, music, punch ins, headlines and sound effects.` : `Switch only the captions and style rules to ${look}.`,
+    go: async () => { const r = await api.patch(p.id, { style_sheet: look }); return full ? api.style(p.id, 'auto-reel') : r } }
+  else if (steps.length) {
+    const order = [...AUTO.map(([k]) => k), 'edit_type' as AutoStep].filter((k) => steps.includes(k))
+    ask = { text: `Run ${order.length} step${order.length > 1 ? 's' : ''}: ${order.map((k) => AUTO.find(([x]) => x === k)?.[1].toLowerCase() ?? `apply ${p.edit_type?.type}`).join(', ')}.`, go: () => api.auto(p.id, order) }
+  } else if (ver != null) {
+    const v = vers.find((x) => x.i === ver)
+    ask = { text: v?.preview ? `Switch to "${v.label}"? It is saved, so it swaps in instantly. Your current edit stays in undo.` : `Switch to "${v?.label}"? No saved render for this one, so it re-renders. Your current edit stays in undo.`, go: () => api.restoreVersion(p.id, ver) }
+  }
+
   return (
     <div className="autoedit">
-      <button className="autoedit-h" aria-expanded={open} onClick={() => { localStorage.setItem('cutroom.autoedit', open ? '0' : '1'); setOpen(!open) }}>
-        <Wand2 size={13} strokeWidth={1.5} />Auto edit<ChevronDown size={13} strokeWidth={1.5} className="chev" />
-      </button>
+      <div className="ae-head">
+        <span className="autoedit-h"><Wand2 size={13} strokeWidth={1.5} />Auto edit</span>
+        {open && <div className="ae-tabs" role="tablist">
+          {(['looks', 'steps', 'versions'] as Tab[]).map((t) => (
+            <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => { setTab(t); reset() }}>{cap(t)}</button>
+          ))}
+        </div>}
+      </div>
       {open && (
         <div className="autoedit-b">
-          <span className="meta-s">Edit styles</span>
-          <button className="chip" disabled={busy} title="Cut, captions, music, punch ins, headlines and sound effects" onClick={() => run(() => api.style(p.id, 'auto-reel'))}>auto-reel</button>
-          <button className="chip" disabled={busy} title="1080x1920 60fps, sped up to under a minute, muted, day _ of solving caption" onClick={() => run(() => api.style(p.id, 'daily-lc'))}>daily-lc</button>
-          <span className="meta-s">Steps</span>
-          {AUTO.map(([k, label]) => <button key={k} className="chip" disabled={busy} onClick={() => go([k])}>{label}</button>)}
-          {p.edit_type && <button className="chip" disabled={busy} onClick={() => go(['edit_type'])}>Apply {p.edit_type.type}</button>}
-          <button className="pill primary sm" disabled={busy} onClick={() => go(['all'])}>Do everything</button>
+          {tab === 'looks' && (
+            <div className="ae-list">
+              {sheets.map((s) => (
+                <div key={s.name} role="button" tabIndex={0} className={`ae-item ${look === s.name ? 'sel' : ''}`} onClick={() => { reset(); setLook(look === s.name ? '' : s.name) }}>
+                  <div className="ae-main"><b>{s.name}</b>{p.style_sheet === s.name && <span className="ae-tag">in use</span>}<span className="ae-sub">{s.type}</span></div>
+                  <span className="ae-by">{(s.creators ?? []).map((h) => <a key={h} href={`https://www.instagram.com/${h}/`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>@{h}</a>)}</span>
+                </div>
+              ))}
+              <div className="ae-sep">Special</div>
+              {Object.entries(PRESETS).map(([k, d]) => (
+                <div key={k} role="button" tabIndex={0} className={`ae-item ${look === k ? 'sel' : ''}`} onClick={() => { reset(); setLook(look === k ? '' : k) }}>
+                  <div className="ae-main"><b>{k}</b><span className="ae-sub">{d}</span></div>
+                </div>
+              ))}
+            </div>
+          )}
+          {tab === 'steps' && (
+            <div className="ae-row">
+              <button className={`chip ${steps.length === AUTO.length ? 'sel' : ''}`} onClick={() => setSteps(steps.length === AUTO.length ? [] : AUTO.map(([k]) => k))}>All</button>
+              {AUTO.map(([k, label]) => <button key={k} className={`chip ${steps.includes(k) ? 'sel' : ''}`} aria-pressed={steps.includes(k)} onClick={() => toggle(k)}>{label}</button>)}
+              {p.edit_type && <button className={`chip ${steps.includes('edit_type') ? 'sel' : ''}`} onClick={() => toggle('edit_type')}>Apply {p.edit_type.type}</button>}
+            </div>
+          )}
+          {tab === 'versions' && (
+            <div className="ae-list">
+              {!vers.length && <div className="ae-sub">No big edits yet. Each look, preset or auto step you run shows up here.</div>}
+              {[...vers].reverse().map((v) => (
+                <div key={v.i} role="button" tabIndex={0} className={`ae-item ${ver === v.i ? 'sel' : ''}`} onClick={() => { if (!v.current) { reset(); setVer(ver === v.i ? null : v.i) } }}>
+                  <div className="ae-main"><b>{cap(v.label)}</b>{v.current && <span className="ae-tag">now</span>}<span className="ae-sub">{clock(v.at)}{v.at ? ` · ${ago(v.at)}` : ''}</span></div>{v.preview && <span className="ae-tag ghost">saved</span>}
+                </div>
+              ))}
+            </div>
+          )}
+          {tab === 'versions' && ver != null && (() => {
+            const v = vers.find((x) => x.i === ver)
+            return v?.preview ? <video key={v.preview} className="ae-preview" src={v.preview} controls autoPlay muted playsInline /> : null
+          })()}
+          {ask && (
+            <div className="ae-confirm">
+              <span>{ask.text}</span>
+              {look && !PRESETS[look] && <label className="ae-check"><input type="checkbox" checked={full} onChange={(e) => setFull(e.target.checked)} />Also do every edit (cut, music, effects)</label>}
+              <div className="ae-btns">
+                <button className="pill ghost sm" onClick={reset}>Cancel</button>
+                <button className="pill primary sm" disabled={busy} onClick={() => { const g = ask!.go; reset(); run(g) }}>Apply</button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
   )
 }
 
-export default function Chat({ p, send, sendNotes, seek, run, setRefs }: {
+export default function Chat({ p, send, sendNotes, seek, setRefs }: {
   setRefs: (ids: string[]) => void; p: Project; send: (m: string) => Promise<void>; sendNotes: () => Promise<void>; seek: (t: number) => void; run: RunFn
 }) {
   const [text, setText] = useState('')
@@ -104,7 +182,6 @@ export default function Chat({ p, send, sendNotes, seek, run, setRefs }: {
   return (
     <div className="assist">
       <div className="notes-h"><span>Assistant</span><span className="meta-s">{open > 0 && `${open} open ${open === 1 ? 'note' : 'notes'}`}</span></div>
-      <AutoEdit p={p} run={run} />
       <div className="notes" ref={list}>
         {empty && (
           <div className="assist-empty">

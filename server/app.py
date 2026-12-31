@@ -8,9 +8,11 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
+import broll_fetch
 import browser
 import chat
 import face
@@ -213,6 +215,54 @@ def patch_project(pid: str, patch: dict):
     return pl.request_render(pid) if flag["render"] else p
 
 
+def _look_away(out):
+    import face
+    try:
+        return face.look_away(out, 0, min(face_len(out), 180)) if out.exists() and not out.is_symlink() else None
+    except Exception:  # pyobjc missing or no ffmpeg frame: the check is advisory
+        return None
+
+
+def face_len(out):
+    return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(out)], capture_output=True, text=True).stdout or 0)
+
+
+@app.get("/api/memes")
+def memes(q: str = ""):
+    return pl.meme_find(q)
+
+
+@app.get("/api/taste")
+def taste_get():
+    import taste
+    return taste.load()
+
+
+@app.post("/api/taste")
+def taste_add(body: dict):
+    import taste
+    return taste.add(body.get("rule", ""))
+
+
+@app.delete("/api/taste/{i}")
+def taste_del(i: int):
+    import taste
+    return taste.remove(i)
+
+
+@app.get("/api/projects/{pid}/versions")
+def versions(pid: str):
+    return pl.versions(pl.load(pid))
+
+
+@app.post("/api/projects/{pid}/versions/{k}")
+def restore_version(pid: str, k: int):
+    try:
+        return pl.restore_version(pid, k)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+
+
 @app.get("/api/projects/{pid}/qc")
 def project_qc(pid: str):
     """qc.py on the latest render: loudness of out.mp4 (null before the first render) and caption reading issues."""
@@ -223,7 +273,7 @@ def project_qc(pid: str):
     cues = caption_track.word_cues(p["words"], p["segments"], int(cap.get("max_words", 3)),
                                    drop_fillers=bool(cap.get("drop_fillers"))) if cap.get("enabled", True) and p["words"] else []
     return {"loudness": qc.loudness(out) if out.exists() else None, "captions": qc.captions(cues),
-            "version": (p.get("render") or {}).get("version")}
+            "file": qc.file_checks(out, size=(render.seq_settings(p)["w"], render.seq_settings(p)["h"])) if out.exists() and not out.is_symlink() else None, "look_away": _look_away(out), "version": (p.get("render") or {}).get("version")}
 
 
 @app.post("/api/projects/{pid}/reprocess")
@@ -450,7 +500,7 @@ def send_notes(pid: str):
 
 @app.get("/api/styles")
 def styles():
-    return [{"name": n, "knobs": pl.style_knobs(n)} for n in sorted(pl.style_sheets())]
+    return [{"name": n, "knobs": pl.style_knobs(n), **pl.style_info(n)} for n in sorted(pl.style_sheets())]
 
 
 @app.post("/api/script")
@@ -524,6 +574,43 @@ def add_broll(file: UploadFile = File(...), folder: str = Form("")):
         shutil.copyfileobj(file.file, f)
     rel = dest.relative_to(pl.BROLL).as_posix()
     return next(b for b in pl.broll_items() if b["file"] == rel)
+
+
+def _broll_item(rel):
+    return next(b for b in pl.broll_items() if b["file"] == rel)
+
+
+def _fetching(fn, *a, **k):
+    try:
+        return fn(*a, **k)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except OSError as e:  # urllib errors are OSErrors: the site is down, blocked or rate limiting
+        raise HTTPException(502, f"could not reach the site: {e}")
+
+
+@app.get("/api/broll/search")
+def broll_search(q: str = ""):
+    """Wikimedia Commons pictures for a few words."""
+    return _fetching(broll_fetch.search_commons, q.strip(), 8) if q.strip() else []
+
+
+@app.post("/api/broll/fetch")
+async def broll_fetch_one(request: Request):
+    """{ref: Pexels or Mixkit URL, mixkit:<id>, or a Commons File: page, folder?}. Downloads it, returns the b-roll item."""
+    body = await request.json()
+    folder = "/".join(safe_name(x) for x in str(body.get("folder") or "stock").split("/") if x.strip(". ")) or "stock"
+    row = await run_in_threadpool(_fetching, broll_fetch.fetch, str(body.get("ref") or ""), pl.BROLL, folder)
+    return _broll_item(row["file"])
+
+
+@app.patch("/api/broll/note")
+async def broll_note(request: Request):
+    """{file, desc?, beat?, best_in?, best_out?}: what a clip shows and its usable window."""
+    body = await request.json()
+    keys = {k: body[k] for k in ("desc", "beat", "best_in", "best_out") if k in body}
+    _fetching(broll_fetch.note, pl.BROLL, str(body.get("file") or ""), **keys)
+    return _broll_item(body["file"])
 
 
 @app.get("/api/sfx")

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, CircleDashed, Plus, Upload, X } from 'lucide-react'
-import { api, toast, type BrollItem } from '../api'
+import { Check, CircleDashed, Download, Plus, Search, Upload, X } from 'lucide-react'
+import { api, toast, type BrollItem, type CommonsHit } from '../api'
 import { fmt } from '../edl'
 import type { PanelProps } from '../Editor'
 
@@ -11,6 +11,10 @@ export default function BrollPanel({ p, patch, time, seek }: PanelProps) {
   const [uploadFolder, setUploadFolder] = useState('')
   const [uploading, setUploading] = useState(false)
   const file = useRef<HTMLInputElement>(null)
+  const [ref, setRef] = useState('')
+  const [q, setQ] = useState('')
+  const [hits, setHits] = useState<CommonsHit[] | null>(null)
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => { api.broll().then(setItems, (e) => { toast(e.message); setItems([]) }) }, [])
 
@@ -26,6 +30,26 @@ export default function BrollPanel({ p, patch, time, seek }: PanelProps) {
       setSel(item.file)
     } catch (e) { toast((e as Error).message) } finally { setUploading(false) }
   }
+
+  async function addRef(r: string) {
+    if (!r.trim()) return
+    setBusy(true)
+    try {
+      const item = await api.fetchBroll(r.trim())
+      setItems((x) => [...(x ?? []).filter((i) => i.file !== item.file), item])
+      setSel(item.file)
+      setRef('')
+    } catch (e) { toast((e as Error).message) } finally { setBusy(false) }
+  }
+  async function search() {
+    if (!q.trim()) return
+    setBusy(true)
+    try { setHits(await api.searchBroll(q)) } catch (e) { toast((e as Error).message) } finally { setBusy(false) }
+  }
+  async function describe(f: string, desc: string) {
+    try { const item = await api.noteBroll(f, { desc }); setItems((x) => (x ?? []).map((i) => (i.file === f ? item : i))) } catch (e) { toast((e as Error).message) }
+  }
+  const selected = (items ?? []).find((i) => i.file === sel)
 
   const insert = () => sel && patch({ broll: [...p.broll, { file: sel, at: +time.toFixed(2), dur: 2.5 }].sort((a, b) => a.at - b.at) })
   const removeAt = (i: number) => patch({ broll: p.broll.filter((_, j) => j !== i) })
@@ -67,6 +91,38 @@ export default function BrollPanel({ p, patch, time, seek }: PanelProps) {
           <Plus size={14} strokeWidth={1.75} /> Insert at playhead <span className="btn-meta">{fmt(time)}</span>
         </button>
       </div>
+
+      <div className="sec">
+        <div className="label">Find footage <span className="meta">Pexels, Mixkit, Commons</span></div>
+        <div className="inline-form">
+          <input className="input" placeholder="Pexels or Mixkit link, or a Commons File: page" value={ref} onChange={(e) => setRef(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && addRef(ref)} aria-label="Clip link" />
+          <button className="pill outline" onClick={() => addRef(ref)} disabled={busy || !ref.trim()}><Download size={14} strokeWidth={1.5} /> {busy ? 'working' : 'add'}</button>
+        </div>
+        <div className="inline-form">
+          <input className="input" placeholder="Search pictures on Commons" value={q} onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && search()} aria-label="Picture search" />
+          <button className="pill outline" onClick={search} disabled={busy || !q.trim()}><Search size={14} strokeWidth={1.5} /> search</button>
+        </div>
+        {hits && hits.length === 0 && <div className="empty">No pictures found</div>}
+        <div className="broll-grid">
+          {(hits ?? []).map((h) => (
+            <button key={h.page} className="broll-item" onClick={() => addRef(h.page)} disabled={busy} title={`${h.title}, ${h.licence}`}>
+              <img src={h.thumb} alt="" />
+              <span className="broll-name">{h.licence}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {selected && (
+        <div className="sec">
+          <div className="label">What it shows {selected.licence && <span className="meta">{selected.licence}</span>}</div>
+          {selected.full_screen_ok === false && <div className="meta">Too small for full screen, use it in a card</div>}
+          <input className="input" key={selected.file} defaultValue={selected.desc ?? ''} placeholder="A few words, so keywords can find it"
+            onBlur={(e) => e.target.value !== (selected.desc ?? '') && describe(selected.file, e.target.value)} aria-label="Description" />
+        </div>
+      )}
 
       <div className="sec">
         <div className="label">Upload</div>

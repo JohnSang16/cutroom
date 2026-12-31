@@ -282,9 +282,12 @@ export default function Inspector(props: Props) {
 
         {cue && (
           <>
-            <Head icon={<span className="pico"><Type {...ic} /></span>} name={`“${cue.text}”`} meta={`C1, ${fmtTC(cue.s)} to ${fmtTC(cue.e)}`} />
-            <Group name="Animation">
-              <Row k="Preset"><AnimSelect value={p.captions.animation ?? 'pop'} onChange={(animation) => patch({ captions: { ...p.captions, animation } })} /></Row>
+            <Head icon={<span className="pico"><Type {...ic} /></span>} name="Captions" meta={`C1, all ${cues.length} pieces`} />
+            <Group name="Transform">
+              <Row k="Position"><Num label="Captions X" value={p.captions.x ?? 0} unit=" X" onCommit={(x) => patch({ captions: { ...p.captions, x } })} /><Num label="Captions Y" value={p.captions.y ?? 0} unit=" Y" onCommit={(y) => patch({ captions: { ...p.captions, y } })} /></Row>
+              <Row k="Scale"><Num label="Captions scale" value={Math.round((p.captions.scale ?? 1) * 100)} min={30} max={400} unit="%" onCommit={(v) => patch({ captions: { ...p.captions, scale: v / 100 } })} /></Row>
+              <Row k="Rotation"><Num label="Captions rotation" value={p.captions.rotation ?? 0} min={-180} max={180} digits={1} unit="°" onCommit={(rotation) => patch({ captions: { ...p.captions, rotation } })} /></Row>
+              <Row k="Animation"><AnimSelect value={p.captions.animation ?? 'pop'} onChange={(animation) => patch({ captions: { ...p.captions, animation } })} /></Row>
             </Group>
             <CaptionsPanel {...props} />
           </>

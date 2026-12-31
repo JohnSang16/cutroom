@@ -29,7 +29,6 @@ function focus(el: Element | null) {
 }
 addEventListener('pointerdown', (e) => focus(e.target as Element), true)
 addEventListener('focusin', (e) => focus(e.target as Element))
-addEventListener('pointerover', (e) => { if (!document.querySelector('.panel.max')) focus(e.target as Element) })
 
 addEventListener('keydown', (e) => {
   const mod = e.metaKey || e.ctrlKey

@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { AlertCircle, ArrowLeftToLine, ArrowRightToLine, Camera, Check, ChevronDown, Frame, Menu, Pause, Play, RotateCw, StepBack, StepForward } from 'lucide-react'
-import { api, MOCK, toast, type Project, type Segment } from './api'
-import { cap, directSrc, directStyle, FX_CSS, fmtTC, isDirect, outToSrc, seqName, seqSettings, type Cue, type OutSeg, pictureSize } from './edl'
+import { api, MOCK, toast, type BrollClip, type Project, type Segment } from './api'
+import { cap, directSrc, segStyle, FX_CSS, fmtTC, outToSrc, seqName, seqSettings, type Cue, type OutSeg, cutawayStyle, pictureBox } from './edl'
 import { clearLive, liveStyle, useLive, type Live } from './live'
 import { RenderBar, type InOut, type PatchFn, type RunFn } from './Editor'
 import { MOCK_FRAME } from './mock'
 import Hooks from './Hooks'
 import Transform from './Transform'
 import PlainTitle from './PlainTitle'
+import { brollAt, LiveMedia, type LiveEdit } from './liveplay'
 import type { Selection } from './Editor'
 
 export type Media = Pick<HTMLVideoElement, 'currentTime' | 'paused' | 'play' | 'pause' | 'playbackRate'>
@@ -73,7 +74,31 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
   const busy = p.status === 'processing' || p.status === 'rendering'
   const firstRun = !p.render
 
+  // live player: the edit plays from the original recording, nothing is rendered until export
+  const lp = !MOCK && !preview && !!p.source
+  const lm = useRef<LiveMedia | null>(null)
+  const [libs, setLibs] = useState<{ music: Record<string, string>; sfx: Record<string, string> }>({ music: {}, sfx: {} })
   useEffect(() => {
+    if (MOCK) return
+    Promise.all([api.music(), api.sfx()]).then(([m, x]) => setLibs({
+      music: Object.fromEntries(m.filter((t) => t.url).map((t) => [t.slug, t.url!])),
+      sfx: Object.fromEntries([...x].reverse().map((t) => [t.name, t.url])),
+    })).catch(() => {})
+  }, [p.music?.track, (p.sfx ?? []).length])
+  const hid = new Set(p.hidden ?? [])
+  const liveEdit: LiveEdit = { segs, music: p.music, musicUrl: (p.music?.track && libs.music[p.music.track]) || null,
+    sfx: (p.sfx ?? []).map((x) => ({ ...x, url: libs.sfx[x.name] })),
+    muteVoice: hid.has('a1') || !!(p as { mute_voice?: boolean }).mute_voice, muteMusic: hid.has('a2'), muteSfx: hid.has('a3') }
+  lm.current?.update(liveEdit)
+  useEffect(() => {
+    if (!lp || !video.current) return
+    const m = new LiveMedia(video.current, liveEdit)
+    lm.current = m
+    media.current = m
+    return () => { m.dispose(); if (lm.current === m) lm.current = null }
+  }, [lp])  // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (lp) return
     if (!MOCK) { media.current = video.current; if (video.current) video.current.volume = +(localStorage.getItem('cutroom.volume') ?? 1); return }
     const prev = media.current
     const fake = new FakeMedia(duration)
@@ -81,7 +106,7 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
     fake.currentTime = Math.min(prev?.currentTime || start, duration)
     media.current = fake
     return () => fake.pause()
-  }, [duration, media, p.render?.url])
+  }, [duration, media, p.render?.url, lp])
 
   const ss = seqSettings(p), size: [number, number] = [ss.w, ss.h]
   const seg = segs.find((g) => time >= g.os && time < g.oe)
@@ -94,10 +119,10 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
   useEffect(() => clearLive, [p.render?.url])  // the new render has the dragged values baked in
   useEffect(() => {
     const v = video.current
-    if (v && liveOn?.cur.speed) v.playbackRate = liveOn.cur.speed / (liveOn.base.speed || 1)  // a new src resets it to 1
+    if (v && !lp && liveOn?.cur.speed) v.playbackRate = liveOn.cur.speed / (liveOn.base.speed || 1)  // a new src resets it to 1
   }, [liveOn])
-  const direct = !MOCK && !preview && isDirect(p)
-  const dStyle = direct ? directStyle(p, liveRaw?.cur as Partial<Segment> | undefined) : undefined
+  const dStyle = lp && seg ? segStyle(p, seg, liveRaw?.cur as Partial<Segment> | undefined) : undefined
+  const broll = lp && !hid.has('v3') ? brollAt(p, time) : undefined
   const cue = cues.find((c) => time >= c.s && time < c.e)
   const title = (p.titles ?? []).find((t) => time >= t.at && time < t.at + t.dur)
   // mock only: the real video is already rendered with the transform baked in
@@ -120,7 +145,6 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
   }, [])
 
   const setCover = () => patch({ cover: { ...p.cover, at: +outToSrc(time, segs).toFixed(2) } })
-  const capStyle = { top: `${p.captions.position * 100}%` }
 
   return (
     <>
@@ -139,29 +163,35 @@ export default function Player({ p, media, time, playing, duration, segs, cues, 
         onPointerUp={() => { panDrag.current = null }}
         onAuxClick={(e) => e.preventDefault()}
         onMouseDown={(e) => { if (e.button === 1) e.preventDefault() }}>
-        <div ref={frame} className={`frame ${busy || p.status === 'error' ? 'is-dim' : ''}`} style={{ ['--fit' as string]: fit, translate: `${pan.x}px ${pan.y}px`, ['--ar' as string]: ss.w / ss.h }}
+        <div ref={frame} className={`frame ${(busy && firstRun) || p.status === 'error' ? 'is-dim' : ''}`} style={{ ['--fit' as string]: fit, translate: `${pan.x}px ${pan.y}px`, ['--ar' as string]: ss.w / ss.h }}
           onClick={() => seg && !preview && select({ kind: 'segment', i: segs.indexOf(seg) })}>
           <div className="clipbox">
           {MOCK ? (
             <img className="mock-frame" src={MOCK_FRAME} alt="" style={look || undefined} />
-          ) : !p.render?.url ? <div className="frame-empty" /> : (
-            <video ref={video} muted={direct && !!p.hidden?.includes('a1')} src={direct ? directSrc(p) : preview ?? p.render.url} playsInline preload="auto" style={dStyle ?? (liveOn && !preview ? liveStyle(liveOn, seg!, size) : undefined)}
-              onLoadedMetadata={(e) => { e.currentTarget.currentTime = resume.current }}
+          ) : !lp && !p.render?.url ? <div className="frame-empty" /> : (
+            <video ref={video} src={lp ? directSrc(p) : preview ?? p.render!.url} playsInline preload="auto" style={dStyle ?? (liveOn && !preview ? liveStyle(liveOn, seg!, size) : undefined)}
+              onLoadedMetadata={(e) => { if (lp && lm.current) lm.current.currentTime = resume.current; else e.currentTarget.currentTime = resume.current }}
               onEmptied={() => { resume.current = time }} />
           )}
+          {broll && <Broll key={`${broll.file}${broll.at}`} p={p} b={broll} time={time} playing={playing} />}
           </div>
           {MOCK && title?.behind && <div className="mock-behind">{title.text}</div>}
           {MOCK && title && !title.behind && <div className="mock-title">{title.text}</div>}
-          {!preview && !(direct && p.hidden?.includes('v2')) && (p.titles ?? []).map((t, i) => t.style === 'plain' && time >= t.at && time < t.at + t.dur && (
-            <PlainTitle key={i} t={t} frame={frame} size={size} show={direct} onDelete={() => patch({ titles: (p.titles ?? []).filter((_, j) => j !== i) })} onCommit={(part) => patch({ titles: (p.titles ?? []).map((o, j) => (j === i ? { ...o, ...part } : o)) })} />
+          {!preview && !p.hidden?.includes('v2') && (p.titles ?? []).map((t, i) => time >= t.at && time < t.at + t.dur && (
+            <PlainTitle key={i} t={t} frame={frame} size={size} show {...(t.style === 'plain' ? {} : t.style ? { className: `look-host look-${t.style}`, children: <span>{t.text}</span> } : { y0: 150 / 1920, className: 'head-host', children: <span className="head-box">{t.text}</span> })} onDelete={() => patch({ titles: (p.titles ?? []).filter((_, j) => j !== i) })} onCommit={(part) => patch({ titles: (p.titles ?? []).map((o, j) => (j === i ? { ...o, ...part } : o)) })} />
           ))}
           {safe && <SafeZones />}
-          {MOCK && p.render && p.captions.enabled && cue && (
-            <div className={`cap cap-${p.captions.style}`} style={capStyle}>{p.captions.style === 'bold' ? cue.text.toUpperCase() : cue.text}</div>
+          {(lp || p.render) && p.captions.enabled && cue && !busy && (
+            <PlainTitle t={{ text: cue.text, x: p.captions.x ?? 0, y: p.captions.y ?? 0, scale: p.captions.scale ?? 1, rotation: p.captions.rotation ?? 0 }}
+              frame={frame} size={size} show y0={p.captions.position} base={(CAP_PX[p.captions.style] ?? CAP_PX.bold)[0]} className={`cap-host cap-${p.captions.style}`}
+              onSelect={() => select({ kind: 'cue', i: Math.max(0, cues.indexOf(cue)) })}
+              onCommit={(part) => patch({ captions: { ...p.captions, ...(part.x != null ? { x: part.x } : {}), ...(part.y != null ? { y: part.y } : {}), ...(part.scale != null ? { scale: part.scale } : {}), ...(part.rotation != null ? { rotation: part.rotation } : {}) } })}>
+              <CapWords p={p} cue={cue} time={time} />
+            </PlainTitle>
           )}
           {busy && <Progress p={p} firstRun={firstRun} run={run} />}
           {seg && !preview && sel?.kind === 'segment' && segs[sel.i] === seg && (
-            <Transform size={size} src={p.source ? pictureSize(p, seg.s) : undefined} g={seg} i={sel.i} frame={frame} onCommit={(part) => patch({ segments: p.segments.map((s, j) => ((sel.many ?? [sel.i]).includes(j) ? { ...s, ...part } : s)) })} />
+            <Transform size={size} src={p.source ? [pictureBox(p, seg.s).w, pictureBox(p, seg.s).h] : undefined} g={seg} i={sel.i} frame={frame} onCommit={(part) => patch({ segments: p.segments.map((s, j) => ((sel.many ?? [sel.i]).includes(j) ? { ...s, ...part } : s)) })} />
           )}
           {p.status === 'error' && (
             <div className="frame-overlay" role="alert">
@@ -250,9 +280,17 @@ function SafeZones() {
 function Progress({ p, firstRun, run }: { p: Project; firstRun: boolean; run: RunFn }) {
   const steps = firstRun ? p.steps : p.steps.filter((s) => s.key === 'render')
   const done = p.steps.filter((s) => s.state === 'done').length
+  const [off, setOff] = useState({ x: 0, y: 0 })  // drag the re-render card out of the way
+  const drag = (e: React.PointerEvent) => {
+    if (firstRun || (e.target as Element).closest('button')) return
+    const s = { x: e.clientX - off.x, y: e.clientY - off.y }
+    const move = (ev: PointerEvent) => setOff({ x: ev.clientX - s.x, y: ev.clientY - s.y })
+    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up) }
+    addEventListener('pointermove', move); addEventListener('pointerup', up)
+  }
   return (
-    <div className="frame-overlay" role="status" aria-live="polite">
-      <div className="overlay-card">
+    <div className={`frame-overlay ${firstRun ? '' : 'top'}`} role="status" aria-live="polite">
+      <div className="overlay-card" onPointerDown={drag} style={firstRun ? undefined : { translate: `${off.x}px ${off.y}px`, cursor: 'grab' }}>
         <div className="overlay-head">
           <span>{p.clips && p.status === 'processing' ? 'Building your reel' : firstRun ? 'Editing your take' : `Rendering v${(p.render?.version ?? 0) + 1}`}</span>
           {firstRun && <span className="meta">{done}/{p.steps.length}</span>}
@@ -278,4 +316,33 @@ export function StepList({ steps, failed }: { steps: Project['steps']; failed: b
       })}
     </ol>
   )
+}
+
+// render.CAPTION_STYLES: font px at 1920 tall and stroke, so the box matches the baked caption
+const CAP_PX: Record<string, [number, number]> = { bold: [92, 8], punchy: [96, 0], gus: [96, 0], pixel: [64, 0], regular: [52, 0], clean: [60, 0], premiere: [64, 0] }
+
+/** the caption words with the active word highlighted. ponytail: the active word is timed evenly across the cue. */
+function CapWords({ p, cue, time }: { p: Project; cue: { s: number; e: number; text: string }; time: number }) {
+  const c = p.captions
+  const words = (c.style === 'bold' || c.style === 'clean' ? cue.text.toUpperCase() : cue.text).split(/\s+/)
+  const on = c.active_word ? Math.min(words.length - 1, Math.floor(((time - cue.s) / Math.max(0.01, cue.e - cue.s)) * words.length)) : -1
+  return <>{words.map((w, i) => <span key={i} style={i === on ? { color: c.highlight ?? '#ffd400' } : undefined}>{w}{i < words.length - 1 ? ' ' : ''}</span>)}</>
+}
+
+/** a b-roll clip drawn over the frame, kept in step with the playhead (full frame; the render's split top card is export only) */
+function Broll({ p, b, time, playing }: { p: Project; b: BrollClip; time: number; playing: boolean }) {
+  const v = useRef<HTMLVideoElement>(null)
+  const own = b.src != null  // a cutaway to the reel's own footage
+  const src = own ? directSrc(p) : `/media/broll/${b.file}`
+  const want = (own ? b.src! : b.in ?? 0) + (time - b.at)
+  useEffect(() => {
+    const el = v.current
+    if (!el) return
+    if (Math.abs(el.currentTime - want) > 0.25) el.currentTime = want
+    if (playing && el.paused) el.play().catch(() => {})
+    if (!playing && !el.paused) el.pause()
+  })
+  const style: React.CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', zIndex: 1 }
+  if (own) return <div style={{ ...style, overflow: 'hidden' }}><video ref={v} src={src} muted playsInline preload="auto" style={cutawayStyle(p, b)} /></div>
+  return /\.(png|jpe?g|webp|gif|heic)$/i.test(b.file) ? <img src={src} alt="" style={style} /> : <video ref={v} src={src} muted playsInline preload="auto" style={style} />
 }

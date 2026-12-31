@@ -7,7 +7,7 @@ import Player, { type Media } from './Player'
 import Timeline from './Timeline'
 import Transcript from './Transcript'
 import Inspector, { KEYS } from './Inspector'
-import Chat from './Chat'
+import Chat, { AutoEdit } from './Chat'
 import TopBar, { type Page } from './TopBar'
 import ImportPage from './ImportPage'
 import ExportPage from './ExportPage'
@@ -34,10 +34,10 @@ export interface PanelProps { p: Project; patch: PatchFn; run: RunFn; time: numb
 export type Selection = { kind: 'segment' | 'broll' | 'cue' | 'music' | 'sfx' | 'title' | 'voice'; i: number; many?: number[] } | null
 export type InOut = { i: number | null; o: number | null }
 
-const LEFT_TABS = ['assistant', 'media', 'transcript', 'audio', 'text', 'effects', 'broll', 'markers', 'shorts', 'study'] as const
+const LEFT_TABS = ['assistant', 'auto', 'media', 'transcript', 'audio', 'text', 'effects', 'broll', 'markers', 'shorts', 'study'] as const
 // vertical icon rail, after openreel-video (MIT, Augani)
 const RAIL: Record<(typeof LEFT_TABS)[number], [string, typeof Film]> = {
-  assistant: ['Assistant', MessageSquare], media: ['Project media', FolderOpen], transcript: ['Transcript', Film], audio: ['Audio', Music], text: ['Text, captions and QC', Type], effects: ['Effects', Wand2], broll: ['B-roll', Image], markers: ['Markers', Bookmark], shorts: ['Shorts', Smartphone], study: ['Study', BookOpen],
+  assistant: ['Assistant', MessageSquare], auto: ['Auto edit', Sparkles], media: ['Project media', FolderOpen], transcript: ['Transcript', Film], audio: ['Audio', Music], text: ['Text, captions and QC', Type], effects: ['Effects', Wand2], broll: ['B-roll', Image], markers: ['Markers', Bookmark], shorts: ['Shorts', Smartphone], study: ['Study', BookOpen],
 }
 type LeftTab = (typeof LEFT_TABS)[number]
 type AudioTab = 'voice' | 'music' | 'sfx'
@@ -365,6 +365,7 @@ export default function Editor({ id, page }: { id: string; page: Page }) {
                 </div>
               )}
               {left === 'markers' && <div className="scroll"><MarkersPanel {...panelProps} /></div>}
+              {left === 'auto' && <div className="scroll"><AutoEdit p={p} run={run} /></div>}
               {left === 'shorts' && <div className="scroll"><ShortsPanel {...panelProps} /></div>}
               {left === 'study' && <div className="scroll"><StudyPanel {...panelProps} /></div>}
             </div>

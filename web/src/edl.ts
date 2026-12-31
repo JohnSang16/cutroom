@@ -1,4 +1,4 @@
-import type { Effect, Keyword, Project, SeqSettings, Segment, Word } from './api'
+import type { BrollClip, Effect, Keyword, Project, SeqSettings, Segment, Word } from './api'
 
 export interface OutSeg extends Segment { os: number; oe: number }
 export interface OutWord extends Word { os: number; oe: number }
@@ -169,17 +169,28 @@ export function isDirect(p: Project) {
     && !(p.sfx ?? []).length && !p.music?.track && (p.titles ?? []).every((t) => t.style === 'plain')
 }
 export function directStyle(p: Project, cur?: Partial<Segment>): React.CSSProperties | undefined {
-  if (!isDirect(p)) return undefined
-  const ss = seqSettings(p), g = { ...p.segments[0], ...(cur ?? {}) }, sw = p.source!.width, sh = p.source!.height
-  const base = (g.fit === 'fit' ? Math.min : Math.max)(ss.w / sw, ss.h / sh) * (g.scale ?? 1) * (ss.punch_ins ? g.zoom ?? 1 : 1) * ss.scale
+  return isDirect(p) ? segStyle(p, p.segments[0], cur) : undefined
+}
+/** the source video placed in the frame like the render places clip g (live player). cur: in-progress transform values */
+export function segStyle(p: Project, seg: Segment, cur?: Partial<Segment>): React.CSSProperties {
+  const ss = seqSettings(p), g = { ...seg, ...(cur ?? {}) }, sw = p.source!.width, sh = p.source!.height
+  const { x: px, y: py, w, h } = pictureBox(p, seg.s)  // joined clips share one canvas: place this clip's picture, clip the rest away
+  const base = (g.fit === 'fit' ? Math.min : Math.max)(ss.w / w, ss.h / h) * (g.scale ?? 1) * (ss.punch_ins ? g.zoom ?? 1 : 1) * ss.scale
   return { position: 'absolute', width: `${(sw * base / ss.w) * 100}%`, height: `${(sh * base / ss.h) * 100}%`, maxWidth: 'none',
-    left: `calc(50% + ${(((g.x ?? 0) + ss.x) / ss.w) * 100}%)`, top: `calc(50% + ${(((g.y ?? 0) + ss.y) / ss.h) * 100}%)`,
-    transform: `translate(-50%, -50%) rotate(${g.rotation ?? 0}deg)`, objectFit: 'fill', opacity: p.hidden?.includes('v1') ? 0 : g.opacity ?? 1 }
+    left: `calc(50% + ${(((g.x ?? 0) + ss.x + (sw / 2 - px - w / 2) * base) / ss.w) * 100}%)`, top: `calc(50% + ${(((g.y ?? 0) + ss.y + (sh / 2 - py - h / 2) * base) / ss.h) * 100}%)`,
+    ...(w === sw && h === sh ? {} : { clipPath: `inset(${(py / sh) * 100}% ${(1 - (px + w) / sw) * 100}% ${(1 - (py + h) / sh) * 100}% ${(px / sw) * 100}%)`, transformOrigin: `${((px + w / 2) / sw) * 100}% ${((py + h / 2) / sh) * 100}%` }),
+    transform: `translate(-50%, -50%) rotate(${g.rotation ?? 0}deg)`, objectFit: 'fill', opacity: p.hidden?.includes('v1') ? 0 : g.opacity ?? 1,
+    filter: `saturate(${g.saturation ?? 1}) sepia(${Math.max(0, g.temperature ?? 0) / 300}) ${(g.effects ?? []).map((e) => FX_CSS[e]).join(' ')}` }
 }
 export const directSrc = (p: Project) => `/media/${p.id}/${p.source!.file}`
 
-/** the size of the picture at source second t: the clip's own when several share one joined source */
-export const pictureSize = (p: Project, t: number): [number, number] => {
-  const c = p.clips?.find((c) => t >= c.s && t < c.e)
-  return c ? [c.w, c.h] : [p.source!.width, p.source!.height]
+/** where the picture sits in the source at second t: the clip's own spot when several share one joined source */
+export const pictureBox = (p: Project, t: number) =>
+  p.clips?.find((c) => t >= c.s && t < c.e) ?? { x: 0, y: 0, w: p.source!.width, h: p.source!.height }
+/** the slice of the source an own footage cutaway shows (render.cutaway_box), as the style of a <video> filling the frame */
+export function cutawayStyle(p: Project, b: BrollClip): React.CSSProperties {
+  const ss = seqSettings(p), c = pictureBox(p, b.src! + b.dur / 2), sw = p.source!.width, sh = p.source!.height
+  const w = Math.min(c.w, (c.h * ss.w) / ss.h), h = Math.min(c.h, (c.w * ss.h) / ss.w)
+  const x = c.x + Math.min(c.w - w, Math.max(0, (b.focus ?? 0.5) * c.w - w / 2)), y = c.y + (c.h - h) / 2
+  return { position: 'absolute', maxWidth: 'none', width: `${(sw / w) * 100}%`, height: `${(sh / h) * 100}%`, left: `${(-x / w) * 100}%`, top: `${(-y / h) * 100}%`, objectFit: 'fill' }
 }

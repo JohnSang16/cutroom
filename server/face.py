@@ -231,6 +231,56 @@ def caption_safe_y(face, frame_h=1920, cap_h=230, preferred=None, margin=0.03, b
     return int(max(cap_h / 2, top - cap_h / 2))
 
 
+TURNED = 30.0  # degrees of head yaw past which someone is reading off to the side, not at the lens
+
+
+def yaws(paths):
+    """Head yaw in degrees (+ is toward the person's left) of the biggest face per image, None if no face. pyobjc only."""
+    import Quartz  # noqa: F401
+    import Vision
+    from Foundation import NSURL
+    res = []
+    for p in paths:
+        req = Vision.VNDetectFaceRectanglesRequest.alloc().init()
+        h = Vision.VNImageRequestHandler.alloc().initWithURL_options_(NSURL.fileURLWithPath_(str(p)), None)
+        ok, _ = h.performRequests_error_([req], None)
+        faces = list(req.results() or []) if ok else []
+        f = max(faces, key=lambda f: f.boundingBox().size.width * f.boundingBox().size.height, default=None)
+        y = f.yaw() if f is not None else None
+        res.append(None if y is None else round(float(y) * 57.2958, 1))
+    return res
+
+
+def look_away(video, t0, t1, step=1.0, limit=TURNED):
+    """Spans [(start, end, worst_yaw)] in [t0, t1] where the head stays turned past `limit` degrees for 2+ samples in a row."""
+    import tempfile
+    ts = [t0 + k * step for k in range(int((t1 - t0) / step) + 1)]
+    tmp, paths, kept = Path(tempfile.mkdtemp(prefix="look_")), [], []
+    try:
+        for t in ts:
+            p = tmp / f"{len(paths)}.jpg"
+            subprocess.run([FFMPEG, "-v", "error", "-y", "-ss", f"{t:.3f}", "-i", str(video), "-frames:v", "1", "-vf", "scale=640:-2", str(p)], check=False)
+            if p.exists():
+                paths.append(p)
+                kept.append(t)
+        ys = yaws(paths)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return _spans(list(zip(kept, ys)), step, limit)
+
+
+def _spans(pts, step, limit):
+    out, run = [], []
+    for t, y in pts + [(None, None)]:
+        if y is not None and abs(y) > limit:
+            run.append((t, y))
+            continue
+        if len(run) >= 2:
+            out.append((round(run[0][0], 2), round(run[-1][0] + step, 2), max((y for _, y in run), key=abs)))
+        run = []
+    return out
+
+
 if __name__ == "__main__":
     import time
     media = Path(__file__).parent / "test_media"
@@ -258,4 +308,7 @@ if __name__ == "__main__":
     s = time.time(); assert segment_matte(src, 1.0, 2.0, cache_dir=src.parent / "mattes") == m; t2 = time.time() - s
     print("matte", m, "first", round(t1, 2), "s cached", round(t2, 4), "s")
     assert m and m.stat().st_size > 1000
+    assert _spans([(0, 2), (1, 40), (2, -35), (3, 5), (4, 50), (5, 3)], 1.0, 30) == [(1, 3, 40)]  # lone sample ignored
+    ys = yaws(sorted((media).glob("*.jpg"))[:1]) if list(media.glob("*.jpg")) else []
+    print("yaws", ys, "real:", look_away(src, 0, 6))
     print("face ok")

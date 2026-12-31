@@ -5,13 +5,13 @@ from pathlib import Path
 import pipeline as pl
 import render
 
-for name, style in (("gus", "gus"), ("sarah", "pixel"), ("pov", "regular"), ("hourglass", "clean")):
+for name, style in (("fast-vlog", "punchy"), ("cozy-build", "pixel"), ("pov-skit", "regular"), ("teacher", "clean")):
     k = pl.style_knobs(name)
     assert k and k["style"] == style, (name, k)
 
 p = {"captions": {"enabled": True, "max_words": 3, "style": "bold", "position": 0.7}, "words": [], "segments": []}
-assert pl.apply_patch(p, {"style_sheet": "sarah"}) and p["captions"]["style"] == "pixel" and p["style_sheet"] == "sarah"
-assert not pl.apply_patch(p, {"style_sheet": "nope"}) and p["style_sheet"] == "sarah"
+assert pl.apply_patch(p, {"style_sheet": "cozy-build"}) and p["captions"]["style"] == "pixel" and p["style_sheet"] == "cozy-build"
+assert not pl.apply_patch(p, {"style_sheet": "nope"}) and p["style_sheet"] == "cozy-build"
 
 import caption_track
 
@@ -23,7 +23,7 @@ for st in render.CAPTION_STYLES:
     assert img.getbbox(), st  # something got drawn
     img.save(out / f"{st}.png")
     frames[st] = img.tobytes()
-assert frames["gus"] != frames["bold"]
+assert frames["punchy"] != frames["bold"]
 assert render.caption_style({"active_word": False}, 0)["hl"] is None
 assert render.caption_style({"active_word": True, "highlight": "red;drop"}, 0)["hl"] == render.HIGHLIGHT
 print("ok", out)
@@ -81,8 +81,8 @@ print("titles ok")
 q = pl.import_settings({"captions": {"enabled": True}, "audio": {"clean_voice": "off"}},
                        {"cut": False, "hooks": False, "captions": False, "clean_voice": "normal", "mood": "hype", "language": "en", "x": 1})
 assert q["captions"]["enabled"] is False and q["audio"]["clean_voice"] == "normal"
-assert q["import_settings"] == {"cut": False, "hooks": False, "captions": False, "language": "en", "mood": "hype"}, q
-assert pl.import_settings({"captions": {}, "audio": {}}, {"language": "auto", "mood": "auto", "clean_voice": "loud"})["import_settings"] == {}
+assert q["import_settings"] == {"cut": False, "hooks": False, "captions": False, "mode": "raw", "language": "en", "mood": "hype"}, q
+assert pl.import_settings({"captions": {}, "audio": {}}, {"language": "auto", "mood": "auto", "clean_voice": "loud"})["import_settings"] == {"mode": "raw"}
 assert pl.import_settings({"captions": {}, "audio": {}}, {"mode": "raw"})["import_settings"]["mode"] == "raw"
 ws = [{"i": i, "w": w, "s": i * 0.4, "e": i * 0.4 + 0.3, "kept": True, "reason": None} for i, w in enumerate("so um this is it".split())]
 ap = {"words": ws, "segments": [{"s": 0, "e": 2.0, "zoom": 1.0}], "captions": {"enabled": False}, "music": {}, "broll": []}

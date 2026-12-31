@@ -12,7 +12,7 @@ export const EFFECTS = ['blur', 'vignette', 'sharpen', 'bw', 'warm', 'cool', 'fi
 export type Effect = typeof EFFECTS[number]
 export type CaptionAnim = 'none' | 'pop' | 'bounce' | 'fade' | 'karaoke' | 'typewriter' | 'squeeze' | 'stretch' | 'flicker' | 'rise' | 'blur'
 export interface Title { at: number; dur: number; text: string; behind?: boolean; style?: 'plain' | 'outline' | 'label'; scale?: number; rotation?: number; x?: number; y?: number; animation?: CaptionAnim }
-export interface Captions { enabled: boolean; max_words: number; style: string; position: number; active_word?: boolean; highlight?: string; animation?: CaptionAnim; drop_fillers?: boolean }
+export interface Captions { enabled: boolean; max_words: number; scale?: number; x?: number; y?: number; rotation?: number; style: string; position: number; active_word?: boolean; highlight?: string; animation?: CaptionAnim; drop_fillers?: boolean }
 export type CleanVoice = 'off' | 'light' | 'normal' | 'strong'
 export interface Audio { clean_voice: CleanVoice; remove_music?: boolean }
 /** a standalone clip found in a long take, times in SOURCE seconds */
@@ -21,7 +21,7 @@ export interface Music { track: string | null; volume: number; duck: boolean; st
 export interface SfxCue { at: number; name: string; gain_db: number }
 export type SfxRole = 'whoosh' | 'impact' | 'riser' | 'ui' | 'reward' | 'meme'
 export interface SfxItem { name: string; category: string; file: string; url: string; role?: SfxRole; lufs?: number }
-export interface BrollClip { file: string; at: number; dur: number }
+export interface BrollClip { file: string; at: number; dur: number; in?: number; src?: number; focus?: number }  // src: own footage, from this source second
 export interface Render { url: string; version: number; seconds: number; faces?: [number, number[] | null][]; baked?: Partial<Record<'x' | 'y' | 'scale' | 'rotation' | 'opacity', number>>[] }
 export interface ChatTurn { role: 'user' | 'assistant'; text: string }
 export type NoteTrack = 'video' | 'broll' | 'captions' | 'voice' | 'music' | 'sfx' | 'cover'
@@ -42,7 +42,7 @@ export interface ExportRecord {
 export interface ExportBody { presets: string[]; fit?: Fit; quality?: Quality; fps?: number; range?: { s: number; e: number }; dir?: string; name?: string }
 export interface Sequence { id: string; name: string; created: string; updated: string }
 export interface QcCheck { id: string; measured: number; want: string; pass: boolean }
-export interface Qc { version: number | null; loudness: { lufs: number; tp: number; lra: number; pass: boolean; checks: QcCheck[] } | null; captions: { at: number; code: string; msg: string }[] }
+export interface Qc { version: number | null; loudness: { lufs: number; tp: number; lra: number; pass: boolean; checks: QcCheck[] } | null; captions: { at: number; code: string; msg: string }[]; file?: { pass: boolean; checks: { id: string; msg: string; pass: boolean }[]; silences: { at: number; dur: number }[] } | null; look_away?: [number, number, number][] | null }
 export interface Marker { at: number; text: string }
 export interface Keyword { at: number; word: string; matched: boolean | string | null }
 export interface Project {
@@ -98,9 +98,10 @@ export interface ProjectSummary {
   render: Render | null; cover_url: string | null
   duration?: number // not in contract, shown when the backend sends it
 }
-export interface StyleSheet { name: string; knobs: Pick<Captions, 'max_words' | 'style' | 'position'> }
+export interface StyleSheet { name: string; knobs: Pick<Captions, 'max_words' | 'style' | 'position'>; type?: string; creators?: string[] }
 export interface Track { slug: string; title: string; mood: string; file?: string; url: string | null; artist?: string; ig_search?: string; source?: string; kind?: 'song' | 'stock' }
-export interface BrollItem { file: string; folder: string; kind: 'image' | 'video'; url: string }
+export interface BrollItem { file: string; folder: string; kind: 'image' | 'video'; url: string; desc?: string; beat?: string; best_in?: number | null; best_out?: number | null; licence?: string; frames?: string[]; full_screen_ok?: boolean }
+export interface CommonsHit { title: string; page: string; thumb: string; w: number; h: number; licence: string; author: string }
 /** import browser (v3), all paths inside the home dir */
 export interface Place { name: string; path: string; group: 'favorites' | 'local' | 'cloud' }
 export interface FsEntry { name: string; path: string; kind: 'dir' | 'video' | 'audio' | 'image'; size?: number; mtime?: number; duration?: number | null }
@@ -113,7 +114,7 @@ export interface Recipe {
   captions?: { max_words?: number; style?: string; case?: string; position?: number; animation?: CaptionAnim } | null
 }
 /** one file inside a joined source (server/remix.py), s and e in SOURCE seconds */
-export interface Clip { n: number; name: string; path: string; kind: 'video' | 'image'; s: number; e: number; w: number; h: number; log?: { what: string } }
+export interface Clip { n: number; name: string; path: string; kind: 'video' | 'image'; s: number; e: number; x: number; y: number; w: number; h: number; log?: { what: string } }
 export type Accounts = Record<string, { since: string | null; state: string | null }>
 export interface Study { handle?: string | null; thumb?: string | null; format?: string | null; id: string; url: string; created: string; status: 'running' | 'ready' | 'partial' | 'error'; step?: string | null; title?: string; creator?: string; duration?: number | null; hook?: string | null; topic?: string | null; error?: string | null; recipe?: Recipe | null }
 export type AutoStep = 'cut' | 'broll' | 'captions' | 'music' | 'punch' | 'headlines' | 'sfx' | 'edit_type' | 'voice' | 'all'
@@ -179,6 +180,8 @@ export const api = {
   seqRename: (id: string, sid: string, name: string) => req('PATCH', `/api/projects/${id}/sequences/${sid}`, { name }).then(() => get(id)),
   seqRemove: (id: string, sid: string) => req('DELETE', `/api/projects/${id}/sequences/${sid}`).then(() => get(id)),
   styles: () => req<StyleSheet[]>('GET', '/api/styles'),
+  versions: (id: string) => req<{ i: number; label: string; at: number | null; current: boolean; preview: string | null }[]>('GET', `/api/projects/${id}/versions`),
+  restoreVersion: (id: string, k: number) => req<Project>('POST', `/api/projects/${id}/versions/${k}`),
   music: () => req<Track[]>('GET', '/api/music'),
   addMusic: (url: string) => req<Track>('POST', '/api/music', { url }),
   lcMeta: (id: string) => req<Project>('POST', `/api/projects/${id}/lc-meta`),
@@ -199,6 +202,9 @@ export const api = {
     return req<SfxItem>('POST', '/api/sfx', f)
   },
   broll: () => req<BrollItem[]>('GET', '/api/broll'),
+  fetchBroll: (ref: string) => req<BrollItem>('POST', '/api/broll/fetch', { ref }),
+  searchBroll: (q: string) => req<CommonsHit[]>('GET', `/api/broll/search?q=${encodeURIComponent(q)}`),
+  noteBroll: (file: string, note: { desc?: string; best_in?: number; best_out?: number }) => req<BrollItem>('PATCH', '/api/broll/note', { file, ...note }),
   places: () => req<Place[] | Record<string, Omit<Place, 'group'>[]>>('GET', '/api/fs/places').then(normPlaces),
   ls: (path = '') => req<FsList | FsEntry[]>('GET', `/api/fs/list?path=${encodeURIComponent(path)}`).then((r) => normList(r, path)),
   importFile: (path: string, name: string, settings: ImportSettings) =>
